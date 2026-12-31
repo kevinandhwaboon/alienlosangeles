@@ -1,9 +1,10 @@
 // Marine builder, moved from reference/marine-study.html. Faces +z.
 import * as T from 'three';
+import type { Role } from '../sim/types';
 import { fragModel } from './frag';
 import { M, Q, V, add, bake, ball, box, cyl, ik, rnd, sleeve, span } from './kit';
 
-export type Role='sergeant'|'corpsman'|'gunner'|'grenadier'|'marksman'|'rifleman';
+export type{Role};
 export const ROLE_COLORS: Record<Role,number>={sergeant:0xff5a2b,corpsman:0x55c4b4,gunner:0xf0c33c,grenadier:0xb8d050,marksman:0x7fb0e8,rifleman:0xf4f0e4};
 
 /* ---------- weapons: origin is the grip, barrel runs along +z ---------- */

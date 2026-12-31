@@ -2,7 +2,7 @@ import { dist, rad, yawOf } from '../core/math';
 import { defaults, type WeaponId } from '../data';
 import type { Session } from '../game/session';
 import { freshBrain } from '../ai/wader';
-import type { WaderState } from '../sim/types';
+import type { MateRole, WaderState } from '../sim/types';
 import { h } from '../ui/dom';
 import { PadNav } from '../ui/padNav';
 import type { Overlays } from './overlays';
@@ -37,6 +37,7 @@ export class Panel {
     add('Presets', ...this.presets());
     add('Spawn', ...this.spawn());
     add('Enemy', ...this.enemy());
+    add('Squad', ...this.squad());
     add('Player', ...this.player());
     add('Time', ...this.time());
     add('Overlays', ...this.toggles());
@@ -89,7 +90,7 @@ export class Panel {
     this.nav.update(i);
     if (i.take('back')) this.toggle(false);
     // The same buttons mean something else in play.
-    if (i.device === 'gamepad') for (const a of ['frag', 'interact', 'reload', 'crouch'] as const) i.take(a);
+    if (i.device === 'gamepad') for (const a of ['frag', 'interact', 'reload', 'crouch', 'order', 'focusFire'] as const) i.take(a);
   }
 
   load(p: Preset): void {
@@ -167,6 +168,21 @@ export class Panel {
     ];
   }
 
+  private squad(): Node[] {
+    const names = Object.entries(defaults.squad.roles).map(([k, v]) => [k as MateRole, v.name] as [MateRole, string]);
+    let role: MateRole = 'corpsman';
+    const one = () => this.s.world.squad.find((u) => u.role === role), back = () => this.s.world.player ?? { x: 0, z: 0, yaw: 0 };
+    return [
+      this.select<MateRole>('Squadmate', names, role, (v) => { role = v; }),
+      this.button('Put down', () => { const u = one(); if (u) this.s.world.hurt(u, 1000); }),
+      this.button('Revive or heal', () => { const u = one(); if (u) this.s.world.heal(u); }),
+      this.button('Remove', () => { const u = one(); if (u) this.s.world.remove(u); }),
+      this.button('Bring back', () => { if (!one()) this.s.world.spawnMate(role, back().x, back().z + 1.5, back().yaw); }),
+      this.button('Reset squad', () => { const w = this.s.world; for (const u of w.squad) w.remove(u); w.spawnSquad(back(), back().yaw); }),
+      this.check('Freeze squad', false, (on) => { this.s.squadAi!.frozen = on; }),
+    ];
+  }
+
   private player(): Node[] {
     const c = this.s.world.cheats, names = Object.entries(defaults.weapons).map(([k, v]) => [k as WeaponId, v.name] as [WeaponId, string]);
     return [
@@ -218,6 +234,8 @@ export class Panel {
     for (const [k, v] of Object.entries(defaults.weapons)) groups[v.name] = [t.weapons[k as WeaponId] as Num, v as Num];
     groups['Marine'] = [t.units.marine as Num, defaults.units.marine as Num];
     groups['Wader'] = [t.units.wader as Num, defaults.units.wader as Num];
+    groups['Squad'] = [t.squad as Num, defaults.squad as Num];
+    groups['Survival'] = [t.survival as Num, defaults.survival as Num];
     groups['Suppression'] = [t.units.suppression as Num, defaults.units.suppression as Num];
     groups['Frag'] = [t.units.frag as Num, defaults.units.frag as Num];
     groups['Sticks and aim assist'] = [t.input as Num, defaults.input as Num];

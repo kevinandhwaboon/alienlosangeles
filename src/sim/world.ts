@@ -4,7 +4,7 @@ import { STEP } from '../core/loop';
 import type { Tuning, WeaponId } from '../data';
 import { armorZone, incomingAngleDeg, type ArmorZone } from './armor';
 import { rayBox, rayCircle, rayWalls, resolveCircle, type Box } from './collision';
-import type { Bolt, Frag, PlayerCommand, SimEvent, Unit, UnitKind, WeaponState } from './types';
+import type { Bolt, Frag, MateRole, OrderRequest, PlayerCommand, Role, SimEvent, SquadOrders, Unit, UnitKind, WeaponState } from './types';
 
 export interface WorldOptions { boxes: Box[]; caches?: Vec2[]; tuning: Tuning; seed: number }
 
@@ -17,8 +17,9 @@ export class World {
   units: Unit[] = [];
   frags: Frag[] = [];
   bolts: Bolt[] = [];
-  /** Decides what the aliens do each step. Left out, they stand still. */
-  think: ((w: World) => void) | null = null;
+  /** Whoever decides for the aliens and the squad each step. Left out, they stand still. */
+  readonly minds: ((w: World) => void)[] = [];
+  orders: SquadOrders = { type: 'follow', at: null, focus: null, number: 0 };
   player: Unit | null = null;
   time = 0;
   cheats = { noDamage: false, unlimitedAmmo: false };
@@ -45,29 +46,49 @@ export class World {
 
   /* ---------- setup ---------- */
 
-  spawn(kind: UnitKind, x: number, z: number, yaw: number, weapon?: WeaponId): Unit {
+  spawn(kind: UnitKind, x: number, z: number, yaw: number, weapon?: WeaponId, role: Role | null = null): Unit {
     const s = this.tuning.units[kind];
     const p = { x, z };
     resolveCircle(p, s.radius, this.boxes);
     const u: Unit = {
-      id: this.nextId++, kind, faction: kind === 'marine' ? 'marine' : 'alien',
+      id: this.nextId++, kind, role, faction: kind === 'marine' ? 'marine' : 'alien',
       x: p.x, z: p.z, yaw, px: p.x, pz: p.z, pyaw: yaw, vx: 0, vz: 0,
       radius: s.radius, health: s.health, maxHealth: s.health,
       state: 'active', stateTime: 0, sinceDamage: Infinity,
       frozen: false, aiming: false, sprinting: false, travel: 0,
       weapon: weapon ? this.freshWeapon(weapon) : null,
       frags: kind === 'marine' ? this.tuning.units.frag.count : 0,
-      suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, throwing: null,
+      suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
+      bleed: 0, revive: 0, tendedBy: null,
     };
     this.units.push(u);
     return u;
   }
 
   spawnPlayer(x: number, z: number, yaw: number, weapon: WeaponId): Unit {
-    this.player = this.spawn('marine', x, z, yaw, weapon);
+    this.player = this.spawn('marine', x, z, yaw, weapon, 'sergeant');
     this.player.aiming = true;
     return this.player;
   }
+
+  spawnMate(role: MateRole, x: number, z: number, yaw: number): Unit {
+    const u = this.spawn('marine', x, z, yaw, this.tuning.squad.roles[role].weapon as WeaponId, role);
+    // Squadmates never run dry of rifle ammunition.
+    u.weapon!.reserve = Infinity;
+    u.aiming = true;
+    return u;
+  }
+
+  /** Puts the whole squad in a wedge behind a point. */
+  spawnSquad(at: Vec2, yaw: number): Unit[] {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    return (Object.keys(this.tuning.squad.roles) as MateRole[]).map((role, i) => {
+      const o = this.tuning.squad.wedge[i]!;
+      return this.spawnMate(role, at.x + o.x * c + o.z * s, at.z - o.x * s + o.z * c, yaw);
+    });
+  }
+
+  get squad(): Unit[] { return this.units.filter((u) => u.kind === 'marine' && u !== this.player); }
 
   freshWeapon(id: WeaponId): WeaponState {
     const w = this.tuning.weapons[id];
@@ -89,21 +110,36 @@ export class World {
       if (u.weapon) this.tickWeapon(u.weapon, u);
       if (u.throwing) this.tickThrow(u);
       this.calm(u);
+      this.mend(u);
     }
     if (this.player) this.stepPlayer(this.player, cmd);
-    this.think?.(this);
+    this.tickOrders();
+    for (const mind of this.minds) mind(this);
+    this.bleedOut();
     this.separate();
     this.stepBolts();
     this.stepFrags();
     const keep = this.tuning.units.wader.removeBodyAfter;
-    if (this.units.some((u) => u.state === 'dead' && u.stateTime > keep)) {
-      this.units = this.units.filter((u) => u.state !== 'dead' || u.stateTime <= keep);
+    if (this.units.some((u) => u.state === 'dead' && u !== this.player && u.stateTime > keep)) {
+      this.units = this.units.filter((u) => u.state !== 'dead' || u === this.player || u.stateTime <= keep);
     }
   }
 
   private stepPlayer(p: Unit, c: PlayerCommand): void {
     const t = this.tuning.units.marine;
     if (p.state !== 'active') { p.vx = p.vz = 0; p.sprinting = false; return; }
+    if (c.order) this.order(p, c.order);
+
+    // Both hands are busy on a casualty: no walking and no shooting until the button is let go.
+    const casualty = c.tend ? this.casualtyNear(p) : null;
+    if (casualty) {
+      this.move(p, 0, 0, t.acceleration);
+      p.sprinting = p.aiming = false;
+      p.crouched = true;
+      p.yaw = turnToward(p.yaw, yawOf(casualty.x - p.x, casualty.z - p.z), rad(t.turnDegPerSecond) * STEP);
+      this.tend(p, casualty, this.tuning.squad.marineSeconds);
+      return;
+    }
 
     const len = Math.hypot(c.moveX, c.moveZ), k = len > 1 ? 1 / len : 1;
     const mx = c.moveX * k, mz = c.moveZ * k, moving = len > 0.01;
@@ -126,8 +162,6 @@ export class World {
 
     // The player chooses to crouch. Shooting still means standing up, as it does for everyone else.
     p.crouched = c.crouch && !p.sprinting && !p.throwing && (p.weapon?.sinceShot ?? 9) > this.tuning.units.cover.standAfterShot;
-
-    if (p.sinceDamage > t.regenDelay && p.health < t.regenTo) p.health = approach(p.health, t.regenTo, t.regenPerSecond * STEP);
   }
 
   /** Pushes a unit toward a velocity and slides it along whatever it touches. */
@@ -139,6 +173,63 @@ export class World {
     // What the walls allowed, so the legs stop when the unit does.
     u.vx = (u.x - u.px) / STEP; u.vz = (u.z - u.pz) / STEP;
     u.travel += Math.hypot(u.vx, u.vz) * STEP;
+  }
+
+  /* ---------- casualties and orders ---------- */
+
+  /** The nearest Marine who is down and within reach. */
+  casualtyNear(u: Unit): Unit | null {
+    let best: Unit | null = null, near = this.tuning.squad.reviveRange;
+    for (const o of this.units) if (o.state === 'down' && o !== u && dist(o, u) <= near) { near = dist(o, u); best = o; }
+    return best;
+  }
+
+  /** One step of work on a casualty. */
+  tend(helper: Unit, casualty: Unit, seconds: number): void {
+    if (helper.state !== 'active' || casualty.state !== 'down' || dist(helper, casualty) > this.tuning.squad.reviveRange) return;
+    // Two people do not go faster than the better one.
+    if (casualty.tendedBy !== null) return;
+    casualty.tendedBy = helper.id;
+    casualty.revive += STEP / seconds;
+    if (casualty.revive < 1 - 1e-9) return;
+    this.heal(casualty);
+    casualty.health = this.tuning.squad.reviveHealth;
+    this.events.push({ type: 'revived', unit: casualty.id });
+  }
+
+  private bleedOut(): void {
+    for (const u of this.units) {
+      if (u.state !== 'down') continue;
+      if (u.tendedBy !== null) { u.tendedBy = null; continue; }
+      u.revive = Math.max(0, u.revive - this.tuning.squad.reviveDecay * STEP);
+      u.bleed -= STEP;
+      if (u.bleed > 1e-9) continue;
+      u.bleed = 0; u.state = 'dead'; u.stateTime = 0;
+      this.events.push({ type: 'lost', unit: u.id });
+    }
+  }
+
+  private order(p: Unit, o: OrderRequest): void {
+    const s = this.orders, squad = this.squad.filter((u) => u.state === 'active').sort((a, b) => dist(a, p) - dist(b, p)), first = squad[0];
+    if (!first) return;
+    let text = 'On you';
+    if (o.type === 'follow') { s.type = 'follow'; s.at = null; s.focus = null; }
+    else if (o.type === 'hold') { s.type = 'hold'; s.at = { x: o.at.x, z: o.at.z }; s.focus = null; text = 'Moving'; }
+    else {
+      const range = this.tuning.squad.sight, line = this.trace(p, yawOf(o.at.x - p.x, o.at.z - p.z), range).target;
+      const target = line ?? this.units.filter((u) => u.state === 'active' && this.hostile(p, u) && dist(u, o.at) < this.tuning.squad.focusPick).sort((a, b) => dist(a, o.at) - dist(b, o.at))[0];
+      if (target) s.focus = { target: target.id, left: this.tuning.squad.focusSeconds };
+      text = target ? 'On target' : 'No target there';
+    }
+    s.number++;
+    this.events.push({ type: 'bark', unit: first.id, text });
+  }
+
+  private tickOrders(): void {
+    const f = this.orders.focus;
+    if (!f) return;
+    f.left -= STEP;
+    if (f.left <= 0 || this.byId(f.target)?.state !== 'active') this.orders.focus = null;
   }
 
   /* ---------- cover and suppression ---------- */
@@ -166,6 +257,12 @@ export class World {
     return best;
   }
 
+  /** True when a spot sees past a crouched unit's cover with room to spare, not just grazing its edge. */
+  exposedFrom(u: Unit, from: Vec2): boolean {
+    const d = Math.max(0.01, dist(u, from)), room = this.tuning.units.cover.shieldWithin, sx = ((u.z - from.z) / d) * room, sz = ((from.x - u.x) / d) * room;
+    return this.clear(from, u) && [0, 1, -1].every((k) => this.shieldedAt(u, u.radius, from.x + sx * k, from.z + sz * k) === Infinity);
+  }
+
   /** True when nothing tall stands between two points. */
   clear(a: Vec2, b: Vec2): boolean {
     const d = dist(a, b);
@@ -188,6 +285,12 @@ export class World {
     if (u.pinned && (u.suppression < s.recoverBelow || u.state !== 'active')) u.pinned = false;
   }
 
+  /** Marines catch their breath, up to half health. */
+  private mend(u: Unit): void {
+    const t = this.tuning.units.marine;
+    if (u.kind === 'marine' && u.state === 'active' && u.sinceDamage > t.regenDelay && u.health < t.regenTo) u.health = approach(u.health, t.regenTo, t.regenPerSecond * STEP);
+  }
+
   /** How close a stretch of a shot came to a unit's body. */
   private missDistance(u: Unit, ox: number, oz: number, dx: number, dz: number, length: number): number {
     const along = Math.min(length, Math.max(0, (u.x - ox) * dx + (u.z - oz) * dz));
@@ -205,7 +308,9 @@ export class World {
         const min = a.radius + b.radius, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
         if (d >= min) continue;
         const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = min - d;
-        const share = a.frozen === b.frozen ? 0.5 : a.frozen ? 0 : 1;
+        // Squadmates step aside for the player.
+        const stays = (u: Unit) => u.frozen || (u === this.player && a.kind === b.kind);
+        const share = stays(a) === stays(b) ? 0.5 : stays(a) ? 0 : 1;
         a.x -= nx * push * share; a.z -= nz * push * share;
         b.x += nx * push * (1 - share); b.z += nz * push * (1 - share);
         resolveCircle(a, a.radius, this.boxes);
@@ -266,7 +371,7 @@ export class World {
     const shaken = new Set<Unit>();
     for (let i = 0; i < s.pellets; i++) {
       const off = (this.rng.next() + this.rng.next() - 1) * spread;
-      this.bullet(u, yaw + off, s.damage, s.range, shaken);
+      this.bullet(u, yaw + off, s.damage * (u.kind === 'marine' && u !== this.player ? this.tuning.squad.damageScale : 1), s.range, shaken);
     }
     for (const o of shaken) this.suppress(o, s.suppression, u);
     return true;
@@ -326,7 +431,8 @@ export class World {
       b.x += b.dx * best; b.z += b.dz * best; b.travelled += best;
       if (stopped) {
         this.events.push({ type: 'boltHit', x: b.x, z: b.z, dirX: b.dx, dirZ: b.dz, unit: target?.id ?? null });
-        if (target) this.hurt(target, g.damage);
+        // Squadmates take less from bolts, or a crowd would drop them faster than anyone could help.
+        if (target) this.hurt(target, g.damage * (target.kind === 'marine' && target !== this.player ? this.tuning.squad.boltScale : 1));
         return false;
       }
       return b.travelled < g.range * 1.6;
@@ -363,6 +469,7 @@ export class World {
     u.suppression = 0;
     if (u.weapon) u.weapon.reload = 0;
     u.throwing = null;
+    u.bleed = this.tuning.squad.bleedSeconds; u.revive = 0; u.tendedBy = null;
     this.events.push({ type: u.state === 'down' ? 'down' : 'death', unit: u.id });
   }
 

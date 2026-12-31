@@ -84,5 +84,9 @@ export class Sound {
   pinned(): void { if (this.ready('pinned', 0.15)) for (const [d, f] of [[0, 1400], [0.07, 1100], [0.15, 800], [0.25, 560]] as const) this.tone(f, f * 0.7, 0.16, 0.05, 'square', d); }
   bounce(force: number): void { if (this.ready('bounce', 0.05)) { this.tone(900, 420, 0.16 * force, 0.06, 'triangle'); this.hiss(1800, 3, 0.16 * force, 0.04); } }
   resupply(): void { if (this.ready('supply', 0.2)) for (const d of [0, 0.09, 0.2]) this.hiss(2000, 4, 0.2, 0.05, 'bandpass', d); }
+  /** A low swell from out past the houses. */
+  wave(): void { if (this.ready('wave', 1)) for (const [d, f] of [[0, 62], [0.35, 58], [0.8, 49]] as const) this.tone(f, f * 0.8, 0.5, 1.1, 'sawtooth', d); }
+  waveClear(): void { if (this.ready('clear', 1)) for (const [d, f] of [[0, 392], [0.16, 494], [0.32, 587]] as const) this.tone(f, f, 0.14, 0.3, 'triangle', d); }
+  down(): void { if (this.ready('down', 0.3)) for (const d of [0, 0.22]) this.tone(740, 520, 0.2, 0.16, 'triangle', d); }
   hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
 }

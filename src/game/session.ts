@@ -1,3 +1,4 @@
+import { SquadAI } from '../ai/squad';
 import { WaderAI } from '../ai/wader';
 import { Input } from '../core/input';
 import { FixedClock } from '../core/loop';
@@ -9,6 +10,7 @@ import { GameView } from '../render/gameView';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
 import { Hud } from '../ui/hud';
+import { SquadHud } from '../ui/squadHud';
 import { PauseMenu } from '../ui/pauseMenu';
 import { PlayerControl } from './control';
 
@@ -20,10 +22,18 @@ export class Session {
   readonly view: GameView;
   readonly control: PlayerControl;
   readonly hud: Hud;
+  readonly squadHud: SquadHud;
   readonly sound = new Sound();
   readonly pause: PauseMenu;
   world: World;
   ai: WaderAI | undefined;
+  squadAi: SquadAI | undefined;
+  /** Lets the player get up alone. For testing only. */
+  standUp = true;
+  /** Point arrows at the last few aliens when they are off screen. */
+  seekAliens = false;
+  /** Runs after every simulation step. */
+  onStep: (() => void) | null = null;
   /** Real time per drawn frame, in seconds. */
   frameSeconds = 0;
   frames = 0;
@@ -43,6 +53,7 @@ export class Session {
     this.input = new Input(this.view.stage.renderer.domElement, this.tuning);
     this.control = new PlayerControl(this.input, this.view.stage.camera);
     this.hud = new Hud(host, this.input, this.tuning);
+    this.squadHud = new SquadHud(host, this.hud.root, (x, y, z) => this.view.project(x, y, z), this.input);
     this.pause = new PauseMenu(host, this.tuning, {
       resume: () => this.setPaused(false), controls: () => this.hud.remind(),
       sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; },
@@ -55,6 +66,7 @@ export class Session {
   private createWorld(seed: number): World {
     const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed }), old = this.ai;
     const ai = (this.ai = new WaderAI(w, this.level.half));
+    this.squadAi = new SquadAI(w, this.level.half);
     if (old) { ai.frozen = old.frozen; ai.holdFire = old.holdFire; }
     return w;
   }
@@ -65,6 +77,7 @@ export class Session {
     this.world = this.createWorld(seed);
     this.world.cheats = cheats;
     this.view.reset();
+    this.squadHud.reset();
     this.control.crouch = false;
     this.control.dropFrag();
     this.input.clearPresses();
@@ -101,8 +114,9 @@ export class Session {
     this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing, fragReady }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
     this.snap = false;
     // After the pose, so tracers leave the muzzle where it is drawn.
-    for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.hear(e); this.onEvent?.(e); }
-    this.hud.update(this.world, dt, this.notice);
+    for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.squadHud.event(e, this.world); this.hear(e); this.onEvent?.(e); }
+    this.hud.update(this.world, dt, this.notice, this.standUp);
+    this.squadHud.update(this.world, dt, this.seekAliens);
     this.view.stage.adapt(dt);
     this.onFrame?.(dt);
     this.frames++;
@@ -110,9 +124,9 @@ export class Session {
 
   private step(): void {
     const c = this.control.command(), p = this.world.player;
-    // Reviving is milestone 3. Until then a press gets you up.
-    if (p?.state === 'down' && c.interact && p.stateTime > this.tuning.sandbox.standUpAfter) this.world.heal(p);
+    if (this.standUp && p && p.state !== 'active' && c.interact && p.stateTime > this.tuning.sandbox.standUpAfter) this.world.heal(p);
     this.world.step(c);
+    this.onStep?.();
   }
 
   private hear(e: SimEvent): void {
@@ -132,7 +146,10 @@ export class Session {
       case 'pin': return s.pin();
       case 'bounce': return s.bounce(e.force);
       case 'throw': return s.throwFrag();
-      case 'resupply': return s.resupply();
+      case 'resupply': case 'revived': return s.resupply();
+      case 'wave': return s.wave();
+      case 'waveClear': return s.waveClear();
+      case 'down': case 'lost': return s.down();
       case 'damage': return e.unit === this.world.player?.id ? s.hurt() : undefined;
     }
   }
