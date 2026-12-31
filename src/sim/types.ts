@@ -82,9 +82,11 @@ export interface PlayerCommand {
   aim: Vec2;
   fire: boolean; focus: boolean; sprint: boolean;
   reload: boolean; frag: boolean; interact: boolean;
+  /** Stay low. Firing, throwing and sprinting still mean standing. */
+  crouch: boolean;
 }
 export const idleCommand = (): PlayerCommand => ({
-  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, frag: false, interact: false,
+  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, frag: false, interact: false, crouch: false,
 });
 
 export interface Frag {

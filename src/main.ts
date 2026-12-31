@@ -56,7 +56,7 @@ const backdrop = () => {
     pad();
     if (!calm) world.time += dt;
     const t = world.time * 0.12;
-    view.render(world, { aim: { x: 0, z: 0 }, look: { x: Math.sin(t) * 0.5, z: -0.5 }, focusAim: false, onTarget: false, showAim: false }, dt, 1, calm ? 0 : dt);
+    view.render(world, { aim: { x: 0, z: 0 }, look: { x: Math.sin(t) * 0.5, z: -0.5 }, heading: 0, focusAim: false, onTarget: false, showAim: false, placing: false, fragReady: false }, dt, 1, calm ? 0 : dt);
     view.stage.adapt(dt);
   });
 };

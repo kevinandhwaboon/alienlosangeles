@@ -1,7 +1,7 @@
 {
   "marine": {
     "radius": 0.35, "height": 1.8, "health": 100,
-    "walkSpeed": 4.5, "sprintSpeed": 6.5, "focusSpeed": 2.4, "acceleration": 38, "turnDegPerSecond": 900,
+    "walkSpeed": 4.5, "sprintSpeed": 6.5, "focusSpeed": 2.4, "crouchSpeed": 2.6, "acceleration": 38, "turnDegPerSecond": 900,
     "regenTo": 50, "regenDelay": 5, "regenPerSecond": 20
   },
   "wader": {

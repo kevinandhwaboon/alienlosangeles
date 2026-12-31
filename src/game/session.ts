@@ -65,6 +65,8 @@ export class Session {
     this.world = this.createWorld(seed);
     this.world.cheats = cheats;
     this.view.reset();
+    this.control.crouch = false;
+    this.control.dropFrag();
     this.input.clearPresses();
     this.snap = true;
     return this.world;
@@ -88,14 +90,15 @@ export class Session {
     if (this.pause.open) this.pause.update(this.input);
 
     const still = this.pause.open || this.held, wasPaused = this.clock.paused, before = this.world.time;
-    if (!still) this.control.update(Math.min(dt, 0.05), this.world);
+    if (still) this.control.dropFrag();
+    else this.control.update(Math.min(dt, 0.05), this.world);
     this.clock.paused = still || wasPaused;
     this.clock.advance(dt, () => this.step());
     this.clock.paused = wasPaused;
     const simDt = this.world.time - before;
 
-    const { aim, look, onTarget } = this.control;
-    this.view.render(this.world, { aim, look, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
+    const { aim, look, onTarget, heading, placing, fragReady } = this.control;
+    this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing, fragReady }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
     this.snap = false;
     // After the pose, so tracers leave the muzzle where it is drawn.
     for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.hear(e); this.onEvent?.(e); }

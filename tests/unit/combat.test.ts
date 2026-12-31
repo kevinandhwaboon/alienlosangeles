@@ -97,7 +97,28 @@ describe('shooting', () => {
   });
 });
 
+describe('aim line', () => {
+  it('reports the enemy a straight shot would hit, and nothing behind a wall or a crouched-behind barrier', () => {
+    const wall = { x: 0, z: -4, w: 4, d: 0.5, h: 3 }, barrier = { ...wall, h: 0.9 };
+    const see = (box: typeof wall | null, crouched = false) => {
+      const w = setup(box ? [box] : []), p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), u = w.spawn('wader', 0, -4.8, 0);
+      u.crouched = crouched;
+      return w.trace(p, Math.PI, 45).target === u;
+    };
+    expect([see(null), see(wall), see(barrier), see(barrier, true)]).toEqual([true, false, true, false]);
+  });
+});
+
 describe('frags', () => {
+  it('lands where the marker says, held back by range and walls', () => {
+    const w = setup([{ x: 0, z: -6, w: 4, d: 0.5, h: 3 }]), p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), { windUp, maxThrow } = w.tuning.units.frag;
+    expect(w.fragTarget(p, { x: 40, z: 0 }).to.x).toBeCloseTo(maxThrow);
+    const aim = { x: 0, z: -12 }, { to } = w.fragTarget(p, aim);
+    expect(to.z).toBeGreaterThan(-6);
+    w.step({ ...idleCommand(), frag: true, aim });
+    run(w, windUp + 0.05);
+    expect(w.frags[0]!.to).toEqual(to);
+  });
   const blast = (u: (w: World) => Unit, boxes: ConstructorParameters<typeof World>[0]['boxes'] = []) => {
     const w = setup(boxes), t = u(w);
     w.explode(0, 0);

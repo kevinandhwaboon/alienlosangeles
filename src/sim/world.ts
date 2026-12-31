@@ -108,8 +108,8 @@ export class World {
     const len = Math.hypot(c.moveX, c.moveZ), k = len > 1 ? 1 / len : 1;
     const mx = c.moveX * k, mz = c.moveZ * k, moving = len > 0.01;
     // Firing always beats sprinting, so the trigger never feels dead.
-    p.sprinting = c.sprint && moving && !c.fire && !c.focus && !p.throwing;
-    const speed = p.sprinting ? t.sprintSpeed : c.focus ? t.focusSpeed : t.walkSpeed;
+    p.sprinting = c.sprint && moving && !c.fire && !c.focus && !c.crouch && !p.throwing;
+    const speed = p.sprinting ? t.sprintSpeed : c.focus ? t.focusSpeed : c.crouch ? t.crouchSpeed : t.walkSpeed;
     this.move(p, mx * speed, mz * speed, t.acceleration);
 
     // The body stays turned to the throw until the grenade has left the hand.
@@ -124,8 +124,8 @@ export class World {
     if (c.interact) this.resupply(p);
     if (c.fire) this.fire(p, c.focus, Math.hypot(ax, az) > 0.2 ? want : p.yaw);
 
-    // Shooting means standing up, for the player as for everyone else.
-    p.crouched = !p.sprinting && !p.throwing && (p.weapon?.sinceShot ?? 9) > this.tuning.units.cover.standAfterShot && this.besideCover(p);
+    // The player chooses to crouch. Shooting still means standing up, as it does for everyone else.
+    p.crouched = c.crouch && !p.sprinting && !p.throwing && (p.weapon?.sinceShot ?? 9) > this.tuning.units.cover.standAfterShot;
 
     if (p.sinceDamage > t.regenDelay && p.health < t.regenTo) p.health = approach(p.health, t.regenTo, t.regenPerSecond * STEP);
   }
@@ -272,18 +272,25 @@ export class World {
     return true;
   }
 
-  private bullet(from: Unit, yaw: number, damage: number, range: number, shaken: Set<Unit>): void {
+  /** What a perfectly straight shot would reach. */
+  trace(from: Unit, yaw: number, range: number): { distance: number; target: Unit | null; stopped: boolean } {
     const dx = Math.sin(yaw), dz = Math.cos(yaw);
     const wall = rayWalls(from.x, from.z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, range);
-    let best = wall, target: Unit | null = null, stopped = wall < range;
+    let distance = wall, target: Unit | null = null, stopped = wall < range;
     for (const u of this.units) {
       // Bullets pass friendlies and civilians. That is a rule, not a miss.
       if (u.state !== 'active' || !this.hostile(from, u)) continue;
       const d = rayCircle(from.x, from.z, dx, dz, u, u.radius);
-      if (d >= best) continue;
+      if (d >= distance) continue;
       const saved = u.crouched ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
-      if (saved < d) { best = saved; target = null; stopped = true; } else { best = d; target = u; }
+      if (saved < d) { distance = saved; target = null; stopped = true; } else { distance = d; target = u; }
     }
+    return { distance, target, stopped };
+  }
+
+  private bullet(from: Unit, yaw: number, damage: number, range: number, shaken: Set<Unit>): void {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const { distance: best, target, stopped } = this.trace(from, yaw, range);
     const near = this.tuning.units.suppression.nearMiss;
     for (const u of this.units) if (u.state === 'active' && this.hostile(from, u) && this.missDistance(u, from.x, from.z, dx, dz, best) <= near) shaken.add(u);
     this.events.push({ type: 'tracer', unit: from.id, yaw, distance: best });
@@ -382,14 +389,20 @@ export class World {
     if (t.time >= f.windUp + f.followThrough) u.throwing = null;
   }
 
-  private releaseFrag(u: Unit, aim: Vec2): void {
+  /** Where a frag thrown at a point would come to rest. */
+  fragTarget(u: Unit, aim: Vec2): { to: Vec2; floor: number; reach: number; sx: number; sz: number } {
     const f = this.tuning.units.frag;
-    if (!this.cheats.unlimitedAmmo) u.frags--;
     const dx = aim.x - u.x, dz = aim.z - u.z, want = Math.min(Math.hypot(dx, dz), f.maxThrow);
     const yaw = want > 0.01 ? yawOf(dx, dz) : u.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw);
     // It clears low cover but stops short of walls.
     const reach = Math.max(0, Math.min(want, rayWalls(u.x, u.z, sx, sz, this.boxes, f.arcHeight, Infinity) - 0.2));
-    const to = { x: u.x + sx * reach, z: u.z + sz * reach }, floor = this.floorAt(to);
+    const to = { x: u.x + sx * reach, z: u.z + sz * reach };
+    return { to, floor: this.floorAt(to), reach, sx, sz };
+  }
+
+  private releaseFrag(u: Unit, aim: Vec2): void {
+    const f = this.tuning.units.frag, { to, floor, reach, sx, sz } = this.fragTarget(u, aim);
+    if (!this.cheats.unlimitedAmmo) u.frags--;
     // It touches down a little early and rolls the rest, unless something is in the way.
     let roll = Math.min(reach * f.rollShare, f.maxRoll);
     if (floor > 0 || rayWalls(to.x, to.z, -sx, -sz, this.boxes, 0.15, roll) < roll) roll = 0;

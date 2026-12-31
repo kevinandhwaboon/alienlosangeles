@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { lerp, lerpAngle, rad, wrap, yawOf, type Vec2 } from '../core/math';
+import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
@@ -7,13 +7,20 @@ import type { Frag, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
 import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
+import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
 import { Stage } from './stage';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
-export interface ViewState { aim: Vec2; look: Vec2; focusAim: boolean; onTarget: boolean; showAim: boolean }
+export interface ViewState {
+  aim: Vec2; look: Vec2; heading: number; focusAim: boolean; onTarget: boolean; showAim: boolean;
+  /** Show the aimed spot on the ground, for putting something there. */
+  placing: boolean;
+  /** Show where a held frag would land. */
+  fragReady: boolean;
+}
 
 /** Maps the throw clock onto the pose: 0 to 1 winding up, 1 to 2 following through. */
 function throwPhase(u: Unit, tuning: Tuning): number | null {
@@ -34,7 +41,7 @@ export class GameView {
   private readonly anims = new Map<number, WaderAnim>();
   private readonly frags: T.InstancedMesh;
   private readonly marker = new T.Group();
-  private readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
+  readonly cone = new AimCone();
   private readonly from = new T.Vector3();
   private readonly to = new T.Vector3();
   private readonly m = new T.Matrix4();
@@ -59,11 +66,11 @@ export class GameView {
     this.frags.frustumCulled = false;
 
     const flat = (g: T.BufferGeometry) => g.rotateX(-Math.PI / 2);
-    this.ring = new T.Mesh(flat(new T.RingGeometry(0.86, 1, 40)) as T.RingGeometry, new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
-    const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), this.ring.material);
-    this.marker.add(this.ring, dot);
-    this.marker.renderOrder = this.ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker);
+    const ring = new T.Mesh(flat(new T.RingGeometry(0.26, 0.31, 32)), new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
+    const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
+    this.marker.add(ring, dot);
+    this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker, this.cone.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -112,17 +119,30 @@ export class GameView {
     this.drawBolts(world, alpha, simDt);
     this.frags.instanceMatrix.needsUpdate = true;
 
-    this.marker.visible = s.showAim && p?.state === 'active';
-    if (p) {
-      const spread = Math.tan(rad(world.spreadDeg(p, s.focusAim))) * Math.hypot(s.aim.x - p.x, s.aim.z - p.z);
-      this.marker.position.set(s.aim.x, 0.04, s.aim.z);
-      this.ring.scale.setScalar(Math.min(2.5, Math.max(0.2, spread)));
-      this.ring.material.color.set(s.onTarget ? 0xff5a2b : 0xf2eadb);
-    }
+    this.drawAim(world, s, p && at(p), dt);
     this.level.updateFades(dt, this.stage.camera.position, watched);
     this.effects.update(simDt, this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
     this.stage.render();
+  }
+
+  private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
+    const p = world.player, { frag, muzzleHeight } = this.tuning.units;
+    if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; return; }
+
+    const throwing = p.throwing && !p.throwing.released ? p.throwing.aim : null;
+    const busy = p.sprinting || p.throwing !== null;
+    this.cone.update({
+      ...pos, yaw: s.heading, spreadDeg: world.spreadDeg(p, s.focusAim), onTarget: s.onTarget,
+      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 || s.fragReady ? 0.35 : 1,
+    }, world.boxes, muzzleHeight, dt);
+
+    const land = s.fragReady || throwing ? world.fragTarget(p, throwing ?? s.aim) : null;
+    this.marker.visible = s.placing || land !== null;
+    if (land) {
+      this.marker.position.set(land.to.x, land.floor + 0.04, land.to.z);
+      this.effects.dangerRing(land.to.x, land.floor + 0.05, land.to.z, frag.radius, 0.8, 0);
+    } else this.marker.position.set(s.aim.x, 0.04, s.aim.z);
   }
 
   private drawBolts(world: World, alpha: number, simDt: number): void {

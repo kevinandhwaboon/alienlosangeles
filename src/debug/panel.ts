@@ -66,6 +66,8 @@ export class Panel {
     this.root.hidden = !on;
     this.s.held = on && !this.keepRunning;
     this.s.host.classList.toggle('with-panel', on);
+    this.s.control.placing = on;
+    this.s.control.dropFrag();
     this.s.input.clearPresses();
     if (on && this.s.input.device === 'gamepad') this.nav.focusFirst();
     if (!on) (document.activeElement as HTMLElement | null)?.blur();
@@ -87,7 +89,7 @@ export class Panel {
     this.nav.update(i);
     if (i.take('back')) this.toggle(false);
     // The same buttons mean something else in play.
-    if (i.device === 'gamepad') for (const a of ['frag', 'interact', 'reload'] as const) i.take(a);
+    if (i.device === 'gamepad') for (const a of ['frag', 'interact', 'reload', 'crouch'] as const) i.take(a);
   }
 
   load(p: Preset): void {

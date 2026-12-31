@@ -104,7 +104,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,carry=th===null?0:Math.min(1,th/.25,(2-th)/.45),low=!a.aiming,run=a.sprinting;
  const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
  m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*.035),down?.85:0);
- const dip=down?0:a.crouch*.34;m.body.position.y-=dip;
+ const dip=down?0:a.crouch*.56;m.body.position.y-=dip;
  const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+speed*Math.sin(ph)*.05,0);m.head.rotation.set(down?.1:(run?-.16:-.05)+re*.2,down?.5:-yaw,0);
  m.frag.visible=th!==null&&th>.12&&th<1;
  if(th!==null){m.up.rotation.x+=curve(LEAN,th);m.up.rotation.y+=curve(TWIST,th);m.head.rotation.y-=curve(TWIST,th)*.8;m.body.position.z+=curve(LEAN,th)*.35}

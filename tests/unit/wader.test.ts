@@ -70,21 +70,35 @@ describe('low cover', () => {
     run(w, 1, { fire: true, focus: true, aim: { x: 0, z: 0 } });
     expect(e.health).toBeLessThan(100);
   });
-  it('crouches the player by itself, stands them up to shoot, and saves them from bolts', () => {
+  it('protects the player only while they choose to crouch, and stands them up to shoot', () => {
     const w = new World({ boxes: [{ ...barrier, z: 0 }], tuning: createTuning(), seed: 1 });
     const p = w.spawnPlayer(0, 0.8, Math.PI, 'rifle'), e = w.spawn('wader', 0, -10, 0);
     w.tuning.units.wader.gun.spreadDeg = 0;
     const aim = { x: 0, z: -10 };
-    run(w, 0.5, { aim });
+    run(w, 0.5, { aim, crouch: true });
     expect(p.crouched).toBe(true);
     w.fireBolt(e, 0);
-    run(w, 1, { aim });
+    run(w, 1, { aim, crouch: true });
     expect(p.health).toBe(100);
-    run(w, 0.1, { aim, fire: true });
+    run(w, 0.1, { aim, crouch: true, fire: true });
+    expect(p.crouched).toBe(false);
+    run(w, 0.6, { aim, crouch: true });
+    expect(p.crouched).toBe(true);
+    run(w, 0.1, { aim });
     expect(p.crouched).toBe(false);
     w.fireBolt(e, 0);
-    run(w, 1, { aim, fire: true });
+    run(w, 1, { aim });
     expect(p.health).toBe(65);
+  });
+  it('gives nothing to a player crouched in the open, who also moves slower', () => {
+    const w = new World({ boxes: [], tuning: createTuning(), seed: 1 });
+    const p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), e = w.spawn('wader', 0, -10, 0);
+    w.tuning.units.wader.gun.spreadDeg = 0;
+    w.fireBolt(e, 0);
+    run(w, 1, { crouch: true });
+    expect(p.health).toBe(65);
+    run(w, 1, { crouch: true, sprint: true, moveX: 1 });
+    expect([p.crouched, p.vx.toFixed(2)]).toEqual([true, w.tuning.units.marine.crouchSpeed.toFixed(2)]);
   });
 });
 
