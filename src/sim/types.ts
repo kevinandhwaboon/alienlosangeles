@@ -21,6 +21,28 @@ export interface WeaponState {
   sinceShot: number;
 }
 
+export type ThrowKind = 'frag' | 'smoke' | 'flash';
+
+/** A throw under way: out of the pouch, pin, coil, then the arm comes over once the button is let go. */
+export interface Throwing {
+  kind: ThrowKind;
+  /** Seconds of preparation so far. It waits, fully coiled, until the thrower lets go. */
+  time: number;
+  /** Seconds into the swing, or -1 before it starts. */
+  swing: number;
+  /** How long the button has been held. Longer throws further. */
+  held: number;
+  letGo: boolean;
+  released: boolean;
+  /** Direction, settled when the arm comes over. */
+  yaw: number;
+  /** A set distance, for squadmates who pick a spot. */
+  reach: number | null;
+}
+
+/** A smoke screen. Aliens cannot see or aim through it. */
+export interface Cloud { x: number; z: number; floor: number; age: number }
+
 export interface Unit {
   id: number;
   kind: UnitKind;
@@ -42,8 +64,10 @@ export interface Unit {
   sprinting: boolean;
   travel: number;
   weapon: WeaponState | null;
-  frags: number;
-  /** A throw under way: seconds since it began and where it is headed. */
+  /** Grenades carried, by kind. */
+  pouch: Record<ThrowKind, number>;
+  /** Seconds left blinded by a flashbang. */
+  stun: number;
   /** 0 to 100. Marines and aliens share the rule, but only aliens and squadmates get pinned. */
   suppression: number;
   sinceSuppressed: number;
@@ -59,7 +83,7 @@ export interface Unit {
   /** How far along the revive is, 0 to 1, and who is doing it this step. */
   revive: number;
   tendedBy: number | null;
-  throwing: { time: number; aim: Vec2; released: boolean } | null;
+  throwing: Throwing | null;
 }
 
 export type WaderState = 'ready' | 'advance' | 'fire' | 'pinned' | 'cut';
@@ -94,11 +118,13 @@ export interface MateBrain {
   /** The cover spot it has claimed. */
   cover: Vec2 | null;
   target: number | null;
-  /** The casualty the corpsman is heading for. */
+  /** The casualty this one has been sent to. */
   patient: number | null;
   /** The dug-in alien it is walking round to get behind, and how long that one has been dug in. */
   flanking: number | null;
   dugIn: number;
+  /** Seconds until the next flashbang. */
+  flashWait: number;
   /** Rounds left in the burst, then seconds until the next one. */
   burst: number; pause: number;
   think: number;
@@ -109,11 +135,13 @@ export interface MateBrain {
   arrived: boolean;
 }
 
-export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 };
+export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 } | { type: 'revive'; at: Vec2 };
 export interface SquadOrders {
   type: 'follow' | 'hold';
   at: Vec2 | null;
   focus: { target: number; left: number } | null;
+  /** Who has been sent to whom. Nobody goes unless told to. */
+  revive: { helper: number; patient: number } | null;
   /** Counts up with every order. */
   number: number;
 }
@@ -125,7 +153,11 @@ export interface PlayerCommand {
   moveX: number; moveZ: number;
   aim: Vec2;
   fire: boolean; focus: boolean; sprint: boolean;
-  reload: boolean; frag: boolean; interact: boolean;
+  reload: boolean; interact: boolean;
+  /** The grenade button being held, if any. Letting go throws it. */
+  hold: ThrowKind | null;
+  /** Put a readied grenade back in the pouch. */
+  putAway: boolean;
   /** Stay low. Firing, throwing and sprinting still mean standing. */
   crouch: boolean;
   /** Interact is held: work on a casualty within reach. */
@@ -133,10 +165,11 @@ export interface PlayerCommand {
   order: OrderRequest | null;
 }
 export const idleCommand = (): PlayerCommand => ({
-  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, frag: false, interact: false, crouch: false, tend: false, order: null,
+  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, tend: false, order: null,
 });
 
 export interface Frag {
+  kind: ThrowKind;
   ownerId: number;
   /** Thrown from, first touch, and where it comes to rest and goes off. */
   from: Vec2; land: Vec2; to: Vec2;
@@ -160,6 +193,8 @@ export type SimEvent =
   | { type: 'pinned'; unit: number }
   | { type: 'pin'; unit: number }
   | { type: 'throw'; unit: number }
+  | { type: 'smoke'; x: number; z: number }
+  | { type: 'flash'; x: number; z: number }
   | { type: 'bounce'; x: number; y: number; z: number; force: number }
   | { type: 'reload'; unit: number }
   | { type: 'empty'; unit: number }

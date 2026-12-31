@@ -37,6 +37,14 @@ export class WaderAI {
       if (u.kind !== 'wader' || u.state !== 'active') continue;
       const b = (u.brain ??= freshBrain());
       if (this.frozen || u.frozen) { u.vx = u.vz = 0; u.crouched = false; b.cycle = 0; continue; }
+      // Blinded: it stands swaying, out of cover, and has lost track of everyone.
+      if (u.stun > 0) {
+        this.stand(w, u);
+        this.enter(b, 'ready');
+        u.crouched = b.sees = false;
+        b.target = null;
+        continue;
+      }
       this.one(w, u, b);
     }
   }
@@ -86,7 +94,7 @@ export class WaderAI {
     for (const o of w.units) {
       if (o.state !== 'active' || !w.hostile(u, o)) continue;
       const d = dist(u, o);
-      if (d < bestD && w.clear(u, o)) { best = o; bestD = d; }
+      if (d < bestD && w.sees(u, o)) { best = o; bestD = d; }
     }
     b.sees = !!best;
     if (best) { b.target = best.id; b.known = { x: best.x, z: best.z }; b.sinceSeen = 0; }
@@ -160,6 +168,8 @@ export class WaderAI {
     const at = target ?? b.known, off = at ? Math.abs(wrap(yawOf(at.x - u.x, at.z - u.z) - u.yaw)) : Infinity;
     // It will not start a shot it cannot point. Once the glow has begun, it goes through with it.
     if (before <= warnAt && (this.holdFire || !target || off > rad(g.fireArcDeg))) { b.cycle = Math.min(b.cycle + STEP, warnAt); return; }
+    // Smoke has rolled in since. It will not shoot into what it cannot see.
+    if (!target && b.known && w.smoked(u, b.known)) { b.cycle = 0; return; }
     b.cycle += STEP;
     if (before <= warnAt && b.cycle > warnAt) w.emit({ type: 'charge', unit: u.id });
     if (b.cycle < interval) return;

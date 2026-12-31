@@ -49,7 +49,9 @@ export class Survival {
     if (this.left > 0) return;
     this.phase = 'break';
     this.timer = t.breakSeconds;
-    for (const u of w.units) if (u.kind === 'marine' && u.state === 'active') u.health = u.maxHealth;
+    // Everyone standing patches up. The rifleman gets new flashbangs, and the player goes to the crate.
+    for (const u of w.squad) if (u.state === 'active') { u.health = u.maxHealth; w.restock(u); }
+    if (p.state === 'active') p.health = p.maxHealth;
     w.emit({ type: 'waveClear', wave: this.wave });
   }
 

@@ -90,37 +90,53 @@ export interface MarineAnim{
  sinceShot: number;shotGap: number;shots: number;
  /** 0 to 1 while reloading, otherwise 0. */
  reload: number;
- /** A frag throw: 0 to 1 is the wind-up, 1 to 2 the follow-through. Null when not throwing. */
+ /** A throw: 0 to 1 pouch, 2 pin, 3 fully coiled, 4 release, 5 done. Null when not throwing. */
  throwing: number|null;
+ /** 0 to 1, blinded by a flashbang. */
+ stunned: number;
 }
 
-// Throwing hand, relative to the chest: draw, cocked behind the head, release, follow through.
-const THROW: [number,T.Vector3][]=[[0,V(-.12,.32,.3)],[.3,V(-.2,.36,.26)],[.72,V(-.44,.74,-.3)],[1,V(-.3,1.02,.2)],[1.25,V(-.12,.62,.5)],[1.55,V(.02,.24,.44)],[2,V(-.12,.36,.27)]];
-const TWIST: [number,number][]=[[0,0],[.72,-.62],[1,.34],[1.35,.62],[2,0]];
-const LEAN: [number,number][]=[[0,0],[.72,-.16],[1,.12],[1.35,.34],[2,0]];
+// The throw, keyed by phase: 1 out of the pouch, 2 pin out, 3 coiled, 4 release, 5 done. Hands are relative to the chest.
+const THROW: [number,T.Vector3][]=[[0,V(-.12,.32,.3)],[.45,V(-.27,.02,.17)],[.65,V(-.27,.04,.18)],[1,V(-.07,.37,.36)],[1.55,V(-.08,.38,.36)],[2,V(-.2,.42,.28)],[2.5,V(-.52,.5,-.1)],[3,V(-.5,.62,-.42)],[3.45,V(-.5,.92,-.2)],[4,V(-.24,.98,.36)],[4.3,V(.1,.5,.54)],[4.6,V(.2,.16,.36)],[5,V(-.12,.32,.27)]];
+// The other hand steadies the weapon, pulls the pin, then points at the target and whips back.
+const FREE: [number,T.Vector3][]=[[0,V(.05,.34,.5)],[.6,V(.2,.12,.32)],[1,V(.06,.36,.4)],[1.35,V(-.01,.39,.39)],[1.7,V(.34,.4,.3)],[2,V(.38,.34,.24)],[2.6,V(.28,.62,.5)],[3,V(.26,.68,.56)],[3.5,V(.36,.5,.4)],[4,V(.36,.12,-.02)],[4.5,V(.32,.1,.02)],[5,V(.05,.34,.5)]];
+const TWIST: [number,number][]=[[0,0],[.5,-.2],[1,0],[2,-.1],[3,-1.15],[3.4,-.7],[4,.45],[4.4,.95],[5,0]];
+const LEAN: [number,number][]=[[0,0],[.5,.12],[1.4,.1],[2,.02],[3,-.3],[3.5,-.12],[4,.24],[4.4,.52],[5,0]];
+const TILT: [number,number][]=[[0,0],[2,0],[3,-.2],[4,.18],[4.4,.1],[5,0]];
+const LOOK: [number,number][]=[[0,0],[.4,.35],[1.5,.4],[2,0]];
+const DRIVE: [number,number][]=[[0,0],[2,0],[3,-.13],[4,.16],[4.4,.22],[5,0]];
+const SINK: [number,number][]=[[0,0],[2,0],[3,.1],[4,.02],[4.4,.09],[5,0]];
+const STEP_: [number,number][]=[[0,0],[2,0],[3,.16],[4,.3],[4.6,.26],[5,0]];
 const smooth=(v: number)=>v*v*(3-2*v);
 function keyed<K>(keys: [number,K][],t: number): [K,K,number]{let i=0;while(i<keys.length-2&&t>keys[i+1]![0])i++;const a=keys[i]!,b=keys[i+1]!;return[a[1],b[1],smooth(Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))))]}
 const curve=(keys: [number,number][],t: number)=>{const[a,b,k]=keyed(keys,t);return a+(b-a)*k};
 export function pose(m: MarineModel,t: number,a: MarineAnim){
- const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,carry=th===null?0:Math.min(1,th/.25,(2-th)/.45),low=!a.aiming,run=a.sprinting;
+ const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,carry=th===null?0:Math.min(1,th/.4,(5-th)/.5),low=!a.aiming,run=a.sprinting;
  const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
- m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*.035),down?.85:0);
+ m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*(run?.075:.035)),down?.85:0);
+ // Running, the chest turns against the legs and the weight rolls from foot to foot.
+ const sway=run?speed*Math.sin(ph):0,pump=run?speed*Math.cos(ph*2):0;m.body.position.x=sway*.06;
  const dip=down?0:a.crouch*.56;m.body.position.y-=dip;
- const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+speed*Math.sin(ph)*.05,0);m.head.rotation.set(down?.1:(run?-.16:-.05)+re*.2,down?.5:-yaw,0);
- m.frag.visible=th!==null&&th>.12&&th<1;
- if(th!==null){m.up.rotation.x+=curve(LEAN,th);m.up.rotation.y+=curve(TWIST,th);m.head.rotation.y-=curve(TWIST,th)*.8;m.body.position.z+=curve(LEAN,th)*.35}
+ const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+(run?-sway*.44:speed*Math.sin(ph)*.05),-sway*.16);m.up.rotation.x+=pump*.07;m.head.rotation.set(down?.1:(run?-.16-pump*.03:-.05)+re*.2,down?.5:-yaw+sway*.36,sway*.11);
+ if(a.stunned>0&&!down){const k=a.stunned;m.up.rotation.x+=.28*k;m.up.rotation.z+=Math.sin(t*3.1+m.ph)*.13*k;m.head.rotation.x+=.4*k;m.head.rotation.y+=Math.sin(t*4.3)*.3*k}
+ m.frag.visible=th!==null&&th>.5&&th<4;
+ if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
  m.flash.visible=!down&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
  if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
- else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5)}
- // One hand keeps the weapon, dropped across the body, while the other throws.
+ else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5);
+  // The weapon is carried across the chest and rides the stride a beat behind the shoulders.
+  if(run){const lag=speed*Math.sin(ph-.7),hop=speed*Math.cos(ph*2-.9);m.w.g.position.x+=lag*.08;m.w.g.position.y+=.03+hop*.06;m.w.g.position.z+=lag*.03;m.w.g.rotation.x+=hop*.16;m.w.g.rotation.y+=lag*.2;m.w.g.rotation.z+=.12+lag*.28}}
+ // The weapon hangs on its sling across the body, leaving both hands free.
  if(carry>0){const c=smooth(carry);m.w.g.position.lerp(V(.1,.14,.24),c);m.w.g.rotation.x+=(.75-m.w.g.rotation.x)*c;m.w.g.rotation.y+=(.75-m.w.g.rotation.y)*c}
  m.w.g.updateMatrix();
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
   if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
-  const toss=th!==null&&r.s<0;if(toss){const[p,q,k]=keyed(THROW,th);tg.lerp(p.clone().lerp(q,k),smooth(carry))}
-  const[e,h]=ik(sh,tg,UA,FA,toss?V(-.9,.1,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion)}
+  const toss=th!==null;if(toss){const[p,q,k]=keyed(r.s<0?THROW:FREE,th);tg.lerp(p.clone().lerp(q,k),smooth(carry))}
+  const[e,h]=ik(sh,tg,UA,FA,toss&&r.s<0?V(-.9,th!>2.3?.15:-.6,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion)}
  for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft: T.Vector3,tilt=0;
   if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);
   else{const q=ph+(l.s>0?Math.PI:0),stride=(run?.4:.3)*Math.sin(q),stand=1-speed;
-   ft=V(l.s*(.1+.08*stand)+a.moveX*stride,.145-br+dip+speed*Math.max(0,Math.cos(q))*(run?.22:.15),l.s*(.14+dip*.5)*stand+a.moveZ*stride);tilt=speed*Math.max(0,-Math.sin(q))*.5*Math.max(0,a.moveZ)}
+   ft=V(l.s*(.1+.08*stand)+a.moveX*stride,.145-br+dip+speed*Math.max(0,Math.cos(q))*(run?.28:.15),l.s*(.14+dip*.5)*stand+a.moveZ*stride);tilt=speed*Math.max(0,-Math.sin(q))*(run?.8:.5)*Math.max(0,a.moveZ);
+   // Weight on the back foot in the coil, then a step through with the front one.
+   if(th!==null){const st=curve(STEP_,th)*(1-speed);ft.z+=l.s*st;ft.x+=l.s*st*.15}}
   const[kn,an]=ik(hp,ft,TH,SH,V(l.s*.2,0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.18,0)}}

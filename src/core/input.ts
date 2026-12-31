@@ -2,19 +2,20 @@ import type { Tuning } from '../data';
 import { shapeStick } from './aim';
 
 export type Device = 'keyboard' | 'gamepad';
-export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'interact' | 'order' | 'holdHere' | 'follow' | 'focusFire' | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
+export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'smoke' | 'interact' | 'holdHere' | 'follow' | 'focusFire' | 'sendHelp' | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
 
 // Keyboard menu movement is left to the browser, so only gamepad buttons map to it.
-const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyE: 'interact', Space: 'holdHere', KeyF: 'follow', KeyQ: 'focusFire', Escape: 'pause', Backquote: 'panel' };
+const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyT: 'smoke', KeyE: 'interact', Space: 'holdHere', KeyF: 'follow', KeyQ: 'focusFire', KeyH: 'sendHelp', Escape: 'pause', Backquote: 'panel' };
 const MOUSE: Record<number, Action> = { 0: 'fire', 2: 'focus' };
 const PAD: Record<number, Action[]> = {
-  0: ['interact', 'accept'], 1: ['frag', 'back'], 2: ['reload'], 4: ['focusFire', 'prevTab'], 5: ['order', 'nextTab'], 6: ['focus'], 7: ['fire'],
-  8: ['panel'], 9: ['pause'], 10: ['sprint'], 11: ['crouch'], 12: ['up'], 13: ['down'], 14: ['left'], 15: ['right'],
+  0: ['interact', 'accept'], 1: ['crouch', 'back'], 2: ['reload'], 4: ['smoke', 'prevTab'], 5: ['frag', 'nextTab'], 6: ['focus'], 7: ['fire'],
+  8: ['panel'], 9: ['pause'], 10: ['sprint'], 11: ['focusFire'],
+  12: ['holdHere', 'up'], 13: ['follow', 'down'], 14: ['left'], 15: ['sendHelp', 'right'],
 };
 
 export const PROMPTS: Record<Device, Partial<Record<Action, string>>> = {
-  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', reload: 'R', frag: 'G', interact: 'E', holdHere: 'Space', follow: 'F', focusFire: 'Q', pause: 'Esc', panel: '`' },
-  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'R3', reload: 'X', frag: 'B', interact: 'A', holdHere: 'RB', follow: 'Hold RB', focusFire: 'LB', pause: 'Menu', panel: 'View' },
+  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', smoke: 'T', sendHelp: 'H', reload: 'R', frag: 'G', interact: 'E', holdHere: 'Space', follow: 'F', focusFire: 'Q', pause: 'Esc', panel: '`' },
+  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'B', smoke: 'LB', sendHelp: 'D-pad right', reload: 'X', frag: 'RB', interact: 'A', holdHere: 'D-pad up', follow: 'D-pad down', focusFire: 'R3', pause: 'Menu', panel: 'View' },
 };
 
 /** Reads every device into one set of actions. Presses are kept until something uses them. */

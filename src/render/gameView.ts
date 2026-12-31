@@ -3,16 +3,18 @@ import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
-import type { Frag, Role, SimEvent, Unit } from '../sim/types';
+import type { Frag, Role, SimEvent, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
-import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
+import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
 import { marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
 import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
+import { SmokeClouds } from './smokeClouds';
 import { StatusRings } from './statusRings';
 import { Stage } from './stage';
+import { ThrowArc } from './throwArc';
 import { UnitShadows } from './unitShadows';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
@@ -20,15 +22,16 @@ export interface ViewState {
   aim: Vec2; look: Vec2; heading: number; focusAim: boolean; onTarget: boolean; showAim: boolean;
   /** Show the aimed spot on the ground, for putting something there. */
   placing: boolean;
-  /** Show where a held frag would land. */
-  fragReady: boolean;
 }
 
-/** Maps the throw clock onto the pose: 0 to 1 winding up, 1 to 2 following through. */
+/** Maps the throw clock onto the pose: 0 pouch, 1 pin, 2 coil, 3 waiting fully coiled, 4 release, 5 done. */
 function throwPhase(u: Unit, tuning: Tuning): number | null {
-  const t = u.throwing, f = tuning.units.frag;
+  const t = u.throwing, f = tuning.units.throwing;
   if (!t) return null;
-  return t.time < f.windUp ? t.time / f.windUp : Math.min(2, 1 + (t.time - f.windUp) / f.followThrough);
+  if (t.swing >= 0) return t.swing < f.swing ? 3 + t.swing / f.swing : Math.min(5, 4 + (t.swing - f.swing) / f.follow);
+  if (t.time < f.draw) return t.time / f.draw;
+  if (t.time < f.draw + f.pin) return 1 + (t.time - f.draw) / f.pin;
+  return Math.min(3, 2 + (t.time - f.draw - f.pin) / f.coil);
 }
 
 /** Draws a World. Reads the simulation, never changes it. */
@@ -41,7 +44,9 @@ export class GameView {
   private readonly marines = new Map<number, MarineModel>();
   private readonly spare: MarineModel[] = [];
   private readonly anims = new Map<number, WaderAnim>();
-  private readonly frags: T.InstancedMesh;
+  private readonly grenades: Record<ThrowKind, T.InstancedMesh>;
+  private readonly arc = new ThrowArc();
+  private readonly smoke = new SmokeClouds();
   private readonly marker = new T.Group();
   readonly cone = new AimCone();
   private readonly rings = new StatusRings();
@@ -64,19 +69,18 @@ export class GameView {
     this.stage = new Stage(host, tuning);
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
-    this.frags = new T.InstancedMesh(fragGeometry(), FRAG_MATERIAL, 16);
+    const thrown = (kind: ThrowKind) => { const m = new T.InstancedMesh(grenadeGeometry(kind), FRAG_MATERIAL, 12); m.castShadow = true; m.frustumCulled = false; return m; };
+    this.grenades = { frag: thrown('frag'), smoke: thrown('smoke'), flash: thrown('flash') };
     // Bolts glow hard and trail light. Amber belongs to the aliens alone.
     this.bolts = new T.InstancedMesh(new T.CapsuleGeometry(0.07, 0.7, 3, 8).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(0xffa03a).multiplyScalar(2.4), fog: false }), 64);
     this.bolts.frustumCulled = false;
-    this.frags.castShadow = true;
-    this.frags.frustumCulled = false;
 
     const flat = (g: T.BufferGeometry) => g.rotateX(-Math.PI / 2);
     const ring = new T.Mesh(flat(new T.RingGeometry(0.26, 0.31, 32)), new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -108,7 +112,7 @@ export class GameView {
 
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
-    this.rig.update(dt, p ? at(p) : this.rig.focus, s.look, s.focusAim, snap);
+    this.rig.update(dt, p ? at(p) : this.rig.focus, s.look, s.focusAim, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -119,7 +123,7 @@ export class GameView {
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
       const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
-      anim.state = u.state === 'dead' ? 'dead' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
+      anim.state = u.state === 'dead' ? 'dead' : u.stun > 0 ? 'cut' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
       const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
       aliens.push({
         ...pos, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
@@ -134,10 +138,10 @@ export class GameView {
 
     this.drawFrags(world, alpha, simDt);
     this.drawBolts(world, alpha, simDt);
-    this.frags.instanceMatrix.needsUpdate = true;
 
     this.rings.end();
     this.drawAim(world, s, p && at(p), dt);
+    this.smoke.update(world.clouds, (c) => world.cloudRadius(c), this.tuning.units.smoke.radius, world.time, this.stage.camera);
     this.level.updateFades(dt, this.stage.camera.position, watched);
     this.effects.update(simDt, this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
@@ -151,23 +155,28 @@ export class GameView {
   }
 
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
-    const p = world.player, { frag, muzzleHeight } = this.tuning.units;
-    if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; return; }
+    const p = world.player, { muzzleHeight, throwing: f } = this.tuning.units;
+    if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; this.arc.hide(); return; }
 
-    const throwing = p.throwing && !p.throwing.released ? p.throwing.aim : null;
     const busy = !p.aiming || p.sprinting || p.throwing !== null;
     this.cone.update({
       ...pos, yaw: s.heading, spreadDeg: world.spreadDeg(p, s.focusAim), onTarget: s.onTarget,
-      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 || s.fragReady ? 0.35 : 1,
+      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 ? 0.35 : 1,
     }, world.boxes, muzzleHeight, dt);
 
-    const land = s.fragReady || throwing ? world.fragTarget(p, throwing ?? s.aim) : null;
+    const t = p.throwing && !p.throwing.released ? p.throwing : null, land = t && world.throwTarget(p);
     // Where the squad has been told to hold stays marked.
     const post = world.orders.type === 'hold' ? world.orders.at : null;
+    if (!land) this.arc.hide();
     this.marker.visible = s.placing || land !== null || post !== null;
     if (land) {
       this.marker.position.set(land.to.x, land.floor + 0.04, land.to.z);
-      this.effects.dangerRing(land.to.x, land.floor + 0.05, land.to.z, frag.radius, 0.8, 0);
+      const { radius } = this.tuning.units[t!.kind];
+      if (t!.kind === 'smoke') this.effects.paleRing(land.to.x, land.floor + 0.05, land.to.z, radius, 0.6);
+      else this.effects.dangerRing(land.to.x, land.floor + 0.05, land.to.z, radius, 0.8, 0);
+      // From where the hand lets go, not from wherever it is while it fetches the grenade.
+      const s1 = Math.sin(t!.yaw), c1 = Math.cos(t!.yaw), out = this.from.set(pos.x - c1 * 0.25 + s1 * 0.3, f.releaseHeight, pos.z + s1 * 0.25 + c1 * 0.3);
+      this.arc.show(pos, land.land, land.floor, out, f.releaseHeight, f.arcHeight, world.time);
     } else if (post && !s.placing) this.marker.position.set(post.x, 0.04, post.z);
     else this.marker.position.set(s.aim.x, 0.04, s.aim.z);
   }
@@ -185,10 +194,10 @@ export class GameView {
   }
 
   private drawFrags(world: World, alpha: number, simDt: number): void {
-    const { fuse, radius } = this.tuning.units.frag;
-    let n = 0;
+    const count: Record<ThrowKind, number> = { frag: 0, smoke: 0, flash: 0 };
     for (const f of world.frags) {
-      if (n >= 16) break;
+      if (count[f.kind] >= 12) continue;
+      const { fuse, radius } = this.tuning.units[f.kind];
       const t = f.age - (1 - alpha) * STEP, air = Math.min(1, Math.max(0, t / f.flight)), p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha));
       let gap = this.handGap.get(f);
       if (!gap) {
@@ -201,13 +210,17 @@ export class GameView {
       // End over end in the air, then rolling to a stop.
       const rolled = 1 - (1 - Math.min(1, Math.max(0, (t - f.flight) / fuse))) ** 2;
       this.spin.setFromEuler(this.euler.set(Math.min(t, f.flight) * 17 + rolled * 9, yawOf(f.to.x - f.from.x, f.to.z - f.from.z), Math.PI / 2 * rolled, 'YXZ'));
-      this.frags.setMatrixAt(n, this.m.compose(p, this.spin, this.one));
-      this.frags.count = ++n;
+      this.grenades[f.kind].setMatrixAt(count[f.kind]++, this.m.compose(p, this.spin, this.one));
       if (simDt > 0 && air < 1) this.effects.trail(p.x, p.y, p.z);
-      this.effects.dangerRing(f.to.x, f.floor + 0.05, f.to.z, radius, Math.min(1, t / 0.15), t / (f.flight + fuse));
+      if (f.kind === 'smoke') this.effects.paleRing(f.to.x, f.floor + 0.05, f.to.z, radius, 0.35);
+      else this.effects.dangerRing(f.to.x, f.floor + 0.05, f.to.z, radius, Math.min(1, t / 0.15), t / (f.flight + fuse));
     }
-    this.frags.count = n;
-    this.frags.visible = n > 0;
+    for (const kind of ['frag', 'smoke', 'flash'] as const) {
+      const m = this.grenades[kind];
+      m.count = count[kind];
+      m.visible = m.count > 0;
+      m.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number): void {
@@ -222,8 +235,9 @@ export class GameView {
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
       reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,
-      throwing: throwPhase(u, this.tuning),
+      throwing: throwPhase(u, this.tuning), stunned: Math.min(1, u.stun * 2),
     };
+    if (u.throwing) m.frag.geometry = grenadeGeometry(u.throwing.kind);
     m.root.position.set(pos.x, 0, pos.z);
     m.root.rotation.y = yaw;
     pose(m, world.time, a);
@@ -269,6 +283,9 @@ export class GameView {
         return;
       case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
       case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
+      case 'flash':
+        this.rig.addShake(this.tuning.units.flash.shake * (world.player?.stun ? 1 : 0.4));
+        return fx.flashbang(e.x, e.z, this.tuning.units.flash.radius);
       case 'explosion':
         this.rig.addShake(this.tuning.units.frag.shake);
         return fx.explosion(e.x, e.z, this.tuning.units.frag.radius);
