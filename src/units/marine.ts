@@ -1,0 +1,105 @@
+// Marine builder, moved from reference/marine-study.html. Faces +z.
+import * as T from 'three';
+import { M, Q, V, add, bake, ball, box, cyl, ik, rnd, sleeve, span } from './kit';
+
+export type Role='sergeant'|'corpsman'|'gunner'|'grenadier'|'marksman'|'rifleman';
+export const ROLE_COLORS: Record<Role,number>={sergeant:0xff5a2b,corpsman:0x55c4b4,gunner:0xf0c33c,grenadier:0xb8d050,marksman:0x7fb0e8,rifleman:0xf4f0e4};
+
+/* ---------- weapons: origin is the grip, barrel runs along +z ---------- */
+function weapon(role: Role){const g=new T.Group();let muzzle=.5,fore=.25;
+ const rifle=(long: boolean)=>{const e=long?.66:.5;box(g,M.metal,.048,.075,.23,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);cyl(g,M.metal,.02,.02,.1,0,.062,-.09,Q);
+  if(long)box(g,M.rubber,.044,.1,.22,0,.032,-.2,.08);else{box(g,M.rubber,.042,.1,.12,0,.035,-.2)}
+  box(g,M.metal,.034,.17,.062,0,-.055,.1,-.18);const h=long?.29:.18;box(g,M.rubber,.06,.062,h,0,.06,.17+h/2);for(const s of[-1,1])box(g,M.metal,.012,.02,h*.92,s*.033,.06,.17+h/2);
+  cyl(g,M.metal,.011,.011,e-.3,0,.062,.3+(e-.3)/2,Q);cyl(g,M.metal,.016,.016,.05,0,.062,e,Q);box(g,M.metal,.012,.07,.03,0,.1,.19+h);
+  box(g,M.metal,.026,.03,.1,0,.107,.04);cyl(g,M.metal,.024,.018,.12,0,.14,.04,Q);cyl(g,M.lens,.021,.021,.005,0,.14,.102,Q);box(g,M.metal,.05,.07,.045,0,.07,.1);muzzle=e+.03;fore=long?.3:.25};
+ if(role==='gunner'){box(g,M.metal,.075,.1,.32,0,.055,.08);box(g,M.rubber,.036,.115,.048,0,-.03,-.03,.28);box(g,M.rubber,.05,.12,.2,0,.03,-.2);box(g,M.olive,.12,.14,.15,.03,-.07,.12);
+  for(let i=0;i<5;i++)cyl(g,M.brass,.008,.008,.055,.05+i*.01,.07-i*.018,.12,Q);box(g,M.rubber,.065,.07,.2,0,.05,.33);cyl(g,M.metal,.015,.015,.4,0,.065,.6,Q);cyl(g,M.metal,.021,.021,.06,0,.065,.8,Q);cyl(g,M.metal,.011,.011,.22,0,.02,.54,Q);
+  for(const s of[-1,1])cyl(g,M.metal,.007,.007,.24,s*.03,-.04,.6,.35,0,-s*.2);box(g,M.metal,.02,.025,.18,0,.135,.2);box(g,M.metal,.05,.045,.09,0,.13,.05);muzzle=.84;fore=.3}
+ else if(role==='marksman'){box(g,M.metal,.045,.06,.26,0,.055,.06);box(g,M.wood,.05,.065,.6,0,.02,.12);box(g,M.wood,.045,.11,.26,0,-.01,-.19,.22);box(g,M.metal,.03,.11,.08,0,-.045,.12);cyl(g,M.metal,.012,.012,.42,0,.055,.6,Q);cyl(g,M.metal,.018,.018,.08,0,.055,.84,Q);
+  cyl(g,M.metal,.02,.02,.3,0,.135,.06,Q);cyl(g,M.metal,.031,.022,.09,0,.135,.24,Q);cyl(g,M.lens,.028,.028,.005,0,.135,.287,Q);cyl(g,M.metal,.026,.026,.06,0,.135,-.1,Q);box(g,M.metal,.02,.05,.12,0,.1,.06);muzzle=.89;fore=.3}
+ else{rifle(role!=='sergeant'&&role!=='corpsman');if(role==='grenadier'){cyl(g,M.metal,.031,.031,.31,0,-.005,.34,Q);cyl(g,M.rubber,.036,.036,.16,0,-.005,.31,Q);box(g,M.metal,.035,.05,.07,0,-.005,.17);box(g,M.metal,.01,.07,.04,0,.135,.3)}}
+ bake(g,true);return{g,muzzle,fore}}
+
+/* ---------- Marine ---------- */
+export const TH=.45,SH=.45,UA=.31,FA=.31;
+export function marine(role: Role){const root=new T.Group(),body=new T.Group(),up=new T.Group(),head=new T.Group(),k=ROLE_COLORS[role],big=role==='gunner'?1.07:1,is=(...r: Role[])=>r.includes(role);
+ root.add(body);body.add(up);up.position.y=.95;up.add(head);head.position.y=.6;
+ // hips, belt, blouse skirt
+ ball(body,M.camo,.2,0,.93,0,1,.72,.8);box(body,M.strap,.385,.045,.29,0,1.0,0);box(body,M.pouch,.09,.13,.07,-.2,.96,.03);cyl(body,M.olive,.05,.055,.15,.17,.93,-.12);
+ // torso and standard-issue vest
+ box(up,M.camo,.37,.5,.25,0,.29,0);box(up,M.camo,.4,.12,.28,0,.09,0);
+ box(up,M.vest,.42*big,.38,.34,0,.33,0);box(up,M.vest,.36,.1,.3,0,.5,0);
+ for(const y of[.2,.27,.34,.41])box(up,M.strap,.425*big,.016,.347,0,y,0);
+ for(const s of[-1,1]){box(up,M.vest,.085,.045,.33,s*.125,.545,0);box(up,M.strap,.05,.025,.08,s*.125,.57,.08);box(up,M.vest,.07,.11,.2,s*.09,.575,-.02,0,0,s*.42);ball(up,M.camo,.092,s*.235*big,.45,0,1,1,1.05)}
+ box(up,M.vest,.2,.1,.05,0,.575,-.115);
+ // front pouches: a rack of doubles, first aid, grenades
+ for(const x of[-.135,-.045,.045,.135]){box(up,M.pouch,.082,.15,.07,x,.19,.19);box(up,M.strap,.03,.07,.012,x,.24,.228);box(up,M.pouch,.084,.045,.076,x,.262,.19)}
+ box(up,M.pouch,.12,.1,.055,-.1,.38,.18);box(up,M.pouch,.07,.1,.05,.12,.39,.18);if(!is('corpsman'))ball(up,M.olive,.032,.045,.39,.19,1,1.2,1);cyl(up,M.olive,.016,.016,.13,.175,.4,.185);
+ for(const s of[-1,1])box(up,M.pouch,.06,.17,.15,s*.225*big,.23,.03);
+ cyl(up,M.olive,.011,.011,.52,.0,.42,.19,0,0,.95); // sling
+ // role load
+ if(is('corpsman')){box(up,M.pouch,.4,.42,.2,0,.33,-.27);box(up,M.pale,.32,.17,.06,0,.25,-.385);box(up,M.pouch,.34,.1,.17,0,.55,-.26);cyl(up,M.pale,.05,.05,.38,0,.63,-.26,0,0,Q);box(up,M.pouch,.1,.24,.16,-.25,.02,-.02)}
+ else if(is('gunner')){box(up,M.pouch,.34,.36,.17,0,.32,-.25);for(const s of[-1,1])box(up,M.olive,.12,.16,.14,s*.25,.1,.02);for(let i=0;i<14;i++){const t=i/13;cyl(up,M.brass,.009,.009,.065,.2-.38*t,.52-.36*t,.235,0,0,-.75)}}
+ else if(is('grenadier')){box(up,M.pouch,.3,.3,.13,0,.3,-.23);for(let i=0;i<6;i++){const t=i/5,x=-.17+.34*t,y=.5-.3*t;box(up,M.olive,.066,.085,.05,x,y,.235,0,0,.7);cyl(up,M.brass,.02,.02,.04,x+.035,y+.042,.24,0,0,.7)}}
+ else if(is('marksman')){box(up,M.pouch,.28,.38,.13,0,.32,-.23);cyl(up,M.olive,.055,.055,.38,0,.09,-.25,0,0,Q)}
+ else if(is('rifleman')){box(up,M.pouch,.3,.32,.12,0,.32,-.22);cyl(up,M.olive,.05,.05,.86,0,.4,-.33,0,0,.95);for(const s of[-1,1])cyl(up,M.rubber,.062,.062,.07,s*-.35,.4+s*.247,-.33,0,0,.95);box(up,M.rubber,.12,.05,.04,.06,.4,-.385,0,0,-.62)}
+ else{box(up,M.pouch,.3,.32,.13,0,.31,-.23);box(up,M.olive,.2,.25,.09,.0,.42,-.33);cyl(up,M.rubber,.006,.01,.6,-.08,.83,-.33,-.12,0,.05,6);box(up,M.rubber,.035,.07,.035,-.15,.51,.15)}
+ // head: bare face, chin strap, cloth-covered helmet that sits low over the ears
+ cyl(head,M.skin,.062,.075,.13,0,.0,-.005);ball(head,M.skin,.1,0,.125,.0,.86,1.12,1);box(head,M.skin,.115,.08,.1,0,.052,.045);box(head,M.skin,.026,.045,.035,0,.108,.1,-.25);
+ for(const s of[-1,1]){box(head,M.hair,.034,.01,.014,s*.036,.143,.094);box(head,M.rubber,.022,.011,.01,s*.036,.127,.094);ball(head,M.hair,.05,s*.055,.1,-.035,.7,1,1);box(head,M.olive,.012,.15,.018,s*.082,.09,.035,.3)}
+ box(head,M.skin,.05,.012,.012,0,.062,.096);box(head,M.olive,.12,.016,.03,0,.018,.075);
+ const prof=[[0,.166],[.06,.158],[.105,.132],[.136,.09],[.15,.04],[.154,0],[.166,-.028],[.16,-.036],[.145,-.02]].reverse().map(p=>new T.Vector2(p[0],p[1])),hel=add(head,new T.LatheGeometry(prof,18),M.camo,0,.166,-.012,-.04);hel.scale.set(.9,1,1.06);
+ cyl(head,M.strap,.1515,.1525,.022,0,.182,-.012,-.04,0,0,26).scale.set(.905,1,1.065);box(head,M.metal,.042,.036,.016,0,.235,.128,-.45);
+ if(is('gunner','rifleman','sergeant')){box(head,M.rubber,.17,.062,.045,0,.225,.133,-.42);box(head,M.lens,.148,.044,.02,0,.231,.152,-.42);cyl(head,M.rubber,.139,.147,.024,0,.225,-.012,-.1,0,0,26).scale.set(.91,1,1.07)}
+ // limbs: loose trousers bloused into boots, sleeves worn down
+ const grp=(p: T.Object3D)=>{const g=new T.Group();p.add(g);return g};
+ const legs=[-1,1].map(s=>{const a=grp(body),b=grp(body),f=grp(body);
+  sleeve(a,M.camo,[.108,.112,.105,.092],TH*1.02,.007);ball(a,M.camo,.1,0,TH/2,0);box(a,M.camo,.045,.16,.15,s*.092,-.03,0);box(a,M.camo,.05,.04,.155,s*.094,.06,0);
+  sleeve(b,M.camo,[.09,.094,.09,.092,.098,.06],SH*.9,.008).position.y=.03;ball(b,M.camo,.088,0,SH/2,0);cyl(b,M.boot,.058,.055,.16,0,-SH/2+.05,0);
+  if(!is('marksman')){const low=is('corpsman')||(is('rifleman')&&s>0)?.1:0;box(b,M.pad,.15,.17,.06,0,SH/2-.03-low,.072);box(b,M.olive,.1,.1,.03,0,SH/2-.03-low,.108);for(const y of[.03,-.08])cyl(b,M.strap,.097,.097,.022,0,SH/2-low+y,0)}
+  if(s<0&&is('sergeant','gunner','grenadier')){box(a,M.pouch,.07,.19,.13,-.13,.0,.01);cyl(a,M.strap,.117,.115,.02,0,.05,0);cyl(a,M.strap,.112,.11,.02,0,-.04,0)}
+  ball(f,M.boot,.06,0,.0,-.02,1,1.1,1.15);box(f,M.boot,.1,.085,.2,0,-.018,.05);ball(f,M.boot,.056,0,-.02,.135,1,.8,1.1);box(f,M.sole,.114,.026,.31,0,-.068,.05);for(let i=0;i<4;i++)box(f,M.sole,.05,.008,.01,0,.034-i*.006,.05+i*.024);
+  [a,b,f].forEach(g=>bake(g));return{s,a,b,f}});
+ const arms=[-1,1].map(s=>{const a=grp(up),b=grp(up),h=grp(up);sleeve(a,M.camo,[.084,.08,.074,.068],UA,.006);ball(a,M.camo,.084,0,UA/2,0);box(a,M.camo,.02,.1,.09,s*.076,.02,0);
+  sleeve(b,M.camo,[.07,.071,.064,.056],FA*.94,.006).position.y=.01;ball(b,M.camo,.069,0,FA/2,0);cyl(b,M.camo,.056,.057,.035,0,-FA/2+.035,0);if(s>0)box(b,M.rubber,.05,.03,.05,0,-FA/2+.015,.02);
+  box(h,M.glove,.075,.06,.09,0,-.005,0);for(let i=0;i<4;i++)box(h,M.glove,.03,.05,.02,-s*.032,.018,-.033+i*.022);box(h,M.glove,.024,.05,.026,s*.032,.022,.012);
+  [a,b,h].forEach(g=>bake(g));return{s,a,b,h}});
+ [body,up,head].forEach(g=>bake(g));
+ const w=weapon(role);up.add(w.g);const flash=new T.Group();w.g.add(flash);flash.position.set(0,.06,w.muzzle);
+ const fm=new T.MeshBasicMaterial({color:0xffd27a});for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),fm);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
+ return{role,root,body,up,head,legs,arms,w,flash,ring,big,ph:rnd()*6}}
+export type MarineModel=ReturnType<typeof marine>;
+
+
+/** What the simulation tells the pose. Distances in metres, times in seconds. */
+export interface MarineAnim{
+ down: boolean;
+ /** Weapon shouldered rather than at low ready. */
+ aiming: boolean;
+ sprinting: boolean;
+ /** Local movement direction (x to the unit's left, z forward), length 0 to 1. */
+ moveX: number;moveZ: number;
+ /** Distance walked, so the stride matches the ground. */
+ travel: number;
+ sinceShot: number;shotGap: number;shots: number;
+ /** 0 to 1 while reloading, otherwise 0. */
+ reload: number;
+}
+export function pose(m: MarineModel,t: number,a: MarineAnim){
+ const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),low=!a.aiming,run=a.sprinting;
+ const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
+ m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*.035),down?.85:0);
+ const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07,yaw+speed*Math.sin(ph)*.05,0);m.head.rotation.set(down?.1:(run?-.16:-.05)+re*.2,down?.5:-yaw,0);
+ m.flash.visible=!down&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
+ if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
+ else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5)}
+ m.w.g.updateMatrix();
+ for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
+  if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
+  const[e,h]=ik(sh,tg,UA,FA,V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion)}
+ for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft: T.Vector3,tilt=0;
+  if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);
+  else{const q=ph+(l.s>0?Math.PI:0),stride=(run?.4:.3)*Math.sin(q),stand=1-speed;
+   ft=V(l.s*(.1+.08*stand)+a.moveX*stride,.145-br+speed*Math.max(0,Math.cos(q))*(run?.22:.15),l.s*.14*stand+a.moveZ*stride);tilt=speed*Math.max(0,-Math.sin(q))*.5*Math.max(0,a.moveZ)}
+  const[kn,an]=ik(hp,ft,TH,SH,V(l.s*.2,0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.18,0)}}

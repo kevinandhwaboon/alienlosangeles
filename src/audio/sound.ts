@@ -1,0 +1,80 @@
+import type { WeaponId } from '../data';
+
+const SHOTS: Record<WeaponId, { tone: number; tail: number; gain: number }> = {
+  rifle: { tone: 1500, tail: 0.13, gain: 0.34 },
+  carbine: { tone: 1900, tail: 0.11, gain: 0.3 },
+  lmg: { tone: 1050, tail: 0.15, gain: 0.36 },
+  scoped: { tone: 800, tail: 0.42, gain: 0.55 },
+  shotgun: { tone: 620, tail: 0.34, gain: 0.6 },
+};
+
+/** Every sound is synthesised, so there are no audio files to license. */
+export class Sound {
+  enabled = true;
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private last = new Map<string, number>();
+
+  /** Browsers only allow sound after a press, so call this from one. */
+  start(): void {
+    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
+    const c = (this.ctx = new AudioContext());
+    const squash = c.createDynamicsCompressor();
+    this.out = c.createGain();
+    this.out.gain.value = 0.7;
+    this.out.connect(squash).connect(c.destination);
+    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** Limits a sound to one per `gap` seconds, so pellets do not stack into a roar. */
+  private ready(key: string, gap: number): boolean {
+    if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return false;
+    const now = this.ctx.currentTime;
+    if (now - (this.last.get(key) ?? -1) < gap) return false;
+    this.last.set(key, now);
+    return true;
+  }
+
+  private hiss(freq: number, q: number, gain: number, tail: number, type: BiquadFilterType = 'bandpass', delay = 0): void {
+    const c = this.ctx!, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + tail);
+    s.connect(f).connect(g).connect(this.out!);
+    s.start(t, Math.random() * 0.4, tail + 0.05);
+  }
+  private tone(from: number, to: number, gain: number, tail: number, type: OscillatorType = 'sine', delay = 0): void {
+    const c = this.ctx!, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + tail);
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + tail);
+    o.connect(g).connect(this.out!);
+    o.start(t); o.stop(t + tail + 0.02);
+  }
+
+  shot(id: WeaponId): void {
+    if (!this.ready('shot', 0.02)) return;
+    const s = SHOTS[id];
+    this.hiss(s.tone * (0.94 + Math.random() * 0.12), 0.6, s.gain, s.tail);
+    this.hiss(4200, 0.8, s.gain * 0.5, 0.03, 'highpass');
+    this.tone(190, 48, s.gain * 0.9, s.tail * 0.8);
+  }
+  /** A dull knock: this is not working. */
+  armor(): void { if (this.ready('armor', 0.04)) { this.tone(310, 170, 0.2, 0.07, 'triangle'); this.hiss(700, 2, 0.12, 0.05); } }
+  flank(): void { if (this.ready('flank', 0.04)) { this.hiss(1300, 1.2, 0.25, 0.07); this.tone(420, 150, 0.16, 0.09, 'triangle'); } }
+  /** A bright crack: this is the spot. */
+  core(): void { if (this.ready('core', 0.04)) { this.tone(1900, 520, 0.24, 0.13, 'square'); this.hiss(5200, 1.5, 0.3, 0.09); this.tone(2850, 1900, 0.13, 0.3); } }
+  wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
+  death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
+  explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }
+  reload(seconds: number): void {
+    if (!this.ready('reload', 0.2)) return;
+    this.hiss(2600, 4, 0.16, 0.05); this.hiss(1700, 4, 0.2, 0.07, 'bandpass', seconds * 0.55); this.hiss(3100, 4, 0.22, 0.05, 'bandpass', seconds * 0.9);
+  }
+  empty(): void { if (this.ready('empty', 0.15)) this.hiss(3400, 6, 0.2, 0.03); }
+  throwFrag(): void { if (this.ready('throw', 0.1)) this.hiss(900, 1, 0.12, 0.18); }
+  resupply(): void { if (this.ready('supply', 0.2)) for (const d of [0, 0.09, 0.2]) this.hiss(2000, 4, 0.2, 0.05, 'bandpass', d); }
+  hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
+}

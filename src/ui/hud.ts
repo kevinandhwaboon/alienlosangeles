@@ -1,0 +1,65 @@
+import { PROMPTS, type Action, type Device, type Input } from '../core/input';
+import type { Tuning } from '../data';
+import type { World } from '../sim/world';
+import { h } from './dom';
+
+/** Player status and prompts. The centre of the screen stays clear. */
+export class Hud {
+  readonly root: HTMLElement;
+  private readonly fill = h('i');
+  private readonly health = h('b');
+  private readonly ammo = h('b.ammo');
+  private readonly reserve = h('span.reserve');
+  private readonly weapon = h('span.weapon');
+  private readonly frags = h('span.frags');
+  private readonly prompt = h('div.prompt');
+  private readonly keys = h('div.keys');
+  private readonly padHint = h('div.pad-hint', {}, 'Gamepad: press any button to connect it. If the sticks move the mouse, switch the Ally out of desktop control mode.');
+  private readonly cache = new Map<HTMLElement, string>();
+  private device: Device | null = null;
+  private age = 0;
+
+  constructor(host: HTMLElement, private readonly input: Input, private readonly tuning: Tuning) {
+    this.root = h('div.hud', {},
+      h('div.status', {},
+        h('div.gun', {}, this.ammo, this.reserve, h('div.meta', {}, this.weapon, this.frags)),
+        h('div.health', {}, h('div.bar', {}, this.fill), this.health)),
+      this.prompt, this.keys, this.padHint);
+    host.append(this.root);
+  }
+
+  private text(el: HTMLElement, s: string): void { if (this.cache.get(el) !== s) { this.cache.set(el, s); el.textContent = s; } }
+
+  update(world: World, dt: number, extra: string | null): void {
+    const p = world.player, w = p?.weapon;
+    if (!p || !w) return;
+    const s = this.tuning.weapons[w.id], label = (a: Action) => PROMPTS[this.input.device][a] ?? '';
+    this.text(this.ammo, w.reload > 0 ? 'Reloading' : String(w.ammo));
+    this.text(this.reserve, w.reload > 0 ? '' : world.cheats.unlimitedAmmo ? 'unlimited' : `/ ${w.reserve}`);
+    this.text(this.weapon, s.name);
+    this.text(this.frags, `${p.frags} ${p.frags === 1 ? 'frag' : 'frags'}`);
+    this.text(this.health, String(Math.ceil(p.health)));
+    this.fill.style.transform = `scaleX(${p.health / p.maxHealth})`;
+    this.root.classList.toggle('low-ammo', w.reload <= 0 && w.ammo <= s.magazine * 0.25);
+    this.root.classList.toggle('low-health', p.health <= 35);
+
+    const msg = p.state === 'down' ? `You're down. Press ${label('interact')} to get back up`
+      : world.nearCache(p) ? `${label('interact')}: refill ammo and frags`
+      : w.ammo === 0 && w.reserve === 0 ? 'Out of ammo. Refill at the green crate' : extra ?? '';
+    this.text(this.prompt, msg);
+    this.prompt.hidden = !msg;
+
+    this.age += dt;
+    if (this.device !== this.input.device) { this.device = this.input.device; this.age = 0; this.drawKeys(); }
+    this.keys.classList.toggle('gone', this.age > 14);
+    this.padHint.hidden = this.input.padSeen || this.age > 14;
+  }
+
+  private drawKeys(): void {
+    const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag'], [p.reload!, 'Reload'], [p.sprint!, 'Sprint'], [p.panel!, 'Sandbox panel']];
+    this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
+  }
+  /** Shows the control list again. */
+  remind(): void { this.age = 0; }
+}

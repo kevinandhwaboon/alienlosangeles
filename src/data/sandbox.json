@@ -1,0 +1,4 @@
+{
+  "seed": 1, "standUpAfter": 1,
+  "autoResolution": { "slowFrameMs": 18.5, "fastFrameMs": 14, "step": 0.1, "min": 0.7, "checkSeconds": 1.5 }
+}
