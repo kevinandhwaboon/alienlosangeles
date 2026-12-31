@@ -251,10 +251,14 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
     expect(await mission(page, (m) => m.run.aboard + (m.run.phase === 'won' ? 1 : 0))).toBeGreaterThan(9);
   }).toPass({ timeout: 40_000 });
   // The downwash pushes people off the spot, and nobody leaves while a Marine is down.
+  // The fight goes on around them, so keep both true until the helicopter leaves.
   await mission(page, (m) => {
-    const w = m.session.world, p = w.player;
-    for (const u of w.squad) if (u.state === 'down') w.heal(u);
-    if (p) { p.x = p.px = 3; p.z = p.pz = -95; }
+    const w = m.session.world;
+    for (let i = 0; i < 600 && m.run.phase === 'play'; i++) {
+      for (const u of w.squad) if (u.state === 'down') w.heal(u);
+      if (w.player) { w.player.x = w.player.px = 3; w.player.z = w.player.pz = -95; }
+      m.session.step();
+    }
   });
   await expect(page.getByRole('heading', { name: 'Everyone made it out' })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: 'test-results/won.png' });
