@@ -1,5 +1,6 @@
 {
   "deadZone": 0.15, "responseCurve": 1.5,
   "stickAimMin": 4, "stickAimMax": 13,
+  "wheel": { "slow": 0.25, "stick": 0.45, "coneDeg": 14, "range": 26 },
   "assist": { "strength": 0.6, "coneDeg": 4, "pull": 0.8, "slowdown": 0.6, "maxRange": 28, "aimRate": 26 }
 }

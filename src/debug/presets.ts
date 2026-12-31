@@ -7,6 +7,9 @@ export interface Preset { id: string; name: string; about: string; setup(w: Worl
 
 const facing = (from: { x: number; z: number }, to: { x: number; z: number }, extraDeg = 0) => yawOf(to.x - from.x, to.z - from.z) + rad(extraDeg);
 
+/** The two safe points of the escort preset. */
+export const ESCORT = [{ x: -1.5, z: 14.5 }, { x: 14, z: -6 }] as const;
+
 export const PRESETS: Preset[] = [
   {
     id: 'default', name: 'Street', about: 'You and the squad against three Waders, 18 m up the street',
@@ -63,6 +66,39 @@ export const PRESETS: Preset[] = [
         const at = { x, z: 9.5 };
         w.spawn('wader', x, at.z, facing(at, p, turn)).frozen = true;
       });
+    },
+  },
+  {
+    id: 'bounding', name: 'Bounding', about: 'Four Waders come at you in two pairs. One pair fires while the other moves',
+    setup(w, weapon, s) {
+      const p = { x: 1.6, z: 8 };
+      w.spawnPlayer(p.x, p.z, Math.PI, weapon);
+      w.spawnSquad(p, Math.PI);
+      for (const x of [-3, -1, 1.4, 3.6]) s.ai!.alert(w.spawn('wader', x, -17, 0), p);
+      s.notice = 'Pin the pair that is firing and the other pair has to stop';
+    },
+  },
+  {
+    id: 'escort', name: 'Escort', about: 'Ten civilians, two safe points and two Waders',
+    setup(w, weapon, s) {
+      const p = { x: 1.6, z: 9 };
+      w.spawnPlayer(p.x, p.z, Math.PI, weapon);
+      w.spawnSquad(p, Math.PI);
+      for (let i = 0; i < w.tuning.mission.civilians.count; i++) w.spawnCivilian(ESCORT[0].x - 1.6 + (i % 5) * 0.8, ESCORT[0].z + Math.floor(i / 5) * 0.8, Math.PI);
+      s.civilians!.send(w, ESCORT[0]);
+      for (const x of [-2.5, 3]) s.ai!.alert(w.spawn('wader', x, -16, 0), p);
+      s.notice = 'Interact sends the civilians to the other safe point';
+    },
+  },
+  {
+    id: 'stress', name: 'Stress', about: '24 Waders, the squad, smoke and grenades. For checking the frame rate',
+    setup(w, weapon, s) {
+      const p = { x: 1.6, z: 8 };
+      w.spawnPlayer(p.x, p.z, Math.PI, weapon);
+      w.spawnSquad(p, Math.PI);
+      for (let i = 0; i < 24; i++) s.ai!.alert(w.spawn('wader', -5 + (i % 6) * 2, -9 - Math.floor(i / 6) * 2.4, 0), p);
+      w.clouds.push({ x: -3, z: -3, floor: 0, age: 0 }, { x: 3, z: 1, floor: 0, age: 0 });
+      w.cheats.noDamage = w.cheats.unlimitedAmmo = true;
     },
   },
 ];

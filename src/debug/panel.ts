@@ -142,7 +142,7 @@ export class Panel {
   }
 
   private place(): void {
-    const { world, control } = this.s, p = world.player, cols = Math.ceil(Math.sqrt(this.spawnCount)), half = this.s.level.half - 1;
+    const { world, control } = this.s, p = world.player, cols = Math.ceil(Math.sqrt(this.spawnCount)), half = this.s.level.half.x - 1;
     const clamp = (v: number) => Math.min(half, Math.max(-half, v));
     for (let i = 0; i < this.spawnCount; i++) {
       const row = Math.floor(i / cols), inRow = Math.min(cols, this.spawnCount - row * cols);

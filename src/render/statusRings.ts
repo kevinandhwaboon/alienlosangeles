@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-const MAX = 12;
+const MAX = 24;
 
 /** Ground rings under the Marines: health as an arc, or the time a casualty has left with the revive inside it. One draw call. */
 export class StatusRings {

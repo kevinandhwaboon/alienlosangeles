@@ -69,20 +69,21 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Order: follow me | D-pad down | F |
 | Order: focus fire on aimed target | Right stick click | Q |
 | Order: send help to the casualty nearest the aimed spot, again to call it off | D-pad right | H |
-| Machine gunner: suppress area | Ability wheel (button to be decided in M3) | 1 |
-| Grenadier: launch grenade | Ability wheel | 2 |
-| Marksman: priority shot | Ability wheel | 3 |
-| Rifleman: rocket | Ability wheel | 4 |
-| Corpsman: smoke | Y | 5 |
+| Machine gunner: suppress area | Hold Y, left stick up, let go | 1 |
+| Grenadier: launch grenade | Hold Y, left stick to the grenadier | 2 |
+| Marksman: priority shot | Hold Y, left stick to the marksman | 3 |
+| Rifleman: rocket | Hold Y, left stick to the rifleman | 4 |
+| Corpsman: smoke | Hold Y, left stick to the corpsman | 5 |
 | Throw frag, hold to throw further | Right bumper | G |
 | Throw smoke, hold to throw further | Left bumper | T |
 | Reload, or put a held grenade away | X | R |
-| Interact, revive, drag, resupply, call for help when down | A (hold for revive and drag) | E |
+| Interact, revive, drag, resupply, call for help when down | A (hold and stand still to revive, hold and walk to drag) | E |
 | Crouch, press again to stand | B | C |
 | Sprint | Left stick click | Shift |
 | Pause | Menu | Esc |
 
 - The game must switch input prompts automatically based on the last device used.
+- Ability wheel: time slows to a quarter while it is open and the right stick still aims. Letting go sends the order to the aimed spot. Letting go with the left stick centred cancels.
 - Sticks use a radial dead zone (start at 0.15) with an adjustable response curve.
 - Gamepad gets light aim assist: slight slowdown over targets and a small pull within 4° of the aim line. It must be adjustable down to zero.
 - Aim is a line that runs on from the muzzle, not a spot. Show it as a faint cone that covers exactly where the next shots can go, stops at walls, and fades with distance. Focus aim must visibly close it to almost a line. It turns the hot accent colour when a straight shot would hit an enemy.
@@ -260,7 +261,9 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - They crouch under fire. Each has 60 health. Aliens prefer Marines as targets unless civilians are the only ones visible.
 - If fewer than six of the ten civilians survive, the mission fails. The end screen shows how many made it out.
 
-**Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted.
+**Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted. The last one is kept in the browser, so the briefing can offer to continue after the page is closed.
+
+**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopter does not leave while a Marine is down away from it.
 
 ### Later missions (concepts)
 
@@ -275,7 +278,9 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 The sandbox is its own page on the site:
 
 ```
-https://<user>.github.io/<repo>/            → game
+https://<user>.github.io/<repo>/            → title page
+https://<user>.github.io/<repo>/last-stop/  → mission 1
+https://<user>.github.io/<repo>/survival/   → survival
 https://<user>.github.io/<repo>/sandbox/    → sandbox
 ```
 

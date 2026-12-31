@@ -3,7 +3,7 @@ import type { WeaponId } from '../data';
 import type { ArmorZone } from './armor';
 
 export type Faction = 'marine' | 'alien' | 'civilian';
-export type UnitKind = 'marine' | 'wader';
+export type UnitKind = 'marine' | 'wader' | 'civilian';
 
 export type Role = 'sergeant' | 'corpsman' | 'gunner' | 'grenadier' | 'marksman' | 'rifleman';
 export type MateRole = Exclude<Role, 'sergeant'>;
@@ -39,6 +39,20 @@ export interface Throwing {
   /** A set distance, for squadmates who pick a spot. */
   reach: number | null;
 }
+
+/** A specialist's job for the player: get to where it can be done, line up, do it. */
+export interface Task {
+  at: Vec2;
+  target: number | null;
+  /** Where they stand to do it, once worked out. */
+  spot: Vec2 | null;
+  path: Vec2[];
+  time: number;
+  /** Seconds lined up so far, then seconds left of a job that lasts. */
+  lined: number;
+  left: number;
+}
+export interface Skill { uses: number; wait: number; task: Task | null }
 
 /** A smoke screen. Aliens cannot see or aim through it. */
 export interface Cloud { x: number; z: number; floor: number; age: number }
@@ -84,6 +98,11 @@ export interface Unit {
   revive: number;
   tendedBy: number | null;
   throwing: Throwing | null;
+  /** What this specialist can do on request. Null for everyone else. */
+  skill: Skill | null;
+  /** The casualty being pulled along, and the main weapon slung meanwhile. */
+  dragging: number | null;
+  slung: WeaponState | null;
 }
 
 export type WaderState = 'ready' | 'advance' | 'fire' | 'pinned' | 'cut';
@@ -92,6 +111,11 @@ export interface WaderBrain {
   time: number;
   /** Sandbox override. The brain stays in this state until it is cleared. */
   forced: WaderState | null;
+  /** Has not noticed anyone yet. It stays put until it does. */
+  asleep: boolean;
+  /** Who it fights beside, and in which half. One half fires while the other moves. */
+  team: number | null;
+  element: 0 | 1;
   target: number | null;
   /** Where a marine was last seen. */
   known: Vec2 | null;
@@ -163,13 +187,23 @@ export interface PlayerCommand {
   /** Interact is held: work on a casualty within reach. */
   tend: boolean;
   order: OrderRequest | null;
+  /** A specialist asked to do their job at a spot. */
+  ability: { role: MateRole; at: Vec2 } | null;
 }
 export const idleCommand = (): PlayerCommand => ({
-  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, tend: false, order: null,
+  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, tend: false, order: null, ability: null,
 });
+
+/** What goes off. A launched grenade is an ordinary frag that got there faster. */
+export type Blast = 'frag' | 'rocket';
 
 export interface Frag {
   kind: ThrowKind;
+  /** Seconds between landing and going off. */
+  fuse: number;
+  blast: Blast;
+  /** A rocket flies flat instead of in an arc. */
+  flat: boolean;
   ownerId: number;
   /** Thrown from, first touch, and where it comes to rest and goes off. */
   from: Vec2; land: Vec2; to: Vec2;
@@ -186,7 +220,8 @@ export type SimEvent =
   | { type: 'hit'; unit: number; zone: ArmorZone; damage: number; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'wall'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'damage'; unit: number; amount: number }
-  | { type: 'explosion'; x: number; z: number }
+  | { type: 'explosion'; x: number; z: number; blast: Blast }
+  | { type: 'launch'; unit: number; blast: Blast }
   | { type: 'charge'; unit: number }
   | { type: 'bolt'; unit: number }
   | { type: 'boltHit'; x: number; z: number; dirX: number; dirZ: number; unit: number | null }
@@ -206,4 +241,7 @@ export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'waveClear'; wave: number }
   | { type: 'over' }
+  | { type: 'say'; who: string; text: string }
+  | { type: 'objective' }
+  | { type: 'checkpoint' }
   | { type: 'death'; unit: number };

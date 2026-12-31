@@ -1,13 +1,14 @@
-import type { Level } from './types';
+import type { ArenaLevel } from './types';
 
 /**
  * The sandbox street, 40 x 40 m. North is -z, at the top of the screen.
  * West: a row of shops with an alley behind it, for flanking. East: a corner store you can walk
  * through and an empty lot with no cover.
  */
-export const arena: Level = {
+export const arena: ArenaLevel = {
   name: 'Test street',
-  half: 20,
+  half: { x: 20, z: 20 },
+  rangeMarks: true,
   playerSpawn: { x: 0, z: 12, yaw: Math.PI },
   survivalSpawn: { x: 1.6, z: 7.8, yaw: Math.PI },
   entries: [{ x: 0, z: -18.5 }, { x: 0, z: 18.5 }, { x: -14.6, z: -17 }, { x: -14.6, z: 17 }, { x: 17, z: -14 }, { x: 17, z: 15 }],
@@ -19,6 +20,7 @@ export const arena: Level = {
     { x: 14.4, z: 0, w: 11.2, d: 40, kind: 'lot' },
     { x: 14, z: -4, w: 9, d: 9, kind: 'floor' },
   ],
+  paint: [3.2, 6, 8.8, 11.6, 14.4, 17.2].map((z) => ({ x: 18.2, z, w: 3.4, d: 0.1, color: 'rgba(232,224,204,.55)' })),
   streetLines: [{ x: 0, z0: -20, z1: 20 }],
   props: [
     // West shops, with the alley between them and the far row.

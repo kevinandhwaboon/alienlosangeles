@@ -10,13 +10,14 @@ import { World } from './sim/world';
 import { h } from './ui/dom';
 
 const host = document.getElementById('app')!;
-const link = h('a', { href: `${import.meta.env.BASE_URL}survival/` }, 'Play survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Open the sandbox');
-const links = h('div.links', { hidden: true }, link, sandbox);
+const link = h('a', { href: `${import.meta.env.BASE_URL}last-stop/` }, 'Play Last Stop'), survival = h('a.second', { href: `${import.meta.env.BASE_URL}survival/` }, 'Survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Sandbox');
+const choices = [link, survival, sandbox];
+const links = h('div.links', { hidden: true }, ...choices);
 const hint = h('p.hint', { hidden: true }, 'On a gamepad, use the D-pad to choose and A to open.');
 const prompt = h('div.prompt-start', {}, 'Press any button');
 host.append(h('section.title', {},
   h('h1', {}, 'SALTLINE'),
-  h('p', {}, 'A Marine squad, a stranded city bus, and something walking out of the surf. The first mission is still being built. Until then, take the squad out and see how many waves you can hold.'),
+  h('p', {}, 'A Marine squad, a stranded city bus, and something walking out of the surf. Lead them in, reach the bus, and bring everyone home.'),
   prompt, links, hint));
 
 let started = false;
@@ -33,12 +34,13 @@ window.addEventListener('pointerdown', start);
 let armed = false;
 const pad = () => {
   const down = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons.some((b) => b.pressed));
-  const step = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons.slice(12, 16).some((b) => b.pressed));
-  if (started && armed && step) { armed = false; (document.activeElement === link ? sandbox : link).focus(); }
+  const pressed = (...ids: number[]) => [...(navigator.getGamepads?.() ?? [])].some((p) => ids.some((i) => p?.buttons[i]?.pressed));
+  const step = Number(pressed(13, 15)) - Number(pressed(12, 14)), at = Math.max(0, choices.indexOf(document.activeElement as HTMLAnchorElement));
+  if (started && armed && step) { armed = false; choices[(at + step + choices.length) % choices.length]!.focus(); }
   const a = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons[0]?.pressed);
   if (down) start();
   // The press that starts the page must be let go before it can also choose.
-  if (started && armed && a) { armed = false; ((document.activeElement === sandbox ? sandbox : link)).click(); }
+  if (started && armed && a) { armed = false; choices[at]!.click(); }
   if (started && !down) armed = true;
 };
 

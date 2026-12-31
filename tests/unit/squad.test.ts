@@ -36,7 +36,7 @@ describe('casualties', () => {
     w.hurt(m, 1000);
     run(w, 1);
     const bleed = m.bleed;
-    run(w, 7.9, { tend: true, moveX: 1, fire: true });
+    run(w, 7.9, { tend: true, fire: true });
     expect([m.state, m.bleed, p.weapon!.shots]).toEqual(['down', bleed, 0]);
     run(w, 0.2, { tend: true });
     expect([m.state, m.health]).toEqual(['active', w.tuning.squad.reviveHealth]);
