@@ -127,6 +127,17 @@ export class Effects {
     this.spray(4, x, 1.35, z, dx, dz, 0x9c9282, { speed: 3.5, size: 0.08, life: 0.3, glow: 0 });
     this.puff({ x: x - dx * 0.1, y: 1.35, z: z - dz * 0.1, color: 0xcabfa9, size: 0.25, grow: 2, life: 0.45, alpha: 0.5, vy: 0.4 });
   }
+  boltTrail(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xff9a35, size: 0.42, grow: -1, life: 0.16, alpha: 0.5, glow: 1 });
+  }
+  boltHit(x: number, z: number, dx: number, dz: number): void {
+    this.puff({ x, y: 1.3, z, color: 0xffa03a, size: 0.8, grow: 4, life: 0.13, glow: 1 });
+    this.spray(9, x, 1.3, z, dx, dz, 0xffa03a, { speed: 5, size: 0.1, life: 0.3, glow: 1 });
+  }
+  /** Dust knocked loose as it drops to its knees. */
+  pinned(x: number, z: number): void {
+    for (let i = 0; i < 8; i++) this.puff({ x, y: 0.2, z, color: 0xc9b795, vx: Math.cos(i * 0.785) * 2.4, vz: Math.sin(i * 0.785) * 2.4, vy: 0.3, size: 0.4, grow: 1.2, life: 0.5, alpha: 0.35, drag: 4 });
+  }
   death(x: number, z: number): void {
     for (let i = 0; i < 10; i++) this.puff({ x, y: 0.2, z, color: 0xb7a88c, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, vy: 0.3, size: 0.6, grow: 1.2, life: 0.9, alpha: 0.35, drag: 3 });
   }

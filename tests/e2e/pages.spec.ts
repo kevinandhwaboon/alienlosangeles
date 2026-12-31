@@ -60,6 +60,14 @@ test('mouse and keyboard: walk, and shoot the Wader that shows its back', async 
   expect(errors).toEqual([]);
 });
 
+test('a Wader takes aim and shoots back', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('sandbox/?preset=duel');
+  await ready(page);
+  await expect.poll(() => read(page, (s) => s.session.world.player.sinceSuppressed < 60 || s.session.world.bolts.length > 0), { timeout: 60_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ page }) => {
   const errors = watch(page);
   await fakePad(page);

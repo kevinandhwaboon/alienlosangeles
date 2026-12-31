@@ -1,3 +1,4 @@
+import { WaderAI } from '../ai/wader';
 import { Input } from '../core/input';
 import { FixedClock } from '../core/loop';
 import { createTuning, type Tuning } from '../data';
@@ -22,6 +23,7 @@ export class Session {
   readonly sound = new Sound();
   readonly pause: PauseMenu;
   world: World;
+  ai: WaderAI | undefined;
   /** Real time per drawn frame, in seconds. */
   frameSeconds = 0;
   frames = 0;
@@ -51,7 +53,10 @@ export class Session {
   }
 
   private createWorld(seed: number): World {
-    return new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed });
+    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed }), old = this.ai;
+    const ai = (this.ai = new WaderAI(w, this.level.half));
+    if (old) { ai.frozen = old.frozen; ai.holdFire = old.holdFire; }
+    return w;
   }
 
   /** Throws the world away and starts clean. Cheats carry over. */
@@ -117,6 +122,10 @@ export class Session {
       case 'death': return s.death();
       case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(this.tuning.weapons[w.id].reloadSeconds) : undefined; }
       case 'empty': return s.empty();
+      case 'charge': return s.charge(this.tuning.units.wader.gun.warning);
+      case 'bolt': return s.bolt();
+      case 'boltHit': return s.boltHit();
+      case 'pinned': return s.pinned();
       case 'pin': return s.pin();
       case 'bounce': return s.bounce(e.force);
       case 'throw': return s.throwFrag();

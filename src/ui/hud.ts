@@ -15,12 +15,16 @@ export class Hud {
   private readonly prompt = h('div.prompt');
   private readonly keys = h('div.keys');
   private readonly padHint = h('div.pad-hint', {}, 'Gamepad: press any button to connect it. If the sticks move the mouse, switch the Ally out of desktop control mode.');
+  private readonly dust = h('div.dust');
+  private readonly hurt = h('div.hurt');
+  private lastHealth = 100;
+  private sting = 0;
   private readonly cache = new Map<HTMLElement, string>();
   private device: Device | null = null;
   private age = 0;
 
   constructor(host: HTMLElement, private readonly input: Input, private readonly tuning: Tuning) {
-    this.root = h('div.hud', {},
+    this.root = h('div.hud', {}, this.dust, this.hurt,
       h('div.status', {},
         h('div.gun', {}, this.ammo, this.reserve, h('div.meta', {}, this.weapon, this.frags)),
         h('div.health', {}, h('div.bar', {}, this.fill), this.health)),
@@ -40,6 +44,12 @@ export class Hud {
     this.text(this.frags, `${p.frags} ${p.frags === 1 ? 'frag' : 'frags'}`);
     this.text(this.health, String(Math.ceil(p.health)));
     this.fill.style.transform = `scaleX(${p.health / p.maxHealth})`;
+    // Being shot at shows as dust at the edges of the screen, and a hit as a red pulse.
+    this.dust.style.opacity = String(p.suppression / this.tuning.units.suppression.max);
+    if (p.health < this.lastHealth) this.sting = 1;
+    this.lastHealth = p.health;
+    this.sting = Math.max(0, this.sting - dt * 2.2);
+    this.hurt.style.opacity = String(Math.max(this.sting, p.health <= 35 ? 0.35 : 0));
     this.root.classList.toggle('low-ammo', w.reload <= 0 && w.ammo <= s.magazine * 0.25);
     this.root.classList.toggle('low-health', p.health <= 35);
 

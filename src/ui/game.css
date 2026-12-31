@@ -61,3 +61,10 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .pause label input { grid-column: 1 / -1; grid-row: 2; }
 
 .with-panel .hud :is(.keys, .pad-hint, .prompt) { display: none; }
+
+.hud .dust, .hud .hurt { position: absolute; inset: 0; opacity: 0; }
+.hud .dust { background: radial-gradient(ellipse at center, transparent 52%, rgb(176 154 118 / 0.62) 100%); }
+.hud .hurt { background: radial-gradient(ellipse at center, transparent 58%, rgb(150 26 14 / 0.6) 100%); }
+.unit-bar b { display: block; height: calc(6 * var(--u)); margin-top: calc(2 * var(--u)); background: #6fb7d8; transform-origin: left; }
+.unit-bar.pinned b { background: #fff; }
+.unit-label { white-space: pre; text-align: center; font-size: max(12px, calc(22 * var(--u))); line-height: 1.15; text-shadow: 0 1px 3px #000, 0 0 2px #000; }

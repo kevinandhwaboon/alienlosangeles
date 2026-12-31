@@ -61,26 +61,28 @@ export function wader(id=0){const root=new T.Group(),up=new T.Group(),head=new T
   box(h,A.dark,.08,.06,.09,0,-.01,0);for(let i=0;i<3;i++)box(h,A.dark,.036,.07,.028,-s*.035,.02,-.035+i*.035);[a,b,h].forEach(g=>bake(g));return{s,a,b,h}});
  // hanging cords make a ragged mantle down the back
  const tend=[-1.5,-.5,.5,1.5].map(s=>({s,seg:[0,1,2].map(i=>{const g=G(up);cyl(g,A.cable,.024-.005*i,.02-.005*i,.26,0,0,0,0,0,0,7);if(i==2)ball(g,A.dark,.022,0,-.13,0,1,1.6,1);bake(g);return g})}));
- bake(up);bake(gun);bake(head);return{root,up,head,gun,legs,arms,tend,glow,core,halo,bolt,flare,id,ph:id*1.37,state:'ready' as WaderState,y:1.13,rx:0,rz:0,yaw:-.35}}
+ bake(up);bake(gun);bake(head);return{root,up,head,gun,legs,arms,tend,glow,core,halo,bolt,flare,id,ph:id*1.37,state:'ready' as WaderState,y:1.13,rx:0,rz:0,yaw:-.35,
+ // Set by the game before each pose: muzzle glow 0 to 1, seconds since the last bolt, down behind cover, local movement, distance walked.
+ charge:0,since:9,crouch:false,moveX:0,moveZ:1,travel:0}}
 export type WaderModel=ReturnType<typeof wader>;
 
 export function poseW(w: WaderModel,t: number,dt: number){const s=w.state,adv=s==='advance',fire=s==='fire',pin=s==='pinned',cut=s==='cut',dead=s==='dead',T0=t+w.ph;
- const k=1-Math.exp(-dt*7),ph=T0*4.6,to=(q: 'y'|'rx'|'rz'|'yaw',v: number)=>w[q]+=(v-w[q])*k;
- to('y',dead?.24:pin?.74:cut?1.1:adv?1.08:1.12);to('rx',dead?1.42:pin?.34:adv?.24:cut?.2:.08);to('rz',dead?.12:cut?Math.sin(T0*1.1)*.09:0);to('yaw',dead?0:pin?-.85:cut?Math.sin(T0*.5)*.35:-.38);
+ const k=1-Math.exp(-dt*7),ph=w.travel*2.4+w.ph,low=w.crouch&&!dead&&!pin,to=(q: 'y'|'rx'|'rz'|'yaw',v: number)=>w[q]+=(v-w[q])*k;
+ to('y',dead?.24:pin?.74:low?.8:cut?1.1:adv?1.08:1.12);to('rx',dead?1.42:pin?.34:low?.3:adv?.24:cut?.2:.08);to('rz',dead?.12:cut?Math.sin(T0*1.1)*.09:0);to('yaw',dead?0:pin?-.85:cut?Math.sin(T0*.5)*.35:-.38);
  w.up.position.set(cut?Math.sin(T0*.8)*.05:0,w.y+(dead?0:adv?Math.abs(Math.sin(ph))*.04:Math.sin(T0*1.7)*.008),dead?-.2:0);w.up.rotation.set(w.rx+(pin?Math.sin(T0*31)*.006:0),w.yaw+(adv?Math.sin(ph)*.08:0),w.rz,'XYZ');
  w.head.rotation.set(dead?-.3:cut?.45:pin?.12:-w.rx*.7,dead?.5:-w.yaw+(s==='ready'?Math.sin(T0*.7)*.3:0),cut?Math.sin(T0*.9)*.25:0);
- const rate=pin?.9:1.05,since=(fire||pin)?T0%rate:9,ch=fire?Math.pow(since/rate,3):0,kick=Math.max(0,1-since/.22),wild=Math.sin(Math.floor(T0/rate)*7.3);
+ const rate=pin?.9:1.05,since=w.since,ch=dead?0:w.charge*w.charge,kick=Math.max(0,1-since/.22),wild=Math.sin(Math.floor(T0/rate)*7.3);
  if(dead){w.gun.position.set(-.5,.55,.1);w.gun.rotation.set(-Q,0,.3)}
  else{w.gun.position.set(-.17,(fire?.44:pin?.5:cut?.24:.36),.22-kick*.05);w.gun.rotation.set((cut?.75:s==='ready'?.32:adv?.05:-w.rx)-(pin?.12+.1*wild:0)-kick*.06,-w.yaw+(pin?wild*.22:s==='ready'?.25:0),0)}w.gun.updateMatrix();
  for(const a of w.arms){const sh=V(a.s*.34,.68,0),tg=dead&&a.s>0?V(.6,1.15,.08):V(0,a.s<0?-.02:.05,a.s<0?0:.33).applyMatrix4(w.gun.matrix),[e,h]=ik(sh,tg,A1,A2,V(a.s*.9,dead?0:-1,-.2));span(a.a,sh,e);span(a.b,e,h);a.h.position.copy(h);a.h.quaternion.copy(w.gun.quaternion)}
- w.bolt.visible=(fire||pin)&&since<.42;w.bolt.position.set(0,.1,1.15+since*24);w.flare.visible=fire||pin;w.flare.scale.setScalar(.1+ch*.4+kick*.7);
+ w.bolt.visible=false;w.flare.scale.setScalar(ch>0||kick>0?.15+ch*.75+kick*.9:0);
  // light language: orders roll through in sequence; losing the signal breaks the rhythm
  w.glow.forEach((m,i)=>{m.emissive.setHex(cut?0xc9d2d6:0xffa03a);m.emissiveIntensity=dead?0:cut?.1+.7*+(Math.sin(T0*(3+i*1.7)+i*4)>.6):pin?.4+1.3*+(Math.sin(T0*23+i*2)>0):.7+1.9*Math.pow(.5+.5*Math.sin(T0*(fire?8:4.2)-i*2.09),4)});
  w.core.emissiveIntensity=dead?0:cut?.25:1.1+.3*Math.sin(T0*3)+ch;w.halo.material.opacity=dead?0:cut?.1:.65;
  for(const l of w.legs){const hp=V(l.s*.15,w.up.position.y-.03,w.up.position.z);let f: T.Vector3,tilt=0;
   if(dead)f=V(l.s*(l.s>0?.42:.2),.13,l.s>0?-.98:-1.2),tilt=1.2;
   else if(pin)f=l.s>0?V(.2,.1,.36):V(-.2,.13,-.5),tilt=l.s>0?0:.8;
-  else if(adv){const q=ph+(l.s>0?Math.PI:0);f=V(l.s*.17,.1+Math.max(0,Math.cos(q))*.2,Math.sin(q)*.36);tilt=Math.max(0,-Math.sin(q))*.45}
-  else f=V(l.s*.24,.1,l.s*.17);
+  else if(adv){const q=ph+(l.s>0?Math.PI:0);f=V(l.s*.17+w.moveX*Math.sin(q)*.36,.1+Math.max(0,Math.cos(q))*.2,w.moveZ*Math.sin(q)*.36);tilt=Math.max(0,-Math.sin(q))*.45}
+  else f=V(l.s*(low?.28:.24),.1,l.s*(low?.3:.17));
   const[kn,an]=ik(hp,f,L1,L2,pin&&l.s<0?V(-.15,-.6,1):V(l.s*.3,dead?-.2:0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.2,0)}
  for(const d of w.tend){let a=V(d.s*.12,.74,-.24);d.seg.forEach((g,i)=>{const sw=Math.sin(T0*2.1-i*.8+d.s*2)*.03,b=a.clone().add(dead?V(d.s*.05,-.23,-.02):V(d.s*.015+sw,-.24,-.05+(i?.04:0)-(adv?.07:0)));span(g,a,b);a=b})}}

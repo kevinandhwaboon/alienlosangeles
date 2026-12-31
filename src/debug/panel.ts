@@ -1,7 +1,8 @@
 import { dist, rad, yawOf } from '../core/math';
 import { defaults, type WeaponId } from '../data';
 import type { Session } from '../game/session';
-import type { WaderState } from '../units/wader';
+import { freshBrain } from '../ai/wader';
+import type { WaderState } from '../sim/types';
 import { h } from '../ui/dom';
 import { PadNav } from '../ui/padNav';
 import type { Overlays } from './overlays';
@@ -152,10 +153,14 @@ export class Panel {
 
   private enemy(): Node[] {
     const turn = (deg: number) => () => { const w = this.s.world; for (const u of w.units) if (u.kind === 'wader' && u.state === 'active') u.yaw = u.pyaw = this.yawToPlayer(u, w.player, deg); };
+    const wake = () => { for (const u of this.s.world.units) u.frozen = false; };
     return [
-      h('p', {}, 'Waders are frozen until they get a brain in milestone 2.'),
+      this.check('Freeze AI', false, (on) => { this.s.ai!.frozen = on; if (!on) wake(); }),
+      this.check('Hold fire', false, (on) => { this.s.ai!.holdFire = on; }),
+      this.select<WaderState | 'auto'>('Force state', [['auto', 'None'], ['ready', 'Ready'], ['advance', 'Advance'], ['fire', 'Fire'], ['pinned', 'Pinned'], ['cut', 'Cut off']], 'auto', (v) => { for (const u of this.s.world.units) if (u.kind === 'wader') (u.brain ??= freshBrain()).forced = v === 'auto' ? null : v; }),
+      this.button('Wake the frozen ones', wake),
+      this.button('Pin all', () => { for (const u of this.s.world.units) if (u.kind === 'wader') this.s.world.suppress(u, 100, this.s.world.player ?? undefined); }),
       this.button('Face me', turn(0)), this.button('Turn right side to me', turn(90)), this.button('Turn back to me', turn(180)),
-      this.select<WaderState | 'auto'>('Show pose', [['auto', 'Automatic'], ['ready', 'Ready'], ['advance', 'Advance'], ['fire', 'Fire'], ['pinned', 'Pinned'], ['cut', 'Cut off']], 'auto', (v) => { this.s.view.forcedPose = v === 'auto' ? null : v; }),
       this.button('Heal all', () => { for (const u of this.s.world.units) if (u.kind === 'wader' && u.state === 'active') u.health = u.maxHealth; }),
     ];
   }
@@ -186,6 +191,11 @@ export class Panel {
     return [
       this.check('Damage numbers', o.numbers, (on) => { o.numbers = on; }),
       this.check('Enemy health', o.health, (on) => { o.health = on; }),
+      this.check('Suppression meters', o.suppression, (on) => { o.suppression = on; }),
+      this.check('AI state and goal', o.state, (on) => { o.state = on; }),
+      this.check('Cover points', o.covers, (on) => { o.covers = on; }),
+      this.check('Paths', o.paths, (on) => { o.paths = on; }),
+      this.check('Lines of sight', o.sight, (on) => { o.sight = on; }),
       this.check('Armor arcs (grey ×0.35, white ×1, red ×2)', o.arcs, (on) => { o.arcs = on; }),
       this.check('Hit boxes', o.hitBoxes, (on) => { o.hitBoxes = on; }),
     ];
@@ -206,6 +216,7 @@ export class Panel {
     for (const [k, v] of Object.entries(defaults.weapons)) groups[v.name] = [t.weapons[k as WeaponId] as Num, v as Num];
     groups['Marine'] = [t.units.marine as Num, defaults.units.marine as Num];
     groups['Wader'] = [t.units.wader as Num, defaults.units.wader as Num];
+    groups['Suppression'] = [t.units.suppression as Num, defaults.units.suppression as Num];
     groups['Frag'] = [t.units.frag as Num, defaults.units.frag as Num];
     groups['Sticks and aim assist'] = [t.input as Num, defaults.input as Num];
     const pick = (name: string) => body.replaceChildren(...this.sliders(...groups[name]!));

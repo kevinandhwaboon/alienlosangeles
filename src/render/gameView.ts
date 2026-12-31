@@ -7,7 +7,6 @@ import type { Frag, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
 import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
-import type { WaderState } from '../units/wader';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
@@ -30,8 +29,6 @@ export class GameView {
   readonly effects = new Effects();
   readonly level: LevelView;
   readonly waders = new WaderBatch(48);
-  /** Sandbox override: shows a pose without changing the rules. */
-  forcedPose: WaderState | null = null;
   private readonly marines = new Map<number, MarineModel>();
   private readonly spare: MarineModel[] = [];
   private readonly anims = new Map<number, WaderAnim>();
@@ -45,6 +42,9 @@ export class GameView {
   private readonly spin = new T.Quaternion();
   private readonly euler = new T.Euler();
   private readonly one = new T.Vector3(1, 1, 1);
+  private readonly fired = new Map<number, number>();
+  private readonly bolts: T.InstancedMesh;
+  private readonly crouch = new WeakMap<MarineModel, number>();
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
@@ -52,6 +52,9 @@ export class GameView {
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
     this.frags = new T.InstancedMesh(fragGeometry(), FRAG_MATERIAL, 16);
+    // Bolts glow hard and trail light. Amber belongs to the aliens alone.
+    this.bolts = new T.InstancedMesh(new T.CapsuleGeometry(0.07, 0.7, 3, 8).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(0xffa03a).multiplyScalar(2.4), fog: false }), 64);
+    this.bolts.frustumCulled = false;
     this.frags.castShadow = true;
     this.frags.frustumCulled = false;
 
@@ -60,7 +63,7 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), this.ring.material);
     this.marker.add(this.ring, dot);
     this.marker.renderOrder = this.ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.marker);
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker);
   }
 
   /** Drops everything tied to the old world. */
@@ -68,6 +71,7 @@ export class GameView {
     for (const m of this.marines.values()) { this.stage.scene.remove(m.root); this.spare.push(m); }
     this.marines.clear();
     this.anims.clear();
+    this.fired.clear();
     this.effects.clear();
   }
 
@@ -88,11 +92,16 @@ export class GameView {
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
-      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw); watched.push(pos); continue; }
+      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); watched.push(pos); continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
-      anim.state = u.state === 'dead' ? 'dead' : this.forcedPose ?? 'ready';
-      aliens.push({ ...pos, yaw, anim });
+      const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
+      anim.state = u.state === 'dead' ? 'dead' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
+      const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
+      aliens.push({
+        ...pos, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
+        charge: b && u.state === 'active' ? Math.min(1, Math.max(0, (b.cycle - wait) / g.warning)) : 0, since: world.time - (this.fired.get(u.id) ?? -9),
+      });
       if (u.state === 'active') watched.push(pos);
     }
     for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
@@ -100,6 +109,7 @@ export class GameView {
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera);
 
     this.drawFrags(world, alpha, simDt);
+    this.drawBolts(world, alpha, simDt);
     this.frags.instanceMatrix.needsUpdate = true;
 
     this.marker.visible = s.showAim && p?.state === 'active';
@@ -113,6 +123,18 @@ export class GameView {
     this.effects.update(simDt, this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
     this.stage.render();
+  }
+
+  private drawBolts(world: World, alpha: number, simDt: number): void {
+    const n = Math.min(64, world.bolts.length), y = this.tuning.units.muzzleHeight;
+    for (let i = 0; i < n; i++) {
+      const b = world.bolts[i]!, p = this.from.set(lerp(b.px, b.x, alpha), y, lerp(b.pz, b.z, alpha));
+      this.bolts.setMatrixAt(i, this.m.compose(p, this.spin.setFromEuler(this.euler.set(0, yawOf(b.dx, b.dz), 0, 'YXZ')), this.one));
+      if (simDt > 0) this.effects.boltTrail(p.x, y, p.z);
+    }
+    this.bolts.count = n;
+    this.bolts.visible = n > 0;
+    this.bolts.instanceMatrix.needsUpdate = true;
   }
 
   private drawFrags(world: World, alpha: number, simDt: number): void {
@@ -141,11 +163,14 @@ export class GameView {
     this.frags.visible = n > 0;
   }
 
-  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number): void {
+  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
+    const was = this.crouch.get(m) ?? 0, dip = was + ((u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
+    this.crouch.set(m, dip);
     const a: MarineAnim = {
+      crouch: dip,
       down: u.state !== 'active', aiming: u.aiming, sprinting: u.sprinting,
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
@@ -188,6 +213,12 @@ export class GameView {
         if (m) { m.frag.getWorldPosition(this.from); fx.lever(this.from.x, this.from.y, this.from.z); }
         return;
       }
+      case 'bolt': this.fired.set(e.unit, world.time); return;
+      case 'boltHit':
+        fx.boltHit(e.x, e.z, e.dirX, e.dirZ);
+        if (e.unit === world.player?.id) this.rig.addShake(0.45);
+        return;
+      case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
       case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
       case 'explosion':
         this.rig.addShake(this.tuning.units.frag.shake);

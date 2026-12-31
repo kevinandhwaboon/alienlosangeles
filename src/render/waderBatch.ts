@@ -3,7 +3,7 @@ import { haloTex, poseW, wader, type WaderState } from '../units/wader';
 
 /** Per-alien animation memory. The model itself is shared. */
 export interface WaderAnim { ph: number; y: number; rx: number; rz: number; yaw: number; state: WaderState }
-export interface WaderPlacement { x: number; z: number; yaw: number; anim: WaderAnim }
+export interface WaderPlacement { x: number; z: number; yaw: number; anim: WaderAnim; charge: number; since: number; crouch: boolean; moveX: number; moveZ: number; travel: number }
 
 interface Slot { mesh: T.InstancedMesh; sources: T.Object3D[]; light: T.MeshStandardMaterial | null }
 
@@ -43,7 +43,7 @@ export class WaderBatch {
     // The hanging cords are the same shape four times over.
     w.tend[0]!.seg.forEach((g, i) => g.children.forEach((c, k) => add(c as T.Mesh, w.tend.map((d) => d.seg[i]!.children[k]!), false)));
 
-    this.halo = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: haloTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, fog: false }), max);
+    this.halo = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: haloTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, fog: false }), max * 2);
     this.halo.frustumCulled = false;
     this.halo.setColorAt(0, this.color.set(0));
     this.root.add(this.halo);
@@ -56,6 +56,7 @@ export class WaderBatch {
     for (let i = 0; i < n; i++) {
       const u = list[i]!, a = u.anim;
       w.ph = a.ph; w.y = a.y; w.rx = a.rx; w.rz = a.rz; w.yaw = a.yaw; w.state = a.state;
+      w.charge = u.charge; w.since = u.since; w.crouch = u.crouch; w.moveX = u.moveX; w.moveZ = u.moveZ; w.travel = u.travel;
       poseW(w, t, dt);
       a.y = w.y; a.rx = w.rx; a.rz = w.rz; a.yaw = w.yaw;
       w.root.position.set(u.x, 0, u.z);
@@ -67,10 +68,15 @@ export class WaderBatch {
       }
       this.pos.set(0, 0.55, -0.42).applyMatrix4(w.up.matrixWorld);
       this.mat.compose(this.pos, camera.quaternion, this.size.setScalar(0.9));
-      this.halo.setMatrixAt(i, this.mat);
-      this.halo.setColorAt(i, this.color.setScalar(w.halo.material.opacity));
+      this.halo.setMatrixAt(i * 2, this.mat);
+      this.halo.setColorAt(i * 2, this.color.setScalar(w.halo.material.opacity));
+      // The swelling muzzle is the cue to move, so it is drawn as light, not as a part of the gun.
+      this.pos.set(0, 0.1, 0.95).applyMatrix4(w.gun.matrixWorld);
+      this.mat.compose(this.pos, camera.quaternion, this.size.setScalar(Math.max(0.001, w.flare.scale.x * 1.9)));
+      this.halo.setMatrixAt(i * 2 + 1, this.mat);
+      this.halo.setColorAt(i * 2 + 1, this.color.setScalar(1.5));
     }
-    for (const s of [...this.slots.map((x) => ({ m: x.mesh, k: x.sources.length })), { m: this.halo, k: 1 }]) {
+    for (const s of [...this.slots.map((x) => ({ m: x.mesh, k: x.sources.length })), { m: this.halo, k: 2 }]) {
       s.m.count = n * s.k;
       s.m.visible = n > 0;
       s.m.instanceMatrix.needsUpdate = true;
