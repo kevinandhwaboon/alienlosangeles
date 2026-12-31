@@ -25,7 +25,7 @@ const OUTFITS: Outfit[] = [
 export class CivilianBatch {
   readonly root = new T.Group();
   private readonly rod = this.kind(new T.CapsuleGeometry(1, 1, 3, 8), 12);
-  private readonly ball = this.kind(new T.IcosahedronGeometry(1, 2), 6);
+  private readonly ball = this.kind(new T.IcosahedronGeometry(1, 2), 5);
   private readonly block = this.kind(new T.BoxGeometry(1, 1, 1), 5);
   private readonly looks = new Map<number, number>();
   private readonly low = new Map<number, number>();
@@ -102,10 +102,14 @@ export class CivilianBatch {
     if (o.bag) this.box(V(0, hip + 0.3 * Math.cos(lean), Math.sin(lean) * 0.3 - 0.2), 0.27, 0.34, 0.13, o.bag, lean);
     for (const s of [-1, 1]) {
       const swing = Math.sin(ph + (s > 0 ? Math.PI : 0)) * go, sh = V(s * 0.2, chest.y + 0.02, chest.z);
-      // Running arms swing against the legs. Under fire the hands go over the head.
-      const hang = V(s * 0.25, chest.y - 0.46 + go * run * 0.22, chest.z + 0.06 - swing * 0.26 * run + go * 0.1), cover = V(s * 0.07, head.y + 0.1, head.z - 0.03);
-      const [el, hd] = ik(sh, dead ? V(s * 0.36, chest.y + 0.35, 0.05) : hang.lerp(cover, low), 0.27, 0.26, V(s * (0.4 + low), -0.5 + low * 0.6, -0.8 + low));
-      this.bone(sh, el, 0.055, o.top); this.bone(el, hd, 0.042, o.skin);
+      // Fear flings the arms out wide. Running they flail out of time with each other, crouched they shake, ready to bolt.
+      // Crouched hands stay below the head: held above it, they read as a surrender.
+      const beat = time * (s > 0 ? 9.1 : 7.7) + look * 2.3 + s, shake = Math.sin(time * 31 + look * 5 + s) * 0.018;
+      const hang = V(s * 0.25, chest.y - 0.46, chest.z + 0.06 - swing * 0.2);
+      const flail = V(s * (0.62 + Math.sin(beat * 0.6) * 0.06), chest.y + 0.02 + Math.sin(beat) * 0.2 * run, chest.z + 0.06 + Math.cos(beat) * 0.18 * run - swing * 0.12);
+      const flinch = V(s * 0.6, chest.y - 0.26 + (s === (look % 2 ? 1 : -1) ? 0.12 : -0.04) + shake, chest.z + 0.02 + shake);
+      const [el, hd] = ik(sh, dead ? V(s * 0.36, chest.y + 0.35, 0.05) : hang.lerp(flail, go).lerp(flinch, low), 0.27, 0.26, V(s * 0.5, -0.7 + low * 1.1, -0.8));
+      this.bone(sh, el, 0.055, o.top); this.bone(el, hd, 0.042, o.skin); this.blob(hd, 0.058, 0.05, 0.066, o.skin);
       const leg = Math.sin(ph + (s > 0 ? 0 : Math.PI)), foot = dead ? V(s * 0.14, 0.05, 0) : V(s * 0.1, 0.07 + go * Math.max(0, Math.cos(ph + (s > 0 ? 0 : Math.PI))) * 0.16 * run * 1.4, leg * go * 0.36 * run * 1.3 + s * low * 0.16);
       const [kn, an] = ik(V(s * 0.09, hip, 0), foot, 0.42, 0.42, V(s * 0.15, 0, 1));
       this.bone(V(s * 0.09, hip, 0), kn, 0.08, o.legs); this.bone(kn, an, 0.06, o.legs);
