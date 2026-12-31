@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Marine squad model study</title>
+<meta name="claude:search" content="An interactive 3D character study for a top-down squad shooter. Turn around six original mid-2000s Marine models in desert digital camouflage, one per squad role, switch between ready, move, fire and down poses, and see the squad from the angled game camera on a Los Angeles street. Also a character viewer, turntable or model sheet.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;650&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light;--ink:#1b2019;--sand:#d8c19c;--panel:#23291f;--pale:#f2eadb;--hot:#ff5a2b}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--sand);color:var(--ink);font:16px/1.45 Saira,"Arial Narrow",Arial,sans-serif;overflow:hidden}
+button{font:500 16px/1 Saira,Arial,sans-serif;min-height:44px;padding:0 14px;border:0;border-radius:3px;background:#3a4334;color:var(--pale);cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{background:var(--hot);color:#1b0d06}
+button:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header{padding:12px max(16px,3vw);display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px;background:var(--sand)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.02;font-weight:650;margin:0}
+header p{margin:0}
+#size{font-weight:650}
+#load{position:absolute;inset:auto 0 45%;text-align:center}
+@media(max-width:560px){header p{font-size:15px;line-height:1.3}}
+</style>
+<header><h1 id="name">Staff sergeant</h1><div><p id="desc">You. Rifle, radio and the squad's orders.</p><p id="read"></p><p id="size"></p></div></header>
+<main><canvas id="c" aria-label="3D Marine model. Drag to turn, scroll or pinch to zoom."></canvas>
+
+<div id="load" role="status">Loading the 3D model…</div></main>
+<style>
+footer{background:var(--panel);padding:12px max(16px,3vw) 14px;display:grid;gap:10px}
+.row{display:flex;gap:6px;overflow-x:auto}
+.row button{flex:none}
+.sets{display:flex;flex-wrap:wrap;gap:10px 24px}
+</style>
+<footer><div class="row" id="roles" role="group" aria-label="Squad role"></div>
+<div class="sets"><div class="row" id="views" role="group" aria-label="Camera"></div><div class="row" id="poses" role="group" aria-label="Pose"></div></div></footer>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>setTimeout(()=>{const l=document.getElementById('load');if(l&&!window.ready)l.textContent='The 3D view could not start. Check that hardware acceleration is on, then reload.'},12000)</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+const $=i=>document.getElementById(i), V=(x,y,z)=>new T.Vector3(x,y,z);
+const ROLES={
+ sergeant:['Staff sergeant',"You. Carbine, radio and the squad's orders.",'From above: whip antenna over a radio pack.',0xff5a2b],
+ corpsman:['Corpsman','Revives casualties and carries smoke.','From above: the biggest pack, with a pale bedroll.',0x55c4b4],
+ gunner:['Machine gunner','Pins aliens so the squad can flank.','From above: belt of rounds, bipod, ammo pouches at the hips.',0xf0c33c],
+ grenadier:['Grenadier','Breaks cover and clusters.','From above: launcher under the rifle, shells across the chest.',0xb8d050],
+ marksman:['Marksman','Picks off signalers and gun crews.','From above: long wood-stocked rifle with a scope.',0x7fb0e8],
+ rifleman:['Rifleman','Leads the flank and carries the rocket.','From above: green rocket tube slung across the back.',0xf4f0e4]};
+const S={role:'sergeant',view:'inspect',pose:'ready'};
+
+/* ---------- materials ---------- */
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+// Original desert digital pattern: stepped noise layers, tiling, no emblem anywhere in it.
+function digital(cols){const n=128,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');
+ const field=(a,b)=>{const L=Array.from({length:a*b},rnd),s=v=>v*v*(3-2*v);return(x,y)=>{const u=x/n*a,v=y/n*b,i=u|0,j=v|0,f=s(u-i),k=s(v-j),q=(p,r)=>L[(p%a)+(r%b)*a];return(q(i,j)*(1-f)+q(i+1,j)*f)*(1-k)+(q(i,j+1)*(1-f)+q(i+1,j+1)*f)*k}};
+ const f=[field(9,15),field(12,19),field(16,24)],th=[.56,.64,.73];g.fillStyle=cols[0];g.fillRect(0,0,n,n);
+ for(let y=0;y<n;y+=2)for(let x=0;x<n;x+=2)f.forEach((h,i)=>{if(h(x,y)+(rnd()-.5)*.2>th[i]){g.fillStyle=cols[i+1];g.fillRect(x,y,2,2)}});
+ const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;t.anisotropy=8;return t}
+const mat=(color,o={})=>new T.MeshStandardMaterial({color,roughness:.88,...o});
+const DIGI=digital(['#c3b396','#a48d6b','#7d654a','#ddd1b8']);
+const M={camo:mat(0xffffff,{map:DIGI}),vest:mat(0x7a6b4d),pouch:mat(0x887a5b),strap:mat(0x5d523c),olive:mat(0x535a3a),
+ skin:mat(0xa8754f),hair:mat(0x33261c),boot:mat(0x9a8158),sole:mat(0x574a38),glove:mat(0x5b5540),rubber:mat(0x25261f),metal:mat(0x303331),
+ pad:mat(0x7b6d50),lens:mat(0x2a3034,{roughness:.2,metalness:.15}),pale:mat(0xcfc6ac),brass:mat(0xb58f42),wood:mat(0x6a4a2e)};
+const CLOTH=new T.MeshStandardMaterial({map:DIGI,vertexColors:true,roughness:.95}),SOLID=new T.MeshStandardMaterial({vertexColors:true,roughness:.85}),GUN=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.25});
+
+/* ---------- mesh helpers ---------- */
+function add(p,geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(p,m,w,h,d,x,y,z,rx,ry,rz)=>add(p,new RoundedBoxGeometry(w,h,d,2,Math.min(w,h,d)*.24),m,x,y,z,rx,ry,rz);
+const cyl=(p,m,r1,r2,h,x,y,z,rx=0,ry=0,rz=0,n=14)=>add(p,new T.CylinderGeometry(r1,r2,h,n),m,x,y,z,rx,ry,rz);
+const ball=(p,m,r,x,y,z,sx=1,sy=1,sz=1)=>{const o=add(p,new T.SphereGeometry(r,18,12),m,x,y,z);o.scale.set(sx,sy,sz);return o};
+const Q=Math.PI/2;
+// loose cloth tube: radii from top to bottom, with soft folds
+function sleeve(p,m,radii,len,fold=.006){const g=new T.CylinderGeometry(1,1,len,18,16),a=g.attributes.position,s=rnd()*9;
+ for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i),l=Math.hypot(x,z);if(l<.01)continue;const t=.5-y/len,an=Math.atan2(z,x),u=t*(radii.length-1),k=Math.min(u|0,radii.length-2);
+  const r=radii[k]+(radii[k+1]-radii[k])*(u-k)+fold*Math.sin(t*22+Math.sin(an*2+s)*2+s);a.setX(i,x/l*r);a.setZ(i,z/l*r)}
+ g.computeVertexNormals();return add(p,g,m)}
+// merge a group's own meshes to one or two draws, and lay the camo at one real-world scale
+function bake(p,gun){const sets=new Map();for(const o of[...p.children])if(o.isMesh){p.remove(o);o.updateMatrix();const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix),n=g.attributes.position.count,pos=g.attributes.position,no=g.attributes.normal,uv=new Float32Array(n*2),co=new Float32Array(n*3),c=o.material.color;
+  for(let i=0;i<n;i+=3){let nx=0,ny=0,nz=0;for(let j=0;j<3;j++){nx+=no.getX(i+j);ny+=no.getY(i+j);nz+=no.getZ(i+j)}nx=Math.abs(nx);ny=Math.abs(ny);nz=Math.abs(nz);
+   for(let j=0;j<3;j++){const q=i+j,X=pos.getX(q),Y=pos.getY(q),Z=pos.getZ(q);uv[q*2]=(nx>nz&&nx>ny?Z+.17:X)/.4;uv[q*2+1]=(ny>nx&&ny>nz?Z:Y)/.4;co.set([c.r,c.g,c.b],q*3)}}
+  g.setAttribute('uv',new T.BufferAttribute(uv,2));g.setAttribute('color',new T.BufferAttribute(co,3));const k=o.material.map?CLOTH:gun?GUN:SOLID;sets.has(k)||sets.set(k,[]);sets.get(k).push(g)}
+ for(const[k,l]of sets)add(p,mergeGeometries(l),k)}
+
+/* ---------- weapons: origin is the grip, barrel runs along +z ---------- */
+function weapon(role){const g=new T.Group();let muzzle,fore=.25;
+ const rifle=long=>{const e=long?.66:.5;box(g,M.metal,.048,.075,.23,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);cyl(g,M.metal,.02,.02,.1,0,.062,-.09,Q);
+  if(long)box(g,M.rubber,.044,.1,.22,0,.032,-.2,.08);else{box(g,M.rubber,.042,.1,.12,0,.035,-.2)}
+  box(g,M.metal,.034,.17,.062,0,-.055,.1,-.18);const h=long?.29:.18;box(g,M.rubber,.06,.062,h,0,.06,.17+h/2);for(const s of[-1,1])box(g,M.metal,.012,.02,h*.92,s*.033,.06,.17+h/2);
+  cyl(g,M.metal,.011,.011,e-.3,0,.062,.3+(e-.3)/2,Q);cyl(g,M.metal,.016,.016,.05,0,.062,e,Q);box(g,M.metal,.012,.07,.03,0,.1,.19+h);
+  box(g,M.metal,.026,.03,.1,0,.107,.04);cyl(g,M.metal,.024,.018,.12,0,.14,.04,Q);cyl(g,M.lens,.021,.021,.005,0,.14,.102,Q);box(g,M.metal,.05,.07,.045,0,.07,.1);muzzle=e+.03;fore=long?.3:.25};
+ if(role==='gunner'){box(g,M.metal,.075,.1,.32,0,.055,.08);box(g,M.rubber,.036,.115,.048,0,-.03,-.03,.28);box(g,M.rubber,.05,.12,.2,0,.03,-.2);box(g,M.olive,.12,.14,.15,.03,-.07,.12);
+  for(let i=0;i<5;i++)cyl(g,M.brass,.008,.008,.055,.05+i*.01,.07-i*.018,.12,Q);box(g,M.rubber,.065,.07,.2,0,.05,.33);cyl(g,M.metal,.015,.015,.4,0,.065,.6,Q);cyl(g,M.metal,.021,.021,.06,0,.065,.8,Q);cyl(g,M.metal,.011,.011,.22,0,.02,.54,Q);
+  for(const s of[-1,1])cyl(g,M.metal,.007,.007,.24,s*.03,-.04,.6,.35,0,-s*.2);box(g,M.metal,.02,.025,.18,0,.135,.2);box(g,M.metal,.05,.045,.09,0,.13,.05);muzzle=.84;fore=.3}
+ else if(role==='marksman'){box(g,M.metal,.045,.06,.26,0,.055,.06);box(g,M.wood,.05,.065,.6,0,.02,.12);box(g,M.wood,.045,.11,.26,0,-.01,-.19,.22);box(g,M.metal,.03,.11,.08,0,-.045,.12);cyl(g,M.metal,.012,.012,.42,0,.055,.6,Q);cyl(g,M.metal,.018,.018,.08,0,.055,.84,Q);
+  cyl(g,M.metal,.02,.02,.3,0,.135,.06,Q);cyl(g,M.metal,.031,.022,.09,0,.135,.24,Q);cyl(g,M.lens,.028,.028,.005,0,.135,.287,Q);cyl(g,M.metal,.026,.026,.06,0,.135,-.1,Q);box(g,M.metal,.02,.05,.12,0,.1,.06);muzzle=.89;fore=.3}
+ else{rifle(role!=='sergeant'&&role!=='corpsman');if(role==='grenadier'){cyl(g,M.metal,.031,.031,.31,0,-.005,.34,Q);cyl(g,M.rubber,.036,.036,.16,0,-.005,.31,Q);box(g,M.metal,.035,.05,.07,0,-.005,.17);box(g,M.metal,.01,.07,.04,0,.135,.3)}}
+ bake(g,true);return{g,muzzle,fore}}
+
+/* ---------- Marine ---------- */
+const TH=.45,SH=.45,UA=.31,FA=.31;
+function marine(role){const root=new T.Group(),body=new T.Group(),up=new T.Group(),head=new T.Group(),k=ROLES[role][3],big=role==='gunner'?1.07:1,is=(...r)=>r.includes(role);
+ root.add(body);body.add(up);up.position.y=.95;up.add(head);head.position.y=.6;
+ // hips, belt, blouse skirt
+ ball(body,M.camo,.2,0,.93,0,1,.72,.8);box(body,M.strap,.385,.045,.29,0,1.0,0);box(body,M.pouch,.09,.13,.07,-.2,.96,.03);cyl(body,M.olive,.05,.055,.15,.17,.93,-.12);
+ // torso and standard-issue vest
+ box(up,M.camo,.37,.5,.25,0,.29,0);box(up,M.camo,.4,.12,.28,0,.09,0);
+ box(up,M.vest,.42*big,.38,.34,0,.33,0);box(up,M.vest,.36,.1,.3,0,.5,0);
+ for(let y of[.2,.27,.34,.41])box(up,M.strap,.425*big,.016,.347,0,y,0);
+ for(const s of[-1,1]){box(up,M.vest,.085,.045,.33,s*.125,.545,0);box(up,M.strap,.05,.025,.08,s*.125,.57,.08);box(up,M.vest,.07,.11,.2,s*.09,.575,-.02,0,0,s*.42);ball(up,M.camo,.092,s*.235*big,.45,0,1,1,1.05)}
+ box(up,M.vest,.2,.1,.05,0,.575,-.115);
+ // front pouches: a rack of doubles, first aid, grenades
+ for(const x of[-.135,-.045,.045,.135]){box(up,M.pouch,.082,.15,.07,x,.19,.19);box(up,M.strap,.03,.07,.012,x,.24,.228);box(up,M.pouch,.084,.045,.076,x,.262,.19)}
+ box(up,M.pouch,.12,.1,.055,-.1,.38,.18);box(up,M.pouch,.07,.1,.05,.12,.39,.18);if(!is('corpsman'))ball(up,M.olive,.032,.045,.39,.19,1,1.2,1);cyl(up,M.olive,.016,.016,.13,.175,.4,.185);
+ for(const s of[-1,1])box(up,M.pouch,.06,.17,.15,s*.225*big,.23,.03);
+ cyl(up,M.olive,.011,.011,.52,.0,.42,.19,0,0,.95); // sling
+ // role load
+ if(is('corpsman')){box(up,M.pouch,.4,.42,.2,0,.33,-.27);box(up,M.pale,.32,.17,.06,0,.25,-.385);box(up,M.pouch,.34,.1,.17,0,.55,-.26);cyl(up,M.pale,.05,.05,.38,0,.63,-.26,0,0,Q);box(up,M.pouch,.1,.24,.16,-.25,.02,-.02)}
+ else if(is('gunner')){box(up,M.pouch,.34,.36,.17,0,.32,-.25);for(const s of[-1,1])box(up,M.olive,.12,.16,.14,s*.25,.1,.02);for(let i=0;i<14;i++){const t=i/13;cyl(up,M.brass,.009,.009,.065,.2-.38*t,.52-.36*t,.235,0,0,-.75)}}
+ else if(is('grenadier')){box(up,M.pouch,.3,.3,.13,0,.3,-.23);for(let i=0;i<6;i++){const t=i/5,x=-.17+.34*t,y=.5-.3*t;box(up,M.olive,.066,.085,.05,x,y,.235,0,0,.7);cyl(up,M.brass,.02,.02,.04,x+.035,y+.042,.24,0,0,.7)}}
+ else if(is('marksman')){box(up,M.pouch,.28,.38,.13,0,.32,-.23);cyl(up,M.olive,.055,.055,.38,0,.09,-.25,0,0,Q)}
+ else if(is('rifleman')){box(up,M.pouch,.3,.32,.12,0,.32,-.22);cyl(up,M.olive,.05,.05,.86,0,.4,-.33,0,0,.95);for(const s of[-1,1])cyl(up,M.rubber,.062,.062,.07,s*-.35,.4+s*.247,-.33,0,0,.95);box(up,M.rubber,.12,.05,.04,.06,.4,-.385,0,0,-.62)}
+ else{box(up,M.pouch,.3,.32,.13,0,.31,-.23);box(up,M.olive,.2,.25,.09,.0,.42,-.33);cyl(up,M.rubber,.006,.01,.6,-.08,.83,-.33,-.12,0,.05,6);box(up,M.rubber,.035,.07,.035,-.15,.51,.15)}
+ // head: bare face, chin strap, cloth-covered helmet that sits low over the ears
+ cyl(head,M.skin,.062,.075,.13,0,.0,-.005);ball(head,M.skin,.1,0,.125,.0,.86,1.12,1);box(head,M.skin,.115,.08,.1,0,.052,.045);box(head,M.skin,.026,.045,.035,0,.108,.1,-.25);
+ for(const s of[-1,1]){box(head,M.hair,.034,.01,.014,s*.036,.143,.094);box(head,M.rubber,.022,.011,.01,s*.036,.127,.094);ball(head,M.hair,.05,s*.055,.1,-.035,.7,1,1);box(head,M.olive,.012,.15,.018,s*.082,.09,.035,.3)}
+ box(head,M.skin,.05,.012,.012,0,.062,.096);box(head,M.olive,.12,.016,.03,0,.018,.075);
+ const prof=[[0,.166],[.06,.158],[.105,.132],[.136,.09],[.15,.04],[.154,0],[.166,-.028],[.16,-.036],[.145,-.02]].reverse().map(p=>new T.Vector2(p[0],p[1])),hel=add(head,new T.LatheGeometry(prof,26),M.camo,0,.166,-.012,-.04);hel.scale.set(.9,1,1.06);
+ cyl(head,M.strap,.1515,.1525,.022,0,.182,-.012,-.04,0,0,26).scale.set(.905,1,1.065);box(head,M.metal,.042,.036,.016,0,.235,.128,-.45);
+ if(is('gunner','rifleman','sergeant')){box(head,M.rubber,.17,.062,.045,0,.225,.133,-.42);box(head,M.lens,.148,.044,.02,0,.231,.152,-.42);cyl(head,M.rubber,.139,.147,.024,0,.225,-.012,-.1,0,0,26).scale.set(.91,1,1.07)}
+ // limbs: loose trousers bloused into boots, sleeves worn down
+ const grp=p=>{const g=new T.Group();p.add(g);return g};
+ const legs=[-1,1].map(s=>{const a=grp(body),b=grp(body),f=grp(body);
+  sleeve(a,M.camo,[.108,.112,.105,.092],TH*1.02,.007);ball(a,M.camo,.1,0,TH/2,0);box(a,M.camo,.045,.16,.15,s*.092,-.03,0);box(a,M.camo,.05,.04,.155,s*.094,.06,0);
+  sleeve(b,M.camo,[.09,.094,.09,.092,.098,.06],SH*.9,.008).position.y=.03;ball(b,M.camo,.088,0,SH/2,0);cyl(b,M.boot,.058,.055,.16,0,-SH/2+.05,0);
+  if(!is('marksman')){const low=is('corpsman')||(is('rifleman')&&s>0)?.1:0;box(b,M.pad,.15,.17,.06,0,SH/2-.03-low,.072);box(b,M.olive,.1,.1,.03,0,SH/2-.03-low,.108);for(const y of[.03,-.08])cyl(b,M.strap,.097,.097,.022,0,SH/2-low+y,0)}
+  if(s<0&&is('sergeant','gunner','grenadier')){box(a,M.pouch,.07,.19,.13,-.13,.0,.01);cyl(a,M.strap,.117,.115,.02,0,.05,0);cyl(a,M.strap,.112,.11,.02,0,-.04,0)}
+  ball(f,M.boot,.06,0,.0,-.02,1,1.1,1.15);box(f,M.boot,.1,.085,.2,0,-.018,.05);ball(f,M.boot,.056,0,-.02,.135,1,.8,1.1);box(f,M.sole,.114,.026,.31,0,-.068,.05);for(let i=0;i<4;i++)box(f,M.sole,.05,.008,.01,0,.034-i*.006,.05+i*.024);
+  [a,b,f].forEach(g=>bake(g));return{s,a,b,f}});
+ const arms=[-1,1].map(s=>{const a=grp(up),b=grp(up),h=grp(up);sleeve(a,M.camo,[.084,.08,.074,.068],UA,.006);ball(a,M.camo,.084,0,UA/2,0);box(a,M.camo,.02,.1,.09,s*.076,.02,0);
+  sleeve(b,M.camo,[.07,.071,.064,.056],FA*.94,.006).position.y=.01;ball(b,M.camo,.069,0,FA/2,0);cyl(b,M.camo,.056,.057,.035,0,-FA/2+.035,0);if(s>0)box(b,M.rubber,.05,.03,.05,0,-FA/2+.015,.02);
+  box(h,M.glove,.075,.06,.09,0,-.005,0);for(let i=0;i<4;i++)box(h,M.glove,.03,.05,.02,-s*.032,.018,-.033+i*.022);box(h,M.glove,.024,.05,.026,s*.032,.022,.012);
+  [a,b,h].forEach(g=>bake(g));return{s,a,b,h}});
+ [body,up,head].forEach(g=>bake(g));
+ const w=weapon(role);up.add(w.g);const flash=new T.Group();w.g.add(flash);flash.position.set(0,.06,w.muzzle);
+ const fm=new T.MeshBasicMaterial({color:0xffd27a});for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),fm);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
+ return{role,root,body,up,head,legs,arms,w,flash,ring,big,ph:rnd()*6}}
+
+const Y=V(0,1,0),d=V(),pr=V();
+function span(m,a,b){m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(Y,d.copy(a).sub(b).normalize())}
+function ik(a,t,l1,l2,pole){const v=t.clone().sub(a),L=Math.min(v.length(),l1+l2-.002);v.normalize();const x=(l1*l1-l2*l2+L*L)/(2*L),h=Math.sqrt(Math.max(0,l1*l1-x*x));
+ pr.copy(pole).addScaledVector(v,-pole.dot(v)).normalize();return[a.clone().addScaledVector(v,x).addScaledVector(pr,h),a.clone().addScaledVector(v,L)]}
+function pose(m,t,dt){const p=S.pose,run=p==='move',fire=p==='fire',down=p==='down',ph=t*8.5+m.ph,br=Math.sin(t*1.8+m.ph)*.006;
+ m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:run?Math.abs(Math.sin(ph))*.035-.05:-.06+br,down?.85:0);
+ const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:fire?.16:.07,yaw+(run?Math.sin(ph)*.06:0),0);m.head.rotation.set(down?.1:run?-.16:-.05,down?.5:-yaw+(p==='ready'?Math.sin(t*.6+m.ph)*.35:0),0);
+ // weapon and recoil
+ const rate={gunner:.085,grenadier:.8,marksman:.9}[m.role]||.13,since=fire?(t+m.ph)%rate:9,kick=fire?Math.max(0,1-since/Math.min(rate,.18)):0;
+ m.flash.visible=fire&&since<.045;m.flash.rotation.z=Math.floor((t+m.ph)/rate)*1.7;
+ if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
+ else{m.w.g.position.set(-.12,(p==='ready'?.27:.4)+br,.27-kick*(m.role==='grenadier'?.07:.03));m.w.g.rotation.set((p==='ready'?.42:run?.12:-.02)-kick*.035,-yaw+(p==='ready'?.3:0),0)}
+ m.w.g.updateMatrix();
+ for(const a of m.arms){const sh=V(a.s*.25*m.big,.45,0);let tg;
+  if(down)tg=V(a.s*(a.s>0?.17:.62),a.s>0?.25:.12,a.s>0?.24:-.08);else tg=V(0,a.s<0?-.02:-.005,a.s<0?-.01:m.w.fore).applyMatrix4(m.w.g.matrix);
+  const[e,h]=ik(sh,tg,UA,FA,V(a.s*.75,-1,-.25));span(a.a,sh,e);span(a.b,e,h);a.h.position.copy(h);a.h.quaternion.copy(m.w.g.quaternion)}
+ for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft,tilt=0;
+  if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);
+  else if(run){const q=ph+(l.s>0?Math.PI:0);ft=V(l.s*.1,.14+Math.max(0,Math.cos(q))*.2,Math.sin(q)*.34);tilt=Math.max(0,-Math.sin(q))*.6}
+  else ft=V(l.s*(fire?.2:.16),.145-br,l.s*(fire?.2:.09));
+  const[kn,an]=ik(hp,ft,TH,SH,V(l.s*.2,0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.18,0)}}
+
+/* ---------- scene ---------- */
+const can=$('c'),R=new T.WebGLRenderer({canvas:can,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.12;
+const W=new T.Scene();W.background=new T.Color(0xd8c19c);W.fog=new T.Fog(0xd8c19c,26,60);
+W.add(new T.HemisphereLight(0xffe9c8,0x6d6552,1.9));const sun=new T.DirectionalLight(0xffe6c4,3.4);sun.position.set(-7,10,6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:32});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;W.add(sun);
+const rim=new T.DirectionalLight(0xffb98a,1.1);rim.position.set(6,5,-8);W.add(rim);
+const road=mat(0x5b6468),walk=mat(0xa9a294),con=mat(0xb9b0a0),paint=mat(0xe3d9c0);
+const gr=add(W,new T.PlaneGeometry(90,90),road,0,0,0,-Q);gr.castShadow=false;
+const street=new T.Group();W.add(street);const roll=[];
+for(const s of[-1,1]){const k=box(street,walk,6,.18,90,s*9,.02,0);k.castShadow=false}
+const put=(z,fn)=>{const g=new T.Group();fn(g);g.position.z=z;g.userData.z=z;street.add(g);roll.push(g)};
+for(let i=0;i<10;i++)put(-20+i*4,g=>{const o=box(g,paint,.13,.012,1.8,0,.003,0);o.castShadow=false});
+const barrier=(x,ry)=>g=>{const b=new T.Group();b.position.x=x;b.rotation.y=ry;box(b,con,2.2,.3,.6,0,.15,0);box(b,con,2.2,.65,.28,0,.55,0);box(b,paint,.5,.12,.29,.5,.62,0);g.add(b)};
+const car=(x,ry,c)=>g=>{const b=new T.Group(),m=mat(c,{roughness:.55});b.position.x=x;b.rotation.y=ry;box(b,m,1.8,.55,4.3,0,.6,0);box(b,M.lens,1.55,.5,2.1,0,1.05,-.2);box(b,m,1.5,.08,1.8,0,1.31,-.2);for(const a of[-1,1])for(const q of[-1,1])cyl(b,M.rubber,.33,.33,.22,a*.85,.33,q*1.35,0,0,Q);box(b,paint,1.5,.1,.05,0,.62,2.15);g.add(b)};
+const palm=x=>g=>{cyl(g,mat(0x8a7355),.13,.2,5,x,2.5,0);for(let i=0;i<9;i++){const a=i*.7,l=box(g,mat(0x66713f),.24,.04,1.9,x+Math.sin(a)*.85,4.85,Math.cos(a)*.85);l.rotation.set(.38,a,0,'YXZ')}};
+put(-7,barrier(-4.2,.35));put(5,barrier(4.4,-.3));put(-3,car(5,.25,0x7a8f8b));put(9,car(-4.9,-.12,0x9a5a45));put(-12,car(-5,.6,0xb9a36f));put(-9,palm(7.4));put(3,palm(-7.4));put(14,palm(7.4));
+const squad=Object.keys(ROLES).map(marine);squad.forEach(m=>W.add(m.root));
+const form={sergeant:[0,0],rifleman:[-1.9,2.3],gunner:[2,1.9],grenadier:[-2.7,-.7],marksman:[2.6,-1.7],corpsman:[-.5,-2.7]};
+const cam=new T.PerspectiveCamera(30,1,.1,120),orb=new OrbitControls(cam,can);orb.enableDamping=true;orb.enablePan=false;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(){const g=S.view==='game',a=can.clientWidth/can.clientHeight;
+ if(g){const D=a<1?31:22;orb.enabled=false;orb.autoRotate=false;orb.target.set(0,.6,0);cam.position.set(0,D*Math.sin(1.0),-D*Math.cos(1.0))}
+ else{const D=a<.8?7.2:5.6;orb.enabled=true;orb.autoRotate=!calm;orb.autoRotateSpeed=1.1;orb.minDistance=2;orb.maxDistance=11;orb.maxPolarAngle=1.5;orb.target.set(0,a<.8?1.15:1.0,0);cam.position.set(-.5,.36,.8).normalize().multiplyScalar(D).add(orb.target)}
+ orb.update();apply()}
+function apply(){const r=ROLES[S.role],g=S.view==='game';$('name').textContent=r[0];$('desc').textContent=r[1];$('read').textContent=r[2];$('size').textContent='';
+ for(const m of squad){const on=m.role===S.role;m.root.visible=g||on;const f=g?form[m.role]:[0,0];m.root.position.set(f[0],0,f[1]);m.ring.visible=g;m.ring.material.opacity=on?1:.45;m.ring.scale.setScalar(on?1.12:.9)}
+ for(const[id,k]of[['roles','role'],['views','view'],['poses','pose']])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===S[k]);
+ if(g){cam.updateMatrixWorld();cam.updateProjectionMatrix();const h=Math.abs(V(0,1.8,0).project(cam).y-V(0,0,0).project(cam).y)/2;$('size').textContent=`About ${Math.round(h*1080)} pixels tall on a 1080p screen`}}
+function group(id,key,items){for(const[v,l]of items){const b=document.createElement('button');b.type='button';b.id=key+'-'+v;b.dataset.v=v;b.textContent=l;b.onclick=()=>{S[key]=v;key==='view'?frame():apply()};$(id).append(b)}}
+group('roles','role',Object.entries(ROLES).map(([k,r])=>[k,r[0]]));group('views','view',[['inspect','Inspect'],['game','Game camera']]);group('poses','pose',[['ready','Ready'],['move','Move'],['fire','Fire'],['down','Down']]);
+const size=()=>{const w=can.clientWidth,h=can.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();frame()};
+const clock=new T.Clock();let t=0,trav=0;
+function tick(){const dt=Math.min(clock.getDelta(),.05);t+=dt;if(S.pose==='move')trav+=dt*3.4;
+ for(const g of roll)g.position.z=((g.userData.z-trav+20)%40+40)%40-20;
+ for(const m of squad)if(m.root.visible)pose(m,t,dt);orb.update();R.render(W,cam)}
+const start=s=>{for(const k in S)if(typeof s?.[k]==='string'&&(k!=='role'||ROLES[s[k]]))S[k]=s[k];const ro=new ResizeObserver(size);ro.observe(can);size();R.setAnimationLoop(tick);window.ready=true;$('load').remove();window.info=R.info};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script></body></html>

@@ -1,0 +1,484 @@
+# SALTLINE: game design document
+
+*Working title. Rename it freely.*
+
+A single-player, squad-based shooter seen from an angled top-down camera. You are a Marine staff sergeant leading five AI squadmates through an alien landing in Los Angeles. It runs in a web browser from GitHub Pages and is tuned for the ROG Xbox Ally.
+
+**How to read this doc**
+
+- "Must" means a requirement. Everything else is a strong default.
+- Numbers are starting values to tune in the sandbox, not final balance. Keep them in data files.
+- Build in milestone order (section 13). Do not start a milestone until the previous one meets its "done when" list.
+
+---
+
+## 1. Pillars
+
+1. **You are part of a squad.** The squad must be useful without babysitting, but the player should decide the fight.
+2. **Fast shooting, smart winning.** Shooting feels like an arcade twin-stick game. Suppressing and flanking are the efficient way to win.
+3. **Every unit reads at a glance.** Shape, motion and light tell you who someone is and what they are about to do.
+4. **Home ground.** Streets, bus stops, corner stores and freeways, with civilians in the middle of it.
+
+### Originality rule
+
+This is an original game with its own story, aliens, characters, missions and look. The repo and site are public, so this must hold for everything committed:
+
+- No titles, characters, dialogue, scenes, footage, stills, audio or creature and weapon designs from any film or other game.
+- No reference photos in the repo, even in unused folders.
+- No Marine Corps emblem, seal or official logos. The camo is our own generated digital pattern.
+- Record the source and license of every third-party asset in `CREDITS.md`.
+
+### Not in scope
+
+Multiplayer, accounts, a backend, purchases, mobile touch controls, squadmate swapping, and progression between missions.
+
+---
+
+## 2. Player experience
+
+A typical minute: the squad stacks behind a parked car. Three aliens hold a bus stop. You place a hold order on a low wall, and the machine gunner pins the aliens from there. Their lights start to stutter. You sprint through an alley, come out behind them and put a short burst into a glowing core. The rifleman goes down during the push, so you throw smoke and the corpsman moves up.
+
+| Item | Decision |
+|---|---|
+| Player role | Staff sergeant. Always the same role, with a loadout chosen before the mission |
+| Squad | Five: corpsman, machine gunner, grenadier, marksman, rifleman. Missions may change the mix |
+| Mission length | 10 to 15 minutes, with checkpoints |
+| Between missions | Everyone returns. Nothing carries over |
+
+---
+
+## 3. Camera and controls
+
+### Camera
+
+- Real 3D scene, perspective camera, 30° field of view, pitched about 57° down. It does not rotate.
+- Start about 27 m from the focus point. A Marine should be roughly 150 to 200 pixels tall at 1080p.
+- The focus point must shift toward the aim direction, up to 4 m, so aliens ahead are not cut off at the top of the screen. Smooth it over about 0.25 s.
+- Holding focus aim extends that shift to 7 m.
+- Fade or cut away roofs, trees and walls that hide the player, a squadmate or an active enemy.
+
+### Controls
+
+| Action | Gamepad | Keyboard and mouse |
+|---|---|---|
+| Move | Left stick | WASD |
+| Aim | Right stick | Mouse |
+| Fire | Right trigger | Left click |
+| Focus aim (tighter spread, slower walk) | Left trigger | Right click |
+| Order: hold at aimed spot | Right bumper, tap | Space |
+| Order: follow me | Right bumper, hold 0.35 s | F |
+| Order: focus fire on aimed target | Left bumper | Q |
+| Machine gunner: suppress area | D-pad up | 1 |
+| Grenadier: launch grenade | D-pad right | 2 |
+| Marksman: priority shot | D-pad down | 3 |
+| Rifleman: rocket | D-pad left | 4 |
+| Corpsman: smoke | Y | 5 |
+| Throw frag | B | G |
+| Reload | X | R |
+| Interact, revive, drag, resupply | A (hold for revive and drag) | E |
+| Sprint | Left stick click | Shift |
+| Pause | Menu | Esc |
+
+- The game must switch input prompts automatically based on the last device used.
+- Sticks use a radial dead zone (start at 0.15) with an adjustable response curve.
+- Gamepad gets light aim assist: slight slowdown over targets and a small pull within 4° of the aim line. It must be adjustable down to zero.
+- The aimed point is where the aim ray meets the ground or a target. Show a small ground marker for it.
+- **Known risk:** the D-pad takes the left thumb off movement. Test it in the sandbox. The fallback is holding the left bumper for an ability wheel.
+
+---
+
+## 4. Combat rules
+
+### Weapons and loadouts
+
+| Weapon | Used by | Damage | Rounds/s | Magazine | Suppression per shot |
+|---|---|---|---|---|---|
+| Service rifle | Rifleman, grenadier, player option | 20 | 10 | 30 | 2.5 |
+| Carbine | Corpsman, player default | 18 | 11 | 30 | 2.5 |
+| Light machine gun | Machine gunner | 18 | 12 | 100 | 5 |
+| Scoped rifle | Marksman | 90 | 1.1 | 10 | 15 |
+| Shotgun | Player option | 9 × 12 pellets | 1.3 | 7 | 8 |
+
+Player loadout: one primary, two frags, and one extra (two more frags, a spare ammo pouch, or a second smoke for the corpsman).
+
+- Bullets are fast tracers resolved by raycast. Alien bolts are slow, visible projectiles the player can dodge.
+- **Friendly fire:** bullets never hurt friendlies or civilians. The player's own explosives do. Squadmates must not fire explosives when a friendly or civilian is in the blast area.
+- **Ammo:** limited for the player, with caches placed through each mission. Squadmates have unlimited rifle ammo but limited special uses (section 5). Caches refill both.
+
+### Cover
+
+- Low cover blocks shots from the far side while a unit is crouched against it. Units crouch automatically when next to it and not sprinting.
+- High cover blocks everything.
+- Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
+
+### Suppression
+
+Suppression makes the squad tactics work, so it must be visible and reliable.
+
+- Every combatant has a meter from 0 to 100. Hits and near misses within 1 m add the weapon's value.
+- It starts draining at 20 per second once 0.75 s have passed without a new hit or near miss.
+- At 70 a unit becomes **pinned**. It recovers below 30.
+- Pinned units crouch, stop advancing and fire wildly (spread ×4). Squadmates and aliens follow the same rule. The player is never pinned, but gets screen-edge dust and wider spread.
+- Targets: the machine gunner pins one Wader in about 1.2 s. One rifle takes about 3 s.
+
+### Damage, casualties and revives
+
+- The player has 100 health. Health regenerates to 50 after 5 s without damage, and medical supplies restore the rest.
+- At zero health, a Marine goes **down** and bleeds out in 45 s. A visible ring counts down.
+- **Corpsman revive:** 4 s. He picks the safest route, prefers casualties in cover, and asks for smoke when the casualty is exposed.
+- **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s.
+- **Drag:** the player can drag a casualty at 45% speed while firing a sidearm. The bleed-out timer pauses while dragging.
+- **If the player goes down,** the corpsman revives them while the squad covers. If the corpsman is also down or dead, the mission fails.
+- A Marine who bleeds out is gone for the rest of that mission.
+- Smoke blocks alien line of sight for 10 s.
+
+---
+
+## 5. The squad
+
+### Orders
+
+Orders go to the whole squad. There is no individual selection.
+
+- **Follow (default):** move in a loose wedge around the player, using nearby cover.
+- **Hold at spot:** each squadmate claims the best cover within 6 m of the marker, facing the threat. This is how the player sets up a base of fire before flanking.
+- **Focus fire:** everyone with a line of sight shoots the marked target for up to 6 s or until it dies.
+- **Use ability:** one button per specialist. The squadmate must acknowledge in under 0.3 s and act, or say why not ("No shot!").
+
+### Roles
+
+| Role | Job | Ability | Uses | Silhouette from above |
+|---|---|---|---|---|
+| Staff sergeant (player) | Commands and flanks | Orders | n/a | Whip antenna over radio pack |
+| Corpsman | Revives | Smoke | 3 | Largest pack, pale bedroll |
+| Machine gunner | Pins enemies | Suppress an area for 5 s | 12 s cooldown | Ammo belt, bipod, hip pouches |
+| Grenadier | Breaks cover and clusters | Launched grenade at aimed point | 4 | Launcher under rifle, chest shells |
+| Marksman | Kills signalers and gun crews | Guaranteed priority shot | 10 s cooldown | Long wood-stocked rifle and scope |
+| Rifleman | Joins the player's flank | Rocket against heavy targets | 2 | Green tube across back |
+
+### Squad AI rules
+
+- Never block the player. Step aside when the player walks into them.
+- Never stand in the player's line of fire if another spot is available.
+- On their own, squadmates should do about 35 to 45% of the squad's damage. They mostly hit armored fronts and create openings, and the player finishes fights. Tune this in the sandbox.
+- They react to danger: leave blast areas, take cover when suppressed, and call out flankers.
+- If stuck for 3 s, repath. If more than 25 m behind and off screen, teleport to the nearest safe point.
+- Short text barks appear above squadmates: "Set!", "Moving!", "Man down!", "He's pinned, go!" Voice can come later.
+
+Squad markers are colored ground rings in the role color, with a health arc. Gear itself stays realistic with no bright colors.
+
+---
+
+## 6. The enemy
+
+### Fiction
+
+A deep-sea colony organism that wears manufactured ceramic frames. Each body is many small creatures moving as one. They have no faces and no voices. They pass orders with pulses of light. Marines call the infantry "Waders" because they walked out of the surf.
+
+### Wader (basic infantry)
+
+About 2.3 m tall, humanoid, charcoal and ash grey. Split head made of two uneven upright blades with a slit of light between them. Heavy plates on the chest and left shoulder. A spiral-stocked coil gun held in both hands. A glowing core on its back between the shoulders.
+
+| Stat | Value |
+|---|---|
+| Health | 100 |
+| Walk / rush speed | 2.2 / 3.8 m/s (player walks 4.5, sprints 6.5) |
+| Coil gun | One bolt about every 1.05 s, 35 damage, 18 m/s |
+| Warning before each bolt | Muzzle glow swells for 0.6 s |
+
+**Armor by direction** (angles measured from the way its body faces)
+
+| Zone | Arc | Damage taken | Service rifle hits to kill |
+|---|---|---|---|
+| Armored front and left | From 60° on its right to 120° on its left (180° total) | ×0.35 | 15 (half a magazine) |
+| Right flank | From 60° to 120° on its right (60°) | ×1 | 5 |
+| Core | Rear 120° | ×2 | 3 |
+
+Explosives ignore armor. Hits must look and sound different: grey sparks and a dull knock on armor, an amber burst and a crack on the core.
+
+**States**
+
+| State | Behavior | Tell |
+|---|---|---|
+| Ready | Holds cover, watches | Amber light pulses in sequence |
+| Advance | Moves cover to cover while a partner fires | Steady stride, lights in rhythm |
+| Fire | Stands or leans out and shoots | Fast pulse, muzzle swell |
+| Pinned | Kneels behind its shoulder plates, fires wild | Lights stutter |
+| Cut off | Sways, stops shooting, wanders for 6 s, then fights alone without teamwork | Pale, broken flicker |
+| Dead | Falls face down | Dark. Remove the body after 20 s |
+
+A Wader turns at 120° per second at most, and 40° per second while pinned. That gap is what makes flanking possible.
+
+### Fire and maneuver
+
+- Waders work in teams of two to four, split into two elements. One fires while the other moves. They swap every 2 to 3 s or when the movers reach cover.
+- If the firing element is pinned, the moving element stops and takes over firing. The attack must visibly stall.
+- Limit active shooters aiming at the player to three at a time.
+- They try to flank only if the squad has stayed in one place for over 10 s.
+
+### Later enemies (short specs, build after mission 1 works)
+
+**Signaler.** Slim frame, unarmed or lightly armed, stays 12 to 18 m behind its team. One tall single blade for a head and a ribbon of lights down the front. Links up to four Waders with visible light pulses. Linked Waders turn faster and coordinate. Killing it puts them all in the cut off state. It is the marksman's main target.
+
+**Anchor gun (heavy weapon crew).** A two-alien weapon, designed from scratch around its counterplay:
+
+- One **anchor** kneels and grips a short tripod-like root that grows into the ground. One **feeder** stands behind and cranks a drum of glowing shells.
+- It lobs slow, high shells that land in marked circles after 1.2 s. They destroy light cover.
+- Kill the feeder: rate of fire drops by 70%. Kill the anchor: the weapon topples and must be re-rooted for 5 s by the survivor.
+- To move, they uproot it and carry it between them on a sling pole, unable to shoot.
+- It must look like neither a wheeled cart nor any film prop. Keep it squat, rooted and organic.
+
+---
+
+## 7. Missions
+
+### Mission 1: Last Stop (first playable mission)
+
+**Place:** an original, fictional layout inspired by Boyle Heights. Low storefronts, murals of our own design, power lines, a church courtyard, alleys. No real business names.
+
+**Story:** a city bus is stranded four blocks inside the evacuation line. The driver kept nine passengers aboard and is calling on the bus radio.
+
+| Beat | What happens | Teaches |
+|---|---|---|
+| 1. Drop-off | Walk up a quiet street. One Wader at a burned car | Moving, shooting, armor versus core |
+| 2. Corner store | Three Waders hold an intersection | Hold order, suppress, flank through the alley |
+| 3. Man down | A scripted ambush downs the rifleman | Corpsman, smoke, drag. **Checkpoint** |
+| 4. The bus | Clear two teams around the bus. Ammo cache | Specialist abilities. **Checkpoint** |
+| 5. The walk | Escort the driver and nine passengers three blocks | Protecting a moving group |
+| 6. Landing zone | Hold a school sports field for 3 minutes until a Huey lands, then load everyone | Everything together. **Checkpoint at start** |
+
+**Civilians**
+
+- They move as one group behind the squad, from safe point to safe point. The player calls them forward with Interact. They never wander into the open alone.
+- They crouch under fire. Each has 60 health. Aliens prefer Marines as targets unless civilians are the only ones visible.
+- If fewer than six of the ten civilians survive, the mission fails. The end screen shows how many made it out.
+
+**Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted.
+
+### Later missions (concepts)
+
+- **Mission 2: Hillside.** Reach a Coast Guard signals technician hiding in a hillside suburb. She has worked out how the light signals are ordered. Introduces the signaler.
+- **Mission 3: Interchange.** Hold a jammed freeway interchange while families cross to the far side on foot. Introduces the anchor gun.
+- **Survival mode.** One arena, endless waves, short resupply breaks. Harder waves add better teamwork and mixed units, not only more health. Local high score. Build after the missions.
+
+---
+
+## 8. Sandbox (required test environment)
+
+The sandbox is its own page on the site:
+
+```
+https://<user>.github.io/<repo>/            → game
+https://<user>.github.io/<repo>/sandbox/    → sandbox
+```
+
+It must be a real page (`sandbox/index.html` in the build), so opening or refreshing the link directly works on GitHub Pages without redirect tricks. It is public to anyone with the link, so put nothing private in it.
+
+**It must run the same game code as the missions.** The sandbox is only a different level plus a debug panel. Never fork combat, AI or unit logic for it.
+
+### On load
+
+With no setup, the page spawns the player, the full squad and three Waders 18 m away in a small street arena (40 × 40 m) containing:
+
+- Two parked cars, four low barriers, one alley, one enterable building, one open stretch with no cover
+- An ammo cache
+- Distance marks on the ground every 5 m
+
+### Debug panel
+
+Opens with the backtick key or the View button. It must work with a gamepad as well as a mouse, because most testing happens on the Ally. Opening it pauses the game, with an option to keep running.
+
+| Group | Controls |
+|---|---|
+| Spawn | Pick unit and count (1 to 12), then place at the aimed point. Remove one, or clear all enemies |
+| Squad | Toggle each squadmate. Down, revive or heal any of them. Reset squad |
+| Enemy | Freeze AI. Hold fire. Force any state from section 6 |
+| Player | No damage, unlimited ammo, loadout picker |
+| Time | Pause, single step, 0.25×, 0.5×, 1×, 2× |
+| Overlays | Armor arcs, suppression meters, health, AI state and current goal, cover points, paths, lines of sight, hit boxes |
+| Camera | Distance, pitch, look-ahead amount |
+| Tuning | Live sliders for the values in the data files, with "Copy as JSON" |
+| Performance | Frame rate, frame time (average and worst 1%), draw calls, triangles, unit count |
+
+### Presets
+
+Each preset is one click and also a link, such as `/sandbox/?preset=flank`.
+
+| Preset | Setup | Used to check |
+|---|---|---|
+| `default` | Squad versus three Waders | General feel |
+| `range` | Frozen Waders facing front, right side and back | Damage by direction |
+| `flank` | One pinned Wader, squad holding, player free | Suppress and flank loop |
+| `casualty` | Rifleman down in the open, two Waders firing | Corpsman, smoke, drag |
+| `bounding` | Four Waders attacking from 25 m | Fire and maneuver |
+| `escort` | Ten civilians, two safe points, light contact | Civilian movement |
+| `stress` | Squad, 24 Waders, smoke, grenades | Performance |
+
+Accept `?seed=123` as well, so a bug can be replayed with the same random numbers.
+
+---
+
+## 9. Art direction
+
+**Stylized-gritty.** Believable shapes and gear, simplified surfaces, strong late-afternoon light. Dust, haze and smoke give depth.
+
+| Side | Colors | Shape language | Motion |
+|---|---|---|---|
+| Marines | Desert tan and coyote brown | Human, bulky vests and packs | Quick, crouched |
+| Aliens | Charcoal, slate, ash. Small amber lights only | Tall, lopsided, split head | Heavy, even, deliberate |
+| Los Angeles | Sun-bleached concrete, faded paint, dusty green | Low, wide, cluttered | Palms, papers, smoke |
+
+- Aliens are grey on grey streets, so give them a faint cool edge light and keep their contact shadows strong. Test against concrete and in smoke.
+- Amber is reserved for aliens and their weapons. Do not use it for the interface or street lights near fights.
+- Marine kit is mid-2000s line infantry: covered helmets, bulky coyote vests, sleeves down, loose trousers over tan boots. No operator gear.
+- Pouches and straps vanish at game distance. Spend detail on helmets, packs, shoulders and weapons.
+
+### Reference models
+
+Two working studies are included in `reference/`:
+
+- `marine-study.html`: all six Marines with ready, move, fire and down poses
+- `wader-study.html`: the Wader in all six states, plus a demo firefight
+
+They are code-built Three.js models. **Use them as placeholder art from day one.** Move the unit builders and pose functions (`marine()`, `pose()`, `wader()`, `poseW()`) into modules instead of rewriting them. They load Three.js from a CDN and need an internet connection to open.
+
+### Blender pipeline (milestone 6)
+
+1. Rebuild each unit in Blender from the study's proportions. Script the hard-surface parts with Python. Sculpt or hand-fix cloth, hands and the alien's organic parts.
+2. One shared skeleton for Marines, one for aliens.
+3. Export `.glb` with compressed textures. Target 6,000 to 8,000 triangles per unit and one or two materials.
+4. Clips per unit: idle, walk, run, strafe, fire, reload, crouch, hit, down, revive, die. Aliens also need pinned and cut off.
+5. Keep `.blend` files in `art/`, outside the deployed site.
+
+---
+
+## 10. Interface and sound
+
+**Interface.** Keep the center clear. Bottom left: health and ammo. Bottom right: ability icons with uses and cooldowns. Top: objective. Squad status as five small role icons with health. Screen-edge arrows for downed Marines, civilians and the objective. All text must be readable on a 7-inch 1080p screen: at least 24 px at 1080p.
+
+**Accessibility.** Remappable controls, aim assist strength, screen shake and flash toggles, hold or toggle for aim and sprint, and icons as well as colors for roles and states.
+
+**Sound.** Different weapon sounds per role, so players can hear when the machine gunner is firing. Aliens make low clicks and hums that speed up before a shot. A distinct sound for core hits and for "pinned." Browsers block audio until the player presses something, so start it from the title screen.
+
+---
+
+## 11. Technical plan
+
+### Stack
+
+| Area | Choice |
+|---|---|
+| Language and build | TypeScript (strict) and Vite, with two HTML entry points: game and sandbox |
+| Rendering | Three.js with WebGL 2. The studies use version 0.160.0. Upgrade once, early, and check that they still look right |
+| Movement and hits | Own simple 2D collision on the ground plane (circles against boxes) plus raycasts. No physics engine at first |
+| Pathfinding | A* on a 0.5 m grid with hand-placed cover points |
+| Tests | Vitest for game rules, Playwright for a sandbox smoke test |
+| Hosting | GitHub Actions builds and deploys to GitHub Pages on each push to `main` |
+
+Vite's `base` must be set to `/<repo>/`, and all asset paths must respect it. Most broken GitHub Pages sites come from this.
+
+### Structure
+
+```
+index.html               game entry
+sandbox/index.html       sandbox entry
+src/
+  core/                  loop, input, seeded random, events
+  sim/                   units, weapons, suppression, casualties, projectiles
+  ai/                    squad, wader, teams, pathfinding, cover
+  render/                scene, camera, unit views, effects
+  units/                 marine and wader builders moved from reference/
+  levels/                arena and missions as data
+  ui/                    HUD, menus, prompts
+  debug/                 sandbox panel and overlays
+  data/                  weapons.json, units.json, squad.json, camera.json
+tests/
+reference/               the two studies, never deployed
+```
+
+### Rules for the code
+
+- Keep the simulation separate from rendering. `sim/` and `ai/` must run without a browser so tests can play out fights.
+- Run the simulation at a fixed 60 steps per second and interpolate the visuals, so 120 Hz screens look smooth.
+- All randomness in the simulation goes through the seeded generator.
+- No tuning numbers in code. They live in `src/data/`.
+- Reuse bullets, bolts, effects and bodies from pools.
+
+### Tests to write early
+
+- Service rifle kills a Wader in 15 front hits, 5 right-flank hits and 3 core hits.
+- Zone edges: hits at 59°, 61°, 119° and 121° on each side land in the right armor zone.
+- Machine gun pins a Wader in 1.0 to 1.5 s, and it recovers after fire stops.
+- Bleed-out takes 45 s and pauses while dragging. Corpsman revive takes 4 s, player revive takes 8 s.
+- The mission fails when the player goes down with no working corpsman.
+- Bullets never damage friendlies or civilians. The player's frags do.
+- Playwright opens `/sandbox/`, waits for the first frame, and finds no console errors and the expected units.
+
+---
+
+## 12. ROG Xbox Ally and performance
+
+It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chrome, full screen. The two Ally versions differ a lot in power, so confirm which one is being used and treat that as the target.
+
+- **Target:** steady 60 frames per second at 1080p. 120 is a bonus. Frame pacing matters more than peaks.
+- **Budgets on screen:** under 300 draw calls and under 500,000 triangles, shadows included. One shadow-casting light.
+- **For scale:** the study firefight with six Marines and four Waders reached about 260 draw calls and 380,000 triangles, with almost no scenery. The study models are fine for early milestones but too heavy for the final game.
+- Lower the render resolution automatically when frames run slow (down to 70%), keeping the interface sharp.
+- Quality presets: Low, Medium, High. Pick one at first run from a short measurement.
+- **Controls:** use the browser Gamepad API with the standard mapping. The browser sees the pad only after a button is pressed, so show "Press any button" on the title screen. If the Ally is in its desktop control mode, sticks act as a mouse, so show a hint when no gamepad is found.
+- Full screen and audio both need a button press or click to start.
+- Rumble is optional. Check that it is supported before using it.
+
+---
+
+## 13. Milestones
+
+**M0. Live site.** Project setup, deploy pipeline, title page, empty sandbox page.
+*Done when:* a push to `main` updates both URLs, and refreshing `/sandbox/` works.
+
+**M1. Move and shoot.** Arena, camera, gamepad and keyboard controls, player Marine, frozen Waders, weapons, armor zones, `range` preset, basic debug panel.
+*Done when:* the damage tests pass and it holds 60 fps on the Ally with full gamepad play.
+
+**M2. One real enemy.** Wader AI, bolts, cover, suppression, all six states, overlays.
+*Done when:* fighting one Wader is fun alone, and pinning then flanking is clearly the fastest way to win.
+
+**M3. The squad.** Five squadmates, four orders, abilities, casualties, revives, drag. `flank` and `casualty` presets.
+*Done when:* a hold order plus a flank beats three Waders without micromanaging, and nobody blocks the player.
+
+**M4. Enemy teamwork.** Fire and maneuver, shooter limit, `bounding` and `stress` presets.
+*Done when:* pinning the firing element visibly stalls the attack, and `stress` stays above 50 fps on the Ally.
+
+**M5. Mission 1.** Last Stop from start to finish with placeholder art, civilians, checkpoints, Huey pickup, HUD, menus.
+*Done when:* a new player can finish it in 10 to 15 minutes without instructions from you.
+
+**M6. Art and sound pass.** Blender units, animation, effects, audio, lighting, performance pass.
+
+**M7 and beyond.** Signaler and anchor gun, missions 2 and 3, survival mode.
+
+**The decision point is the end of M3.** If the squad loop is not fun in the sandbox with placeholder art, fix it there before building any mission.
+
+---
+
+## 14. Risks and open questions
+
+| Risk | Plan |
+|---|---|
+| Squad feels useless or steals the fight | Measure damage share in the sandbox. Aim for 35 to 45% |
+| D-pad abilities interrupt movement | Test in M3. Fall back to an ability wheel |
+| Grey aliens vanish against concrete | Edge light, shadows and amber lights. Check every new area |
+| Civilians become annoying | Move as one group between safe points, only when called |
+| Losing the corpsman starts a losing spiral | Drag, smoke and player revive. Watch it in playtests |
+| Organic Blender modeling is slow | Keep the code-built models until the game is fun |
+
+**To decide later**
+
+- Final name
+- Whether the player can carry the machine gunner's weapon if he is lost
+- Difficulty levels
+- Voice lines or text only
+
+---
+
+## 15. First prompt for Claude Code
+
+> Read DESIGN.md and open both files in reference/. Build milestone M0 only. Set up Vite with TypeScript, two HTML entry points (game and /sandbox/), and a GitHub Actions workflow that deploys to GitHub Pages. Ask me for the repo name so the base path is right. Write a short CLAUDE.md with the originality rule, the code rules from section 11 and the commands to run, test and build. When M0's "done when" list passes, stop and show me.
