@@ -1,0 +1,163 @@
+import * as T from 'three';
+import { lerp, lerpAngle, rad, wrap, type Vec2 } from '../core/math';
+import { STEP } from '../core/loop';
+import type { Tuning } from '../data';
+import type { Level } from '../levels/types';
+import type { SimEvent, Unit } from '../sim/types';
+import type { World } from '../sim/world';
+import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
+import type { WaderState } from '../units/wader';
+import { CameraRig } from './cameraRig';
+import { Effects } from './effects';
+import { LevelView } from './levelView';
+import { Stage } from './stage';
+import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
+
+export interface ViewState { aim: Vec2; look: Vec2; focusAim: boolean; onTarget: boolean; showAim: boolean }
+
+/** Draws a World. Reads the simulation, never changes it. */
+export class GameView {
+  readonly stage: Stage;
+  readonly rig: CameraRig;
+  readonly effects = new Effects();
+  readonly level: LevelView;
+  readonly waders = new WaderBatch(48);
+  /** Sandbox override: shows a pose without changing the rules. */
+  forcedPose: WaderState | null = null;
+  private readonly marines = new Map<number, MarineModel>();
+  private readonly spare: MarineModel[] = [];
+  private readonly anims = new Map<number, WaderAnim>();
+  private readonly frags: T.InstancedMesh;
+  private readonly marker = new T.Group();
+  private readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
+  private readonly from = new T.Vector3();
+  private readonly to = new T.Vector3();
+  private readonly m = new T.Matrix4();
+  private lastStep = 0;
+
+  constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
+    this.stage = new Stage(host, tuning);
+    this.rig = new CameraRig(this.stage.camera, tuning);
+    this.level = new LevelView(level, tuning);
+    this.frags = new T.InstancedMesh(new T.SphereGeometry(0.11, 10, 8), new T.MeshStandardMaterial({ color: 0x3f4630, roughness: 0.7 }), 16);
+    this.frags.castShadow = true;
+    this.frags.frustumCulled = false;
+
+    const flat = (g: T.BufferGeometry) => g.rotateX(-Math.PI / 2);
+    this.ring = new T.Mesh(flat(new T.RingGeometry(0.86, 1, 40)) as T.RingGeometry, new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
+    const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), this.ring.material);
+    this.marker.add(this.ring, dot);
+    this.marker.renderOrder = this.ring.renderOrder = dot.renderOrder = 6;
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.marker);
+  }
+
+  /** Drops everything tied to the old world. */
+  reset(): void {
+    for (const m of this.marines.values()) { this.stage.scene.remove(m.root); this.spare.push(m); }
+    this.marines.clear();
+    this.anims.clear();
+    this.effects.clear();
+  }
+
+  private marineFor(u: Unit): MarineModel {
+    let m = this.marines.get(u.id);
+    if (!m) {
+      m = this.spare.pop() ?? marine('sergeant');
+      this.marines.set(u.id, m);
+      this.stage.scene.add(m.root);
+    }
+    return m;
+  }
+
+  render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
+    const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
+    this.rig.update(dt, p ? at(p) : this.rig.focus, s.look, s.focusAim, snap);
+
+    const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
+    for (const u of world.units) {
+      const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
+      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw); watched.push(pos); continue; }
+      let anim = this.anims.get(u.id);
+      if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
+      anim.state = u.state === 'dead' ? 'dead' : this.forcedPose ?? 'ready';
+      aliens.push({ ...pos, yaw, anim });
+      if (u.state === 'active') watched.push(pos);
+    }
+    for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
+    for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
+    this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera);
+
+    let n = 0;
+    for (const f of world.frags) if (n < 16) this.frags.setMatrixAt(n++, this.m.makeTranslation(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha)));
+    this.frags.count = n;
+    this.frags.instanceMatrix.needsUpdate = true;
+
+    this.marker.visible = s.showAim && p?.state === 'active';
+    if (p) {
+      const spread = Math.tan(rad(world.spreadDeg(p, s.focusAim))) * Math.hypot(s.aim.x - p.x, s.aim.z - p.z);
+      this.marker.position.set(s.aim.x, 0.04, s.aim.z);
+      this.ring.scale.setScalar(Math.min(2.5, Math.max(0.2, spread)));
+      this.ring.material.color.set(s.onTarget ? 0xff5a2b : 0xf2eadb);
+    }
+    this.level.updateFades(dt, this.stage.camera.position, watched);
+    this.effects.update(simDt, this.stage.camera);
+    this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
+    this.stage.render();
+  }
+
+  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number): void {
+    const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
+    const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const a: MarineAnim = {
+      down: u.state !== 'active', aiming: u.aiming, sprinting: u.sprinting,
+      moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
+      sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
+      reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,
+    };
+    m.root.position.set(pos.x, 0, pos.z);
+    m.root.rotation.y = yaw;
+    pose(m, world.time, a);
+    m.root.updateMatrixWorld(true);
+    if (u.sprinting && u.travel - this.lastStep > 1.1) { this.lastStep = u.travel; this.effects.footstep(pos.x, pos.z); }
+    if (u.travel < this.lastStep) this.lastStep = 0;
+  }
+
+  /** Turns what just happened into sparks, tracers and shake. */
+  handle(e: SimEvent, world: World): void {
+    const fx = this.effects;
+    switch (e.type) {
+      case 'shot':
+        if (e.unit === world.player?.id) this.rig.addShake(this.tuning.weapons[e.weapon].shake);
+        return;
+      case 'tracer': {
+        const u = world.byId(e.unit), m = u && this.marines.get(u.id);
+        if (!u || !m) return;
+        m.flash.getWorldPosition(this.from);
+        this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
+        // At arm's length the muzzle is already past the target.
+        if (Math.abs(wrap(Math.atan2(this.to.x - this.from.x, this.to.z - this.from.z) - e.yaw)) < 1) fx.tracer(this.from, this.to);
+        return;
+      }
+      case 'hit':
+        if (e.zone === 'core') fx.coreHit(e.x, e.z, e.dirX, e.dirZ);
+        else if (e.zone === 'flank') fx.flankHit(e.x, e.z, e.dirX, e.dirZ);
+        else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
+        return;
+      case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
+      case 'explosion':
+        this.rig.addShake(this.tuning.units.frag.shake);
+        return fx.explosion(e.x, e.z, this.tuning.units.frag.radius);
+      case 'death': case 'down': {
+        const u = world.byId(e.unit);
+        if (u) fx.death(u.x, u.z);
+      }
+    }
+  }
+
+  /** Screen position of a world point, in CSS pixels. */
+  project(x: number, y: number, z: number): { x: number; y: number } {
+    this.to.set(x, y, z).project(this.stage.camera);
+    return { x: ((this.to.x + 1) / 2) * this.stage.host.clientWidth, y: ((1 - this.to.y) / 2) * this.stage.host.clientHeight };
+  }
+}

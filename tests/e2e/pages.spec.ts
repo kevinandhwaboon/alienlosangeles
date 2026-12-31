@@ -1,9 +1,95 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('both pages load directly and survive a refresh', async ({ page }) => {
-  for (const [path, heading] of [['', 'SALTLINE'], ['sandbox/', 'Sandbox']] as const) {
-    await page.goto(path);
-    await page.reload();
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-  }
+/** Collects anything the page complains about. Software rendering prints harmless driver notes. */
+const watch = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  return errors;
+};
+const read = <T>(page: Page, fn: (s: any) => T) => page.evaluate(`(${fn.toString()})(window.sandbox)`) as Promise<T>;
+const ready = (page: Page) => page.waitForFunction(() => (window as unknown as { sandbox?: { session: { frames: number } } }).sandbox?.session.frames! > 2, undefined, { timeout: 60_000 });
+
+/** A pretend Xbox pad the test can press. */
+const fakePad = (page: Page) => page.addInitScript(() => {
+  const pad = { id: 'test', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })) };
+  navigator.getGamepads = () => [pad as unknown as Gamepad, null, null, null];
+  Object.assign(window, { pad, press: (i: number, on: boolean) => { pad.buttons[i] = { pressed: on, value: on ? 1 : 0, touched: on }; } });
+});
+
+test('the title page opens the sandbox', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('');
+  await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Open the sandbox' }).click();
+  await expect(page).toHaveURL(/\/alienlosangeles\/sandbox\//);
+  await ready(page);
+  expect(errors).toEqual([]);
+});
+
+test('the sandbox loads the street, survives a refresh, and stays in the draw budget', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('sandbox/');
+  await ready(page);
+  await page.reload();
+  await ready(page);
+  const s = await read(page, (x) => ({ kinds: x.session.world.units.map((u: { kind: string }) => u.kind), ...x.panel.stats() }));
+  expect(s.kinds).toEqual(['marine', 'wader', 'wader', 'wader']);
+  expect(s.calls).toBeLessThan(300);
+  expect(s.triangles).toBeLessThan(500_000);
+  expect(errors).toEqual([]);
+});
+
+test('mouse and keyboard: walk, and shoot the Wader that shows its back', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('sandbox/?preset=range&seed=123');
+  await ready(page);
+  const z = await read(page, (s) => s.session.world.player.z);
+  await page.keyboard.down('KeyW');
+  await expect.poll(() => read(page, (s) => s.session.world.player.z)).toBeLessThan(z - 1);
+  await page.keyboard.up('KeyW');
+  await page.mouse.down();
+  await expect.poll(async () => {
+    // Keep the pointer on it, as a player would, while the camera moves.
+    const at = await read(page, (s) => { const u = s.session.world.units[3]; return u ? s.session.view.project(u.x, 1.2, u.z) : null; });
+    if (at) await page.mouse.move(at.x, at.y);
+    return read(page, (s) => s.session.world.units[3]?.state);
+  }, { timeout: 40_000 }).toBe('dead');
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
+test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ page }) => {
+  const errors = watch(page);
+  await fakePad(page);
+  await page.goto('sandbox/?preset=range');
+  await ready(page);
+  const hold = (i: number, on: boolean) => page.evaluate(`press(${i}, ${on})`);
+  const tap = async (i: number) => {
+    const next = async () => { const f = await read(page, (s) => s.session.frames); await expect.poll(() => read(page, (s) => s.session.frames)).toBeGreaterThan(f + 1); };
+    await hold(i, true); await next(); await hold(i, false); await next();
+  };
+  await page.evaluate('pad.axes = [-1, 0, 0, -1]');
+  await hold(7, true);
+  await expect.poll(() => read(page, (s) => s.session.world.player.weapon.ammo)).toBeLessThan(28);
+  const p = await read(page, (s) => ({ x: s.session.world.player.x, yaw: s.session.world.player.yaw, device: s.session.input.device }));
+  expect(p.x).toBeLessThan(14);
+  expect(Math.abs(Math.abs(p.yaw) - Math.PI)).toBeLessThan(0.2);
+  expect(p.device).toBe('gamepad');
+  await hold(7, false);
+  await page.evaluate('pad.axes = [0, 0, 0, 0]');
+
+  await tap(8);
+  await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeVisible();
+  const time = await read(page, (s) => s.session.world.time);
+  await tap(5);
+  await tap(13); await tap(13);
+  await tap(0);
+  expect(await read(page, (s) => s.session.world.units.length)).toBe(5);
+  expect(await read(page, (s) => s.session.world.time)).toBe(time);
+  await tap(1);
+  await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeHidden();
+  expect(await read(page, (s) => s.session.world.player.frags)).toBe(2);
+  expect(errors).toEqual([]);
 });

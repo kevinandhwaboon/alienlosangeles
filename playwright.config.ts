@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: `${origin}/alienlosangeles/`,
-    viewport: { width: 1280, height: 720 },
+    viewport: { width: 960, height: 540 },
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
   webServer: {

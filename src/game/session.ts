@@ -1,0 +1,125 @@
+import { Input } from '../core/input';
+import { FixedClock } from '../core/loop';
+import { createTuning, type Tuning } from '../data';
+import { Sound } from '../audio/sound';
+import { levelBoxes } from '../levels/collide';
+import type { Level } from '../levels/types';
+import { GameView } from '../render/gameView';
+import type { SimEvent } from '../sim/types';
+import { World } from '../sim/world';
+import { Hud } from '../ui/hud';
+import { PauseMenu } from '../ui/pauseMenu';
+import { PlayerControl } from './control';
+
+/** One running level. Missions and the sandbox both use this and nothing else. */
+export class Session {
+  readonly tuning: Tuning = createTuning();
+  readonly clock = new FixedClock();
+  readonly input: Input;
+  readonly view: GameView;
+  readonly control: PlayerControl;
+  readonly hud: Hud;
+  readonly sound = new Sound();
+  readonly pause: PauseMenu;
+  world: World;
+  /** Real time per drawn frame, in seconds. */
+  frameSeconds = 0;
+  frames = 0;
+  /** Set by the sandbox panel while it holds the game still. */
+  held = false;
+  /** Extra line for the prompt area. */
+  notice: string | null = null;
+  onEvent: ((e: SimEvent) => void) | null = null;
+  /** Runs right after devices are read and before anything acts on them. */
+  onInput: (() => void) | null = null;
+  onFrame: ((dt: number) => void) | null = null;
+  private last = 0;
+  private snap = true;
+
+  constructor(readonly host: HTMLElement, readonly level: Level, seed: number) {
+    this.view = new GameView(host, level, this.tuning);
+    this.input = new Input(this.view.stage.renderer.domElement, this.tuning);
+    this.control = new PlayerControl(this.input, this.view.stage.camera);
+    this.hud = new Hud(host, this.input, this.tuning);
+    this.pause = new PauseMenu(host, this.tuning, {
+      resume: () => this.setPaused(false), controls: () => this.hud.remind(),
+      sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; },
+    });
+    this.world = this.createWorld(seed);
+    for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.sound.start());
+    window.addEventListener('blur', () => { if (!this.held) this.setPaused(true); });
+  }
+
+  private createWorld(seed: number): World {
+    return new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed });
+  }
+
+  /** Throws the world away and starts clean. Cheats carry over. */
+  restart(seed: number): World {
+    const cheats = this.world.cheats;
+    this.world = this.createWorld(seed);
+    this.world.cheats = cheats;
+    this.view.reset();
+    this.input.clearPresses();
+    this.snap = true;
+    return this.world;
+  }
+
+  setPaused(on: boolean): void {
+    this.pause.show(on);
+    this.input.clearPresses();
+  }
+
+  start(): void { this.last = performance.now(); this.view.stage.renderer.setAnimationLoop((t) => this.frame(t)); }
+
+  private frame(now: number): void {
+    const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.frameSeconds = dt;
+    this.input.poll();
+    if (this.input.device === 'gamepad') this.sound.start();
+    this.onInput?.();
+    if (this.input.take('pause')) this.setPaused(!this.pause.open);
+    if (this.pause.open) this.pause.update(this.input);
+
+    const still = this.pause.open || this.held, wasPaused = this.clock.paused, before = this.world.time;
+    if (!still) this.control.update(Math.min(dt, 0.05), this.world);
+    this.clock.paused = still || wasPaused;
+    this.clock.advance(dt, () => this.step());
+    this.clock.paused = wasPaused;
+    const simDt = this.world.time - before;
+
+    const { aim, look, onTarget } = this.control;
+    this.view.render(this.world, { aim, look, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
+    this.snap = false;
+    // After the pose, so tracers leave the muzzle where it is drawn.
+    for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.hear(e); this.onEvent?.(e); }
+    this.hud.update(this.world, dt, this.notice);
+    this.view.stage.adapt(dt);
+    this.onFrame?.(dt);
+    this.frames++;
+  }
+
+  private step(): void {
+    const c = this.control.command(), p = this.world.player;
+    // Reviving is milestone 3. Until then a press gets you up.
+    if (p?.state === 'down' && c.interact && p.stateTime > this.tuning.sandbox.standUpAfter) this.world.heal(p);
+    this.world.step(c);
+  }
+
+  private hear(e: SimEvent): void {
+    const s = this.sound;
+    switch (e.type) {
+      case 'shot': return s.shot(e.weapon);
+      case 'hit': return e.zone === 'core' ? s.core() : e.zone === 'flank' ? s.flank() : s.armor();
+      case 'wall': return s.wall();
+      case 'explosion': return s.explosion();
+      case 'death': return s.death();
+      case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(this.tuning.weapons[w.id].reloadSeconds) : undefined; }
+      case 'empty': return s.empty();
+      case 'throw': return s.throwFrag();
+      case 'resupply': return s.resupply();
+      case 'damage': return e.unit === this.world.player?.id ? s.hurt() : undefined;
+    }
+  }
+}

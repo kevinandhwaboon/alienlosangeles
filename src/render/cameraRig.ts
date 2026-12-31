@@ -1,0 +1,35 @@
+import * as T from 'three';
+import { clamp, rad, type Vec2 } from '../core/math';
+import type { Tuning } from '../data';
+
+/** The angled follow camera. It never rotates. */
+export class CameraRig {
+  readonly focus = new T.Vector3();
+  private readonly ahead = { x: 0, z: 0 };
+  private shake = 0;
+  shakeEnabled = true;
+
+  constructor(private readonly camera: T.PerspectiveCamera, private readonly tuning: Tuning) {}
+
+  addShake(amount: number): void { this.shake = Math.min(1, this.shake + amount); }
+
+  /** `look` is the aim direction with length 0 to 1. */
+  update(dt: number, target: Vec2, look: Vec2, focusAim: boolean, snap = false): void {
+    const c = this.tuning.camera, reach = focusAim ? c.focusLookAhead : c.lookAhead;
+    const k = snap ? 1 : 1 - Math.exp((-3 * dt) / c.smoothSeconds);
+    const len = Math.hypot(look.x, look.z), n = len > 1 ? 1 / len : 1;
+    this.ahead.x += (look.x * n * reach - this.ahead.x) * k;
+    this.ahead.z += (look.z * n * reach - this.ahead.z) * k;
+    this.focus.set(target.x + this.ahead.x, 0, target.z + this.ahead.z);
+
+    this.shake *= Math.exp(-c.shakeDecay * dt);
+    const s = this.shakeEnabled ? this.shake * this.shake : 0, t = performance.now() / 1000;
+    const pitch = rad(clamp(c.pitchDeg, 20, 89)), cam = this.camera;
+    cam.position.set(this.focus.x, c.distance * Math.sin(pitch), this.focus.z + c.distance * Math.cos(pitch));
+    cam.lookAt(this.focus);
+    cam.position.x += Math.sin(t * 71) * s * 0.6;
+    cam.position.y += Math.sin(t * 83 + 1) * s * 0.6;
+    if (cam.fov !== c.fovDeg) { cam.fov = c.fovDeg; cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld();
+  }
+}

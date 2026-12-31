@@ -1,0 +1,17 @@
+{
+  "marine": {
+    "radius": 0.35, "height": 1.8, "health": 100,
+    "walkSpeed": 4.5, "sprintSpeed": 6.5, "focusSpeed": 2.4, "acceleration": 38, "turnDegPerSecond": 900,
+    "regenTo": 50, "regenDelay": 5, "regenPerSecond": 20
+  },
+  "wader": {
+    "radius": 0.45, "height": 2.3, "health": 100, "removeBodyAfter": 20,
+    "armor": { "rightEdgeDeg": 60, "leftEdgeDeg": 120, "rearEdgeDeg": 120, "front": 0.35, "flank": 1, "core": 2 }
+  },
+  "frag": {
+    "count": 2, "damage": 150, "radius": 5, "fullDamageRadius": 1.5, "edgeDamage": 0.2,
+    "maxThrow": 15, "speed": 13, "minFlight": 0.45, "arcHeight": 2.2, "fuse": 0.7, "shake": 0.7
+  },
+  "muzzleHeight": 1.35,
+  "interactRange": 1.8
+}

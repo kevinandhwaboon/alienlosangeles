@@ -1,0 +1,5 @@
+{
+  "fovDeg": 30, "pitchDeg": 57, "distance": 27,
+  "lookAhead": 4, "focusLookAhead": 7, "fullLookAheadAt": 10, "smoothSeconds": 0.25,
+  "shakeDecay": 5, "fadeOpacity": 0.16, "fadeSeconds": 0.15
+}

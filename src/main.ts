@@ -1,11 +1,63 @@
 import '@fontsource/saira/500.css';
 import '@fontsource/saira/600.css';
 import './ui/base.css';
+import './ui/game.css';
+import { createTuning, defaults } from './data';
+import { arena } from './levels/arena';
+import { levelBoxes } from './levels/collide';
+import { GameView } from './render/gameView';
+import { World } from './sim/world';
+import { h } from './ui/dom';
 
-const app = document.getElementById('app')!;
-app.innerHTML = `
-  <section class="title">
-    <h1>SALTLINE</h1>
-    <p>A Marine squad, a stranded city bus, and something walking out of the surf. The first mission is still being built.</p>
-    <a href="${import.meta.env.BASE_URL}sandbox/">Open the sandbox</a>
-  </section>`;
+const host = document.getElementById('app')!;
+const link = h('a', { href: `${import.meta.env.BASE_URL}sandbox/`, hidden: true }, 'Open the sandbox');
+const hint = h('p.hint', { hidden: true }, 'On a gamepad, press A.');
+const prompt = h('div.prompt-start', {}, 'Press any button');
+host.append(h('section.title', {},
+  h('h1', {}, 'SALTLINE'),
+  h('p', {}, 'A Marine squad, a stranded city bus, and something walking out of the surf. The first mission is still being built, but the test street is open.'),
+  prompt, link, hint));
+
+let started = false;
+const start = () => {
+  if (started) return;
+  started = true;
+  prompt.hidden = true;
+  link.hidden = hint.hidden = false;
+  link.focus();
+};
+window.addEventListener('keydown', start);
+window.addEventListener('pointerdown', start);
+
+let armed = false;
+const pad = () => {
+  const down = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons.some((b) => b.pressed));
+  const a = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons[0]?.pressed);
+  if (down) start();
+  // The press that starts the page must be let go before it can also choose.
+  if (started && armed && a) { armed = false; link.click(); }
+  if (started && !down) armed = true;
+};
+
+/** The arena drifts past behind the title. If 3D fails here, the title still works. */
+const backdrop = () => {
+  const tuning = createTuning(), view = new GameView(host, arena, tuning);
+  tuning.camera.distance = 24;
+  tuning.camera.pitchDeg = 38;
+  const world = new World({ boxes: levelBoxes(arena), tuning, seed: defaults.sandbox.seed });
+  world.spawnPlayer(-1.2, 2.2, 2.6, 'carbine');
+  world.spawn('wader', 2.6, -7.6, -0.3);
+  world.spawn('wader', -3.2, -8.2, 0.4);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let last = performance.now();
+  view.stage.renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    pad();
+    if (!calm) world.time += dt;
+    const t = world.time * 0.12;
+    view.render(world, { aim: { x: 0, z: 0 }, look: { x: Math.sin(t) * 0.5, z: -0.5 }, focusAim: false, onTarget: false, showAim: false }, dt, 1, calm ? 0 : dt);
+    view.stage.adapt(dt);
+  });
+};
+try { backdrop(); } catch (e) { console.warn('Title backdrop unavailable', e); setInterval(pad, 50); }
