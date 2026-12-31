@@ -60,6 +60,14 @@ test('mouse and keyboard: walk, and shoot the Wader that shows its back', async 
   expect(errors).toEqual([]);
 });
 
+test('a Wader takes aim and shoots back', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('sandbox/?preset=duel');
+  await ready(page);
+  await expect.poll(() => read(page, (s) => s.session.world.player.sinceSuppressed < 60 || s.session.world.bolts.length > 0), { timeout: 60_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ page }) => {
   const errors = watch(page);
   await fakePad(page);
@@ -91,5 +99,41 @@ test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ pag
   await tap(1);
   await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeHidden();
   expect(await read(page, (s) => s.session.world.player.frags)).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('gamepad: hold a frag to aim it, throw on release, and crouch with a press', async ({ page }) => {
+  const errors = watch(page);
+  await fakePad(page);
+  await page.goto('sandbox/?preset=range');
+  await ready(page);
+  const hold = (i: number, on: boolean) => page.evaluate(`press(${i}, ${on})`);
+  const state = () => read(page, (s) => ({ ready: s.session.control.fragReady, throwing: s.session.world.player.throwing !== null, frags: s.session.world.player.frags, crouched: s.session.world.player.crouched }));
+  await hold(1, true);
+  await expect.poll(async () => (await state()).ready).toBe(true);
+  expect(await state()).toMatchObject({ throwing: false, frags: 2 });
+  await hold(1, false);
+  await expect.poll(async () => (await state()).frags).toBe(1);
+
+  // A frag held when the panel opens is put away, not thrown.
+  await expect.poll(async () => (await state()).throwing).toBe(false);
+  await hold(1, true);
+  await expect.poll(async () => (await state()).ready).toBe(true);
+  await hold(8, true);
+  await expect.poll(async () => (await state()).ready).toBe(false);
+  await hold(8, false); await hold(1, false);
+  await expect.poll(() => read(page, (s) => s.session.input.isHeld('frag'))).toBe(false);
+  await hold(8, true);
+  await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeHidden();
+  await hold(8, false);
+
+  await hold(11, true);
+  await expect.poll(async () => (await state()).crouched).toBe(true);
+  await hold(11, false);
+  await expect.poll(() => read(page, (s) => s.session.input.isHeld('crouch'))).toBe(false);
+  await hold(11, true);
+  await expect.poll(async () => (await state()).crouched).toBe(false);
+  await hold(11, false);
+  expect(await state()).toMatchObject({ frags: 1, throwing: false });
   expect(errors).toEqual([]);
 });

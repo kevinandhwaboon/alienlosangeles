@@ -76,13 +76,15 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Throw frag | B | G |
 | Reload | X | R |
 | Interact, revive, drag, resupply | A (hold for revive and drag) | E |
+| Crouch, press again to stand | Right stick click | C |
 | Sprint | Left stick click | Shift |
 | Pause | Menu | Esc |
 
 - The game must switch input prompts automatically based on the last device used.
 - Sticks use a radial dead zone (start at 0.15) with an adjustable response curve.
 - Gamepad gets light aim assist: slight slowdown over targets and a small pull within 4° of the aim line. It must be adjustable down to zero.
-- The aimed point is where the aim ray meets the ground or a target. Show a small ground marker for it.
+- Aim is a line that runs on from the muzzle, not a spot. Show it as a faint cone that covers exactly where the next shots can go, stops at walls, and fades with distance. Focus aim must visibly close it to almost a line. It turns the hot accent colour when a straight shot would hit an enemy.
+- Show a small ground marker only for things that need a spot: thrown grenades (hold to see the landing point and blast radius, release to throw, tap to throw at once) and squad orders. That aimed point is where the aim ray meets the ground or a target.
 - **Known risk:** the D-pad takes the left thumb off movement. Test it in the sandbox. The fallback is holding the left bumper for an ability wheel.
 
 ---
@@ -107,7 +109,7 @@ Player loadout: one primary, two frags, and one extra (two more frags, a spare a
 
 ### Cover
 
-- Low cover blocks shots from the far side while a unit is crouched against it. Units crouch automatically when next to it and not sprinting.
+- Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button, stands for as long as they fire or throw, then drops back down. Sprinting stands them up. Aliens and squadmates crouch by themselves.
 - High cover blocks everything.
 - Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
 

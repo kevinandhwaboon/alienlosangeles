@@ -12,18 +12,23 @@ export class Hud {
   private readonly reserve = h('span.reserve');
   private readonly weapon = h('span.weapon');
   private readonly frags = h('span.frags');
+  private readonly stance = h('span.stance');
   private readonly prompt = h('div.prompt');
   private readonly keys = h('div.keys');
   private readonly padHint = h('div.pad-hint', {}, 'Gamepad: press any button to connect it. If the sticks move the mouse, switch the Ally out of desktop control mode.');
+  private readonly dust = h('div.dust');
+  private readonly hurt = h('div.hurt');
+  private lastHealth = 100;
+  private sting = 0;
   private readonly cache = new Map<HTMLElement, string>();
   private device: Device | null = null;
   private age = 0;
 
   constructor(host: HTMLElement, private readonly input: Input, private readonly tuning: Tuning) {
-    this.root = h('div.hud', {},
+    this.root = h('div.hud', {}, this.dust, this.hurt,
       h('div.status', {},
         h('div.gun', {}, this.ammo, this.reserve, h('div.meta', {}, this.weapon, this.frags)),
-        h('div.health', {}, h('div.bar', {}, this.fill), this.health)),
+        h('div.health', {}, h('div.bar', {}, this.fill), this.health, this.stance)),
       this.prompt, this.keys, this.padHint);
     host.append(this.root);
   }
@@ -38,13 +43,22 @@ export class Hud {
     this.text(this.reserve, w.reload > 0 ? '' : world.cheats.unlimitedAmmo ? 'unlimited' : `/ ${w.reserve}`);
     this.text(this.weapon, s.name);
     this.text(this.frags, `${p.frags} ${p.frags === 1 ? 'frag' : 'frags'}`);
+    const covered = world.besideCover(p);
+    this.text(this.stance, !p.crouched ? '' : covered ? 'In cover' : 'Crouched');
     this.text(this.health, String(Math.ceil(p.health)));
     this.fill.style.transform = `scaleX(${p.health / p.maxHealth})`;
+    // Being shot at shows as dust at the edges of the screen, and a hit as a red pulse.
+    this.dust.style.opacity = String(p.suppression / this.tuning.units.suppression.max);
+    if (p.health < this.lastHealth) this.sting = 1;
+    this.lastHealth = p.health;
+    this.sting = Math.max(0, this.sting - dt * 2.2);
+    this.hurt.style.opacity = String(Math.max(this.sting, p.health <= 35 ? 0.35 : 0));
     this.root.classList.toggle('low-ammo', w.reload <= 0 && w.ammo <= s.magazine * 0.25);
     this.root.classList.toggle('low-health', p.health <= 35);
 
     const msg = p.state === 'down' ? `You're down. Press ${label('interact')} to get back up`
       : world.nearCache(p) ? `${label('interact')}: refill ammo and frags`
+      : covered && !p.crouched && p.sinceSuppressed < 2 && w.sinceShot > 1 ? `${label('crouch')}: crouch behind cover`
       : w.ammo === 0 && w.reserve === 0 ? 'Out of ammo. Refill at the green crate' : extra ?? '';
     this.text(this.prompt, msg);
     this.prompt.hidden = !msg;
@@ -57,7 +71,7 @@ export class Hud {
 
   private drawKeys(): void {
     const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
-    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag'], [p.reload!, 'Reload'], [p.sprint!, 'Sprint'], [p.panel!, 'Sandbox panel']];
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to aim it'], [p.reload!, 'Reload'], [p.crouch!, 'Crouch behind low cover'], [p.sprint!, 'Sprint'], [p.panel!, 'Sandbox panel']];
     this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
   }
   /** Shows the control list again. */

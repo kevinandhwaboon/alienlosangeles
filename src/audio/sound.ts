@@ -75,6 +75,14 @@ export class Sound {
   }
   empty(): void { if (this.ready('empty', 0.15)) this.hiss(3400, 6, 0.2, 0.03); }
   throwFrag(): void { if (this.ready('throw', 0.1)) this.hiss(900, 1, 0.12, 0.18); }
+  pin(): void { if (this.ready('pin', 0.1)) { this.tone(3100, 2500, 0.07, 0.06, 'triangle'); this.hiss(5200, 5, 0.12, 0.03, 'bandpass', 0.05); } }
+  /** A low hum that climbs for exactly as long as the muzzle glows. */
+  charge(seconds: number): void { if (this.ready('charge', 0.08)) { const c = this.ctx!, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(330, t + seconds); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.085, t + seconds); g.gain.linearRampToValueAtTime(0.0008, t + seconds + 0.03); o.connect(g).connect(this.out!); o.start(t); o.stop(t + seconds + 0.05); } }
+  bolt(): void { if (this.ready('bolt', 0.04)) { this.tone(520, 90, 0.32, 0.22, 'square'); this.hiss(900, 1, 0.3, 0.12); } }
+  boltHit(): void { if (this.ready('boltHit', 0.05)) { this.hiss(1500, 0.8, 0.3, 0.12); this.tone(260, 70, 0.22, 0.12); } }
+  /** Falling clicks: it has lost its nerve. */
+  pinned(): void { if (this.ready('pinned', 0.15)) for (const [d, f] of [[0, 1400], [0.07, 1100], [0.15, 800], [0.25, 560]] as const) this.tone(f, f * 0.7, 0.16, 0.05, 'square', d); }
+  bounce(force: number): void { if (this.ready('bounce', 0.05)) { this.tone(900, 420, 0.16 * force, 0.06, 'triangle'); this.hiss(1800, 3, 0.16 * force, 0.04); } }
   resupply(): void { if (this.ready('supply', 0.2)) for (const d of [0, 0.09, 0.2]) this.hiss(2000, 4, 0.2, 0.05, 'bandpass', d); }
   hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
 }

@@ -3,7 +3,7 @@ import { assistAim } from '../core/aim';
 import type { Input } from '../core/input';
 import { clamp, dist, lerp, lerpAngle, yawOf, type Vec2 } from '../core/math';
 import { rayCircle, rayWalls } from '../sim/collision';
-import type { PlayerCommand } from '../sim/types';
+import type { PlayerCommand, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 
 /** Turns device input into the player's intent. Mouse and stick end up as the same aimed point. */
@@ -12,7 +12,17 @@ export class PlayerControl {
   readonly aim: Vec2 = { x: 0, z: 0 };
   /** Aim direction for the camera, length 0 to 1. */
   readonly look: Vec2 = { x: 0, z: 0 };
+  /** True when a straight shot would hit an enemy. */
   onTarget = false;
+  /** Direction of the aim line. */
+  heading = Math.PI;
+  /** True while a frag is held ready. It is thrown when the button comes up. */
+  fragReady = false;
+  /** Set while something is being placed on the ground, so the pointer picks a spot rather than a line. */
+  placing = false;
+  /** Crouch is a switch: press for down, press again or sprint for up. */
+  crouch = false;
+  private throwNow = false;
   private yaw = Math.PI;
   private readonly ray = new T.Raycaster();
   private readonly ndc = new T.Vector2();
@@ -20,14 +30,25 @@ export class PlayerControl {
 
   constructor(private readonly input: Input, private readonly camera: T.PerspectiveCamera) {}
 
-  reset(yaw: number): void { this.yaw = yaw; }
+  reset(yaw: number): void { this.yaw = yaw; this.crouch = false; this.dropFrag(); }
+  /** Puts a held frag away without throwing it. */
+  dropFrag(): void { this.fragReady = this.throwNow = false; }
+
+  private readFrag(p: Unit): void {
+    const able = p.state === 'active' && p.frags > 0 && !p.throwing;
+    if (this.input.take('frag') && able) this.fragReady = true;
+    if (!able) this.dropFrag();
+    if (this.fragReady && !this.input.isHeld('frag')) { this.fragReady = false; this.throwNow = true; }
+  }
 
   /** Call once per drawn frame, before the simulation steps. */
   update(dt: number, world: World): void {
     const p = world.player;
     if (!p) return;
+    if (!this.placing) this.readFrag(p);
     if (this.input.device === 'gamepad') this.fromStick(dt, world, p);
     else this.fromMouse(world, p);
+    this.onTarget = p.weapon !== null && world.trace(p, this.heading, world.tuning.weapons[p.weapon.id].range).target !== null;
   }
 
   private fromMouse(world: World, p: Vec2): void {
@@ -35,9 +56,9 @@ export class PlayerControl {
     this.ray.setFromCamera(this.ndc.set(pointer.x, pointer.y), this.camera);
     const { origin: o, direction: d } = this.ray.ray;
     const point = (y: number) => this.tmp.copy(o).addScaledVector(d, (y - o.y) / d.y);
-    point(0);
+    // Rounds fly at muzzle height, so the line has to pass under the pointer up there. A thrown or placed thing needs the ground.
+    point(this.placing || this.fragReady || this.throwNow ? 0 : world.tuning.units.muzzleHeight);
     this.aim.x = this.tmp.x; this.aim.z = this.tmp.z;
-    this.onTarget = false;
     // Pointing anywhere on an alien's body aims at the alien, not at the ground behind it.
     const flat = Math.hypot(d.x, d.z);
     let nearest = Infinity;
@@ -46,9 +67,9 @@ export class PlayerControl {
       const along = ((u.x - o.x) * d.x + (u.z - o.z) * d.z) / (flat * flat), y = o.y + d.y * along;
       if (y < -0.2 || y > world.tuning.units[u.kind].height) continue;
       const x = o.x + d.x * along, z = o.z + d.z * along, off = Math.hypot(x - u.x, z - u.z);
-      if (off < u.radius * 1.15 && along < nearest) { nearest = along; this.aim.x = x; this.aim.z = z; this.onTarget = true; }
+      if (off < u.radius * 1.15 && along < nearest) { nearest = along; this.aim.x = x; this.aim.z = z; }
     }
-    this.yaw = yawOf(this.aim.x - p.x, this.aim.z - p.z);
+    this.yaw = this.heading = yawOf(this.aim.x - p.x, this.aim.z - p.z);
     // Screen position rather than world position, or the camera would chase its own movement.
     const len = Math.hypot(pointer.x, pointer.y), k = len > 0.85 ? 1 / len : 1 / 0.85;
     this.look.x = pointer.x * k; this.look.z = -pointer.y * k;
@@ -67,11 +88,11 @@ export class PlayerControl {
     }
     const a = assistAim(p, this.yaw, targets, t.assist), dx = Math.sin(a.yaw), dz = Math.cos(a.yaw);
     let reach = rayWalls(p.x, p.z, dx, dz, world.boxes, world.tuning.units.muzzleHeight, lerp(t.stickAimMin, t.stickAimMax, mag || 0.5));
-    this.onTarget = false;
+    this.heading = a.yaw;
     let best = Infinity;
     for (const u of targets) {
       const d = rayCircle(p.x, p.z, dx, dz, u, u.radius);
-      if (d < best) { best = d; reach = dist(p, u); this.onTarget = true; }
+      if (d < best) { best = d; reach = dist(p, u); }
     }
     this.aim.x = p.x + dx * reach; this.aim.z = p.z + dz * reach;
     const l = Math.max(0.55, mag);
@@ -87,10 +108,14 @@ export class PlayerControl {
   command(): PlayerCommand {
     const i = this.input, fire = i.isHeld('fire') || i.take('fire');
     if (fire) i.stopSprint();
+    if (i.take('sprint')) this.crouch = false;
+    if (i.take('crouch')) { this.crouch = !this.crouch; if (this.crouch) i.stopSprint(); }
+    const frag = this.throwNow;
+    this.throwNow = false;
     return {
       moveX: i.move.x, moveZ: i.move.y, aim: { x: this.aim.x, z: this.aim.z },
       fire, focus: i.isHeld('focus'), sprint: i.isHeld('sprint'),
-      reload: i.take('reload'), frag: i.take('frag'), interact: i.take('interact'),
+      reload: i.take('reload'), frag, interact: i.take('interact'), crouch: this.crouch,
     };
   }
 }

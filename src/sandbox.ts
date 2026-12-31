@@ -24,7 +24,7 @@ try {
   panel.load(preset ?? PRESETS[0]!);
   if (asked && !preset) session.notice = `There is no "${asked}" preset yet, so this is the street`;
   session.onInput = () => panel.input();
-  session.onEvent = (e) => { overlays.event(e); if (e.type === 'hit') session.notice = null; };
+  session.onEvent = (e) => { overlays.event(e); if (e.type === 'pinned') session.notice = null; if (e.type === 'death' && !session.world.units.some((u) => u.kind === 'wader' && u.state === 'active')) session.notice = 'Street clear. Open the sandbox panel for more'; };
   session.onFrame = (dt) => { overlays.update(dt); panel.frame(dt); };
   session.start();
   Object.assign(window, { sandbox: { session, panel, overlays } });

@@ -2,19 +2,19 @@ import type { Tuning } from '../data';
 import { shapeStick } from './aim';
 
 export type Device = 'keyboard' | 'gamepad';
-export type Action = 'fire' | 'focus' | 'sprint' | 'reload' | 'frag' | 'interact' | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
+export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'interact' | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
 
 // Keyboard menu movement is left to the browser, so only gamepad buttons map to it.
-const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyR: 'reload', KeyG: 'frag', KeyE: 'interact', Escape: 'pause', Backquote: 'panel' };
+const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyE: 'interact', Escape: 'pause', Backquote: 'panel' };
 const MOUSE: Record<number, Action> = { 0: 'fire', 2: 'focus' };
 const PAD: Record<number, Action[]> = {
   0: ['interact', 'accept'], 1: ['frag', 'back'], 2: ['reload'], 4: ['prevTab'], 5: ['nextTab'], 6: ['focus'], 7: ['fire'],
-  8: ['panel'], 9: ['pause'], 10: ['sprint'], 12: ['up'], 13: ['down'], 14: ['left'], 15: ['right'],
+  8: ['panel'], 9: ['pause'], 10: ['sprint'], 11: ['crouch'], 12: ['up'], 13: ['down'], 14: ['left'], 15: ['right'],
 };
 
 export const PROMPTS: Record<Device, Partial<Record<Action, string>>> = {
-  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', reload: 'R', frag: 'G', interact: 'E', pause: 'Esc', panel: '`' },
-  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', reload: 'X', frag: 'B', interact: 'A', pause: 'Menu', panel: 'View' },
+  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', reload: 'R', frag: 'G', interact: 'E', pause: 'Esc', panel: '`' },
+  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'R3', reload: 'X', frag: 'B', interact: 'A', pause: 'Menu', panel: 'View' },
 };
 
 /** Reads every device into one set of actions. Presses are kept until something uses them. */

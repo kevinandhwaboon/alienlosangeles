@@ -1,3 +1,4 @@
+import { WaderAI } from '../ai/wader';
 import { Input } from '../core/input';
 import { FixedClock } from '../core/loop';
 import { createTuning, type Tuning } from '../data';
@@ -22,6 +23,7 @@ export class Session {
   readonly sound = new Sound();
   readonly pause: PauseMenu;
   world: World;
+  ai: WaderAI | undefined;
   /** Real time per drawn frame, in seconds. */
   frameSeconds = 0;
   frames = 0;
@@ -51,7 +53,10 @@ export class Session {
   }
 
   private createWorld(seed: number): World {
-    return new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed });
+    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed }), old = this.ai;
+    const ai = (this.ai = new WaderAI(w, this.level.half));
+    if (old) { ai.frozen = old.frozen; ai.holdFire = old.holdFire; }
+    return w;
   }
 
   /** Throws the world away and starts clean. Cheats carry over. */
@@ -60,6 +65,8 @@ export class Session {
     this.world = this.createWorld(seed);
     this.world.cheats = cheats;
     this.view.reset();
+    this.control.crouch = false;
+    this.control.dropFrag();
     this.input.clearPresses();
     this.snap = true;
     return this.world;
@@ -83,14 +90,15 @@ export class Session {
     if (this.pause.open) this.pause.update(this.input);
 
     const still = this.pause.open || this.held, wasPaused = this.clock.paused, before = this.world.time;
-    if (!still) this.control.update(Math.min(dt, 0.05), this.world);
+    if (still) this.control.dropFrag();
+    else this.control.update(Math.min(dt, 0.05), this.world);
     this.clock.paused = still || wasPaused;
     this.clock.advance(dt, () => this.step());
     this.clock.paused = wasPaused;
     const simDt = this.world.time - before;
 
-    const { aim, look, onTarget } = this.control;
-    this.view.render(this.world, { aim, look, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
+    const { aim, look, onTarget, heading, placing, fragReady } = this.control;
+    this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing, fragReady }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
     this.snap = false;
     // After the pose, so tracers leave the muzzle where it is drawn.
     for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.hear(e); this.onEvent?.(e); }
@@ -117,6 +125,12 @@ export class Session {
       case 'death': return s.death();
       case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(this.tuning.weapons[w.id].reloadSeconds) : undefined; }
       case 'empty': return s.empty();
+      case 'charge': return s.charge(this.tuning.units.wader.gun.warning);
+      case 'bolt': return s.bolt();
+      case 'boltHit': return s.boltHit();
+      case 'pinned': return s.pinned();
+      case 'pin': return s.pin();
+      case 'bounce': return s.bounce(e.force);
       case 'throw': return s.throwFrag();
       case 'resupply': return s.resupply();
       case 'damage': return e.unit === this.world.player?.id ? s.hurt() : undefined;

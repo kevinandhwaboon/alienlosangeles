@@ -1,6 +1,9 @@
 import * as T from 'three';
 
-const MAX = 900, TRACERS = 96;
+const RING = new T.Color(0xff5a2b);
+const MAX = 900, TRACERS = 96, DECALS = 24;
+
+interface Decal { x: number; y: number; z: number; from: number; to: number; age: number; life: number; hold: number; color: T.Color; alpha: number; glow: number; ring: number }
 
 interface Tracer { from: T.Vector3; dir: T.Vector3; length: number; age: number }
 export interface Puff {
@@ -8,6 +11,8 @@ export interface Puff {
   size: number; grow: number; life: number; color: T.Color; alpha: number;
   /** 0 is ordinary smoke or grit, 1 is pure light. */
   glow: number; gravity: number; drag: number;
+  /** Seconds before it appears. */
+  delay: number;
 }
 
 /** Every particle and tracer in the game, from two fixed pools and two draw calls. */
@@ -16,8 +21,17 @@ export class Effects {
   readonly flash = new T.PointLight(0xffc98a, 0, 14, 1.6);
   private readonly quads: T.InstancedMesh;
   private readonly tints = new T.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
+  private readonly glows = new T.InstancedBufferAttribute(new Float32Array(MAX), 1);
   private readonly puffs: (Puff & { age: number })[] = [];
   private readonly free: (Puff & { age: number })[] = [];
+  private readonly flats: T.InstancedMesh;
+  private readonly flatTints = new T.InstancedBufferAttribute(new Float32Array(DECALS * 4), 4);
+  private readonly flatGlows = new T.InstancedBufferAttribute(new Float32Array(DECALS), 1);
+  private readonly flatRings = new T.InstancedBufferAttribute(new Float32Array(DECALS), 1);
+  private readonly decals: Decal[] = [];
+  private readonly flat = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+  /** Rings drawn for this frame only. */
+  private readonly rings: { x: number; y: number; z: number; size: number; alpha: number }[] = [];
   private readonly streaks: T.InstancedMesh;
   private readonly tracers: Tracer[] = [];
   private readonly m = new T.Matrix4();
@@ -28,19 +42,43 @@ export class Effects {
   constructor() {
     const geo = new T.PlaneGeometry(1, 1);
     geo.setAttribute('tint', this.tints);
+    geo.setAttribute('glow', this.glows);
     // Premultiplied blending lets one material draw both dark smoke and bright sparks.
     const mat = new T.ShaderMaterial({
       transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec4 tint; varying vec4 vTint; varying vec2 vUv;
-        void main(){ vTint=tint; vUv=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec4 vTint; varying vec2 vUv;
+      vertexShader: `attribute vec4 tint; attribute float glow; varying vec4 vTint; varying float vGlow; varying vec2 vUv;
+        void main(){ vTint=tint; vGlow=glow; vUv=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec4 vTint; varying float vGlow; varying vec2 vUv;
         void main(){ float f=smoothstep(1.,.15,length(vUv)); if(f<=0.) discard;
-          gl_FragColor=vec4(vTint.rgb*f,vTint.a*f);
+          gl_FragColor=vec4(vTint.rgb,1.);
           #include <colorspace_fragment>
+          float cover=vTint.a*f; gl_FragColor=vec4(gl_FragColor.rgb*cover,cover*(1.-vGlow));
         }`,
     });
     this.quads = new T.InstancedMesh(geo, mat, MAX);
     this.streaks = new T.InstancedMesh(new T.BoxGeometry(0.035, 0.035, 1).translate(0, 0, -0.5), new T.MeshBasicMaterial({ color: 0xfff1d0, transparent: true, opacity: 0.85, fog: false }), TRACERS);
+    // Marks that lie on the ground. ring = 0 is a soft blot, above 0 is a hoop of that thickness.
+    const ground = new T.PlaneGeometry(1, 1);
+    ground.setAttribute('tint', this.flatTints);
+    ground.setAttribute('glow', this.flatGlows);
+    ground.setAttribute('ring', this.flatRings);
+    this.flats = new T.InstancedMesh(ground, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+      vertexShader: `attribute vec4 tint; attribute float glow; attribute float ring; varying float vGlow; varying vec4 vTint; varying vec2 vUv; varying float vRing;
+        void main(){ vTint=tint; vGlow=glow; vRing=ring; vUv=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec4 vTint; varying float vGlow; varying vec2 vUv; varying float vRing;
+        void main(){ float r=length(vUv), a=atan(vUv.y,vUv.x);
+          float blot=smoothstep(1.,.2,r+.09*sin(a*7.)+.06*sin(a*13.+2.)), hoop=smoothstep(1.-vRing,1.-vRing*.5,r)*smoothstep(1.,1.-vRing*.35,r);
+          float f=vRing>0.?hoop:blot; if(f<=.003) discard;
+          gl_FragColor=vec4(vTint.rgb,1.);
+          #include <colorspace_fragment>
+          float cover=vTint.a*f; gl_FragColor=vec4(gl_FragColor.rgb*cover,cover*(1.-vGlow));
+        }`,
+    }), DECALS);
+    this.flats.frustumCulled = false;
+    this.flats.renderOrder = 4;
+    this.root.add(this.flats);
     this.quads.frustumCulled = this.streaks.frustumCulled = false;
     this.quads.renderOrder = 5;
     this.flash.position.y = 2;
@@ -49,7 +87,7 @@ export class Effects {
 
 
 
-  clear(): void { this.free.push(...this.puffs.splice(0)); this.tracers.length = 0; this.flash.intensity = 0; }
+  clear(): void { this.free.push(...this.puffs.splice(0)); this.tracers.length = this.decals.length = 0; this.flash.intensity = 0; }
 
   tracer(from: T.Vector3, to: T.Vector3): void {
     if (this.tracers.length >= TRACERS) this.tracers.shift();
@@ -61,7 +99,7 @@ export class Effects {
     if (this.puffs.length >= MAX) this.free.push(this.puffs.shift()!);
     const p = this.free.pop() ?? ({ color: new T.Color() } as Puff & { age: number });
     const color = p.color.set(o.color);
-    Object.assign(p, { vx: 0, vy: 0, vz: 0, size: 0.1, grow: 0, life: 0.3, alpha: 1, glow: 0, gravity: 0, drag: 0 }, o, { color, age: 0 });
+    Object.assign(p, { vx: 0, vy: 0, vz: 0, size: 0.1, grow: 0, life: 0.3, alpha: 1, glow: 0, gravity: 0, drag: 0, delay: 0 }, o, { color, age: -(o.delay ?? 0) });
     this.puffs.push(p);
   }
 
@@ -89,24 +127,66 @@ export class Effects {
     this.spray(4, x, 1.35, z, dx, dz, 0x9c9282, { speed: 3.5, size: 0.08, life: 0.3, glow: 0 });
     this.puff({ x: x - dx * 0.1, y: 1.35, z: z - dz * 0.1, color: 0xcabfa9, size: 0.25, grow: 2, life: 0.45, alpha: 0.5, vy: 0.4 });
   }
+  boltTrail(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xff9a35, size: 0.42, grow: -1, life: 0.16, alpha: 0.5, glow: 1 });
+  }
+  boltHit(x: number, z: number, dx: number, dz: number): void {
+    this.puff({ x, y: 1.3, z, color: 0xffa03a, size: 0.8, grow: 4, life: 0.13, glow: 1 });
+    this.spray(9, x, 1.3, z, dx, dz, 0xffa03a, { speed: 5, size: 0.1, life: 0.3, glow: 1 });
+  }
+  /** Dust knocked loose as it drops to its knees. */
+  pinned(x: number, z: number): void {
+    for (let i = 0; i < 8; i++) this.puff({ x, y: 0.2, z, color: 0xc9b795, vx: Math.cos(i * 0.785) * 2.4, vz: Math.sin(i * 0.785) * 2.4, vy: 0.3, size: 0.4, grow: 1.2, life: 0.5, alpha: 0.35, drag: 4 });
+  }
   death(x: number, z: number): void {
     for (let i = 0; i < 10; i++) this.puff({ x, y: 0.2, z, color: 0xb7a88c, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, vy: 0.3, size: 0.6, grow: 1.2, life: 0.9, alpha: 0.35, drag: 3 });
   }
   footstep(x: number, z: number): void {
     this.puff({ x, y: 0.08, z, color: 0xc9b795, size: 0.25, grow: 0.8, life: 0.4, alpha: 0.28, vy: 0.2 });
   }
+  private decal(d: Partial<Omit<Decal, 'color'>> & { x: number; z: number; color: number }): void {
+    if (this.decals.length >= DECALS - 6) this.decals.shift();
+    this.decals.push({ y: 0.02, from: 1, to: 1, life: 1, hold: 0, alpha: 1, glow: 0, ring: 0, age: 0, ...d, color: new T.Color(d.color) });
+  }
+
+  /** A faint wisp so the eye can follow a small grenade. */
+  trail(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xe6dfd0, size: 0.16, grow: 0.5, life: 0.32, alpha: 0.3 });
+  }
+  /** Shows how far the blast reaches while the fuse burns. Call every frame. */
+  dangerRing(x: number, y: number, z: number, radius: number, alpha: number, burned: number): void {
+    const beat = 0.5 + 0.5 * Math.cos(burned * burned * 40);
+    this.rings.push({ x, y, z, size: radius * 2, alpha: alpha * (0.35 + 0.4 * beat) });
+  }
+  lever(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xb9b8a8, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 3, size: 0.09, life: 0.7, gravity: 11 });
+  }
+  bounce(x: number, y: number, z: number, force: number): void {
+    for (let i = 0; i < 5; i++) this.puff({ x, y: y + 0.06, z, color: 0xc9b795, vx: (Math.random() - 0.5) * 2 * force, vz: (Math.random() - 0.5) * 2 * force, vy: 0.4, size: 0.2, grow: 0.9, life: 0.4, alpha: 0.32 * force, drag: 3 });
+  }
+
   explosion(x: number, z: number, radius: number): void {
+    const any = (k: number) => (Math.random() - 0.5) * 2 * k;
     this.flash.position.set(x, 2, z);
     this.flash.intensity = 260;
-    this.puff({ x, y: 0.8, z, color: 0xffe2b0, size: radius * 0.8, grow: 14, life: 0.12, glow: 1 });
-    for (let i = 0; i < 34; i++) {
-      const a = Math.random() * 6.283, k = 3 + Math.random() * 9;
-      this.puff({ x, y: 0.4, z, color: i % 3 ? 0x5d5448 : 0x8c7d66, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: 1 + Math.random() * 4, size: 0.7 + Math.random() * 0.9, grow: 1.8, life: 0.8 + Math.random() * 1.1, alpha: 0.6, drag: 3.2, gravity: 0.5 });
+    // White-hot core for a couple of frames, then a ball of burning dust.
+    this.puff({ x, y: 2, z, color: 0xfff4dc, size: radius * 0.7, grow: 22, life: 0.09, glow: 1 });
+    for (let i = 0; i < 12; i++) this.puff({ x: x + any(0.4), y: 0.5, z: z + any(0.4), color: i % 2 ? 0xffc48a : 0xff9566, vx: any(5), vz: any(5), vy: 1 + Math.random() * 4, size: 0.8 + Math.random() * 0.6, grow: 3, life: 0.24 + Math.random() * 0.2, alpha: 0.9, glow: 0.6, drag: 4 });
+    // Shockwave out to the true blast radius, and dust dragged along behind it.
+    this.decal({ x, z, y: 0.06, from: 0.6, to: radius * 2, life: 0.28, color: 0xfff1dc, alpha: 0.75, glow: 0.7, ring: 0.22 });
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2 + any(0.1), k = radius * (2.4 + Math.random() * 0.9);
+      this.puff({ x, y: 0.2, z, color: 0xb9a88a, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: 0.4, size: 0.5, grow: 2.2, life: 0.55 + Math.random() * 0.35, alpha: 0.38, drag: 3.4 });
     }
-    for (let i = 0; i < 24; i++) {
-      const a = Math.random() * 6.283, k = 6 + Math.random() * 10;
-      this.puff({ x, y: 0.4, z, color: 0xffd9a0, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: 3 + Math.random() * 7, size: 0.12, life: 0.5 + Math.random() * 0.3, glow: 1, gravity: 16 });
+    // A column of dirt goes up and comes back down.
+    for (let i = 0; i < 26; i++) this.puff({ x: x + any(0.3), y: 0.3, z: z + any(0.3), color: i % 3 ? 0x4d463c : 0x6f6250, vx: any(3), vz: any(3), vy: 5 + Math.random() * 7, size: 0.16 + Math.random() * 0.2, delay: 0.05, life: 0.8 + Math.random() * 0.5, gravity: 15 });
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * Math.PI * 2, k = 7 + Math.random() * 11;
+      this.puff({ x, y: 0.4, z, color: 0xffe3bd, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: 3 + Math.random() * 7, size: 0.11, life: 0.35 + Math.random() * 0.3, glow: 1, gravity: 16 });
     }
+    // Smoke rises last and hangs around.
+    for (let i = 0; i < 18; i++) this.puff({ x: x + any(0.8), y: 0.6 + Math.random(), z: z + any(0.8), color: i % 3 ? 0x5d5850 : 0x857b6b, vx: 0.5 + any(1.6), vz: any(1.6), vy: 0.8 + Math.random() * 1.6, size: 0.9 + Math.random() * 0.8, grow: 1.1, delay: 0.1 + Math.random() * 0.22, life: 1.2 + Math.random() * 1.3, alpha: 0.42, drag: 1.4 });
+    this.decal({ x, z, from: 3.4, to: 3.6, life: 14, hold: 0.7, color: 0x1d1a16, alpha: 0.62, age: -0.12 });
   }
 
   update(dt: number, camera: T.Camera): void {
@@ -115,6 +195,7 @@ export class Effects {
     for (let i = 0; i < this.puffs.length;) {
       const p = this.puffs[i]!;
       p.age += dt;
+      if (p.age < 0) { i++; continue; }
       if (p.age >= p.life) { this.free.push(p); this.puffs.splice(i, 1); continue; }
       const drag = Math.exp(-p.drag * dt);
       p.vx *= drag; p.vz *= drag; p.vy = p.vy * drag - p.gravity * dt;
@@ -123,11 +204,34 @@ export class Effects {
       const k = 1 - p.age / p.life, a = p.alpha * Math.min(1, k * 1.8);
       this.m.compose(this.p.set(p.x, p.y, p.z), camera.quaternion, this.s.setScalar(p.size + p.grow * p.age));
       this.quads.setMatrixAt(n, this.m);
-      this.tints.setXYZW(n, p.color.r * a, p.color.g * a, p.color.b * a, a * (1 - p.glow));
+      this.tints.setXYZW(n, p.color.r, p.color.g, p.color.b, a);
+      this.glows.setX(n, p.glow);
       n++; i++;
     }
     this.quads.count = n;
-    this.quads.instanceMatrix.needsUpdate = this.tints.needsUpdate = true;
+    this.quads.instanceMatrix.needsUpdate = this.tints.needsUpdate = this.glows.needsUpdate = true;
+
+    n = 0;
+    const lay = (x: number, y: number, z: number, size: number, c: T.Color, a: number, glow: number, ring: number) => {
+      if (n >= DECALS) return;
+      this.flats.setMatrixAt(n, this.m.compose(this.p.set(x, y, z), this.flat, this.s.setScalar(size)));
+      this.flatTints.setXYZW(n, c.r, c.g, c.b, a);
+      this.flatGlows.setX(n, glow);
+      this.flatRings.setX(n++, ring);
+    };
+    for (let i = 0; i < this.decals.length;) {
+      const d = this.decals[i]!, k = (d.age += dt) / d.life;
+      if (k < 0) { i++; continue; }
+      if (k >= 1) { this.decals.splice(i, 1); continue; }
+      const fade = k < d.hold ? 1 : 1 - (k - d.hold) / (1 - d.hold);
+      lay(d.x, d.y, d.z, d.from + (d.to - d.from) * (1 - (1 - k) ** 2), d.color, d.alpha * fade, d.glow, d.ring);
+      i++;
+    }
+    for (const r of this.rings) lay(r.x, r.y, r.z, r.size, RING, r.alpha, 0, 0.035);
+    this.rings.length = 0;
+    this.flats.count = n;
+    this.flats.visible = n > 0;
+    this.flats.instanceMatrix.needsUpdate = this.flatTints.needsUpdate = this.flatGlows.needsUpdate = this.flatRings.needsUpdate = true;
 
     n = 0;
     for (let i = 0; i < this.tracers.length;) {

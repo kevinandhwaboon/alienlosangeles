@@ -1,19 +1,33 @@
 import * as T from 'three';
-import { lerp, lerpAngle, rad, wrap, type Vec2 } from '../core/math';
+import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
-import type { SimEvent, Unit } from '../sim/types';
+import type { Frag, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
+import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
 import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
-import type { WaderState } from '../units/wader';
+import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
 import { Stage } from './stage';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
-export interface ViewState { aim: Vec2; look: Vec2; focusAim: boolean; onTarget: boolean; showAim: boolean }
+export interface ViewState {
+  aim: Vec2; look: Vec2; heading: number; focusAim: boolean; onTarget: boolean; showAim: boolean;
+  /** Show the aimed spot on the ground, for putting something there. */
+  placing: boolean;
+  /** Show where a held frag would land. */
+  fragReady: boolean;
+}
+
+/** Maps the throw clock onto the pose: 0 to 1 winding up, 1 to 2 following through. */
+function throwPhase(u: Unit, tuning: Tuning): number | null {
+  const t = u.throwing, f = tuning.units.frag;
+  if (!t) return null;
+  return t.time < f.windUp ? t.time / f.windUp : Math.min(2, 1 + (t.time - f.windUp) / f.followThrough);
+}
 
 /** Draws a World. Reads the simulation, never changes it. */
 export class GameView {
@@ -22,33 +36,41 @@ export class GameView {
   readonly effects = new Effects();
   readonly level: LevelView;
   readonly waders = new WaderBatch(48);
-  /** Sandbox override: shows a pose without changing the rules. */
-  forcedPose: WaderState | null = null;
   private readonly marines = new Map<number, MarineModel>();
   private readonly spare: MarineModel[] = [];
   private readonly anims = new Map<number, WaderAnim>();
   private readonly frags: T.InstancedMesh;
   private readonly marker = new T.Group();
-  private readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
+  readonly cone = new AimCone();
   private readonly from = new T.Vector3();
   private readonly to = new T.Vector3();
   private readonly m = new T.Matrix4();
+  private readonly handGap = new WeakMap<Frag, T.Vector3>();
+  private readonly spin = new T.Quaternion();
+  private readonly euler = new T.Euler();
+  private readonly one = new T.Vector3(1, 1, 1);
+  private readonly fired = new Map<number, number>();
+  private readonly bolts: T.InstancedMesh;
+  private readonly crouch = new WeakMap<MarineModel, number>();
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
     this.stage = new Stage(host, tuning);
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
-    this.frags = new T.InstancedMesh(new T.SphereGeometry(0.11, 10, 8), new T.MeshStandardMaterial({ color: 0x3f4630, roughness: 0.7 }), 16);
+    this.frags = new T.InstancedMesh(fragGeometry(), FRAG_MATERIAL, 16);
+    // Bolts glow hard and trail light. Amber belongs to the aliens alone.
+    this.bolts = new T.InstancedMesh(new T.CapsuleGeometry(0.07, 0.7, 3, 8).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(0xffa03a).multiplyScalar(2.4), fog: false }), 64);
+    this.bolts.frustumCulled = false;
     this.frags.castShadow = true;
     this.frags.frustumCulled = false;
 
     const flat = (g: T.BufferGeometry) => g.rotateX(-Math.PI / 2);
-    this.ring = new T.Mesh(flat(new T.RingGeometry(0.86, 1, 40)) as T.RingGeometry, new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
-    const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), this.ring.material);
-    this.marker.add(this.ring, dot);
-    this.marker.renderOrder = this.ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.marker);
+    const ring = new T.Mesh(flat(new T.RingGeometry(0.26, 0.31, 32)), new T.MeshBasicMaterial({ color: 0xf2eadb, transparent: true, opacity: 0.85, depthTest: false, fog: false }));
+    const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
+    this.marker.add(ring, dot);
+    this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker, this.cone.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -56,6 +78,7 @@ export class GameView {
     for (const m of this.marines.values()) { this.stage.scene.remove(m.root); this.spare.push(m); }
     this.marines.clear();
     this.anims.clear();
+    this.fired.clear();
     this.effects.clear();
   }
 
@@ -76,44 +99,103 @@ export class GameView {
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
-      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw); watched.push(pos); continue; }
+      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); watched.push(pos); continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
-      anim.state = u.state === 'dead' ? 'dead' : this.forcedPose ?? 'ready';
-      aliens.push({ ...pos, yaw, anim });
+      const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
+      anim.state = u.state === 'dead' ? 'dead' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
+      const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
+      aliens.push({
+        ...pos, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
+        charge: b && u.state === 'active' ? Math.min(1, Math.max(0, (b.cycle - wait) / g.warning)) : 0, since: world.time - (this.fired.get(u.id) ?? -9),
+      });
       if (u.state === 'active') watched.push(pos);
     }
     for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera);
 
-    let n = 0;
-    for (const f of world.frags) if (n < 16) this.frags.setMatrixAt(n++, this.m.makeTranslation(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha)));
-    this.frags.count = n;
+    this.drawFrags(world, alpha, simDt);
+    this.drawBolts(world, alpha, simDt);
     this.frags.instanceMatrix.needsUpdate = true;
 
-    this.marker.visible = s.showAim && p?.state === 'active';
-    if (p) {
-      const spread = Math.tan(rad(world.spreadDeg(p, s.focusAim))) * Math.hypot(s.aim.x - p.x, s.aim.z - p.z);
-      this.marker.position.set(s.aim.x, 0.04, s.aim.z);
-      this.ring.scale.setScalar(Math.min(2.5, Math.max(0.2, spread)));
-      this.ring.material.color.set(s.onTarget ? 0xff5a2b : 0xf2eadb);
-    }
+    this.drawAim(world, s, p && at(p), dt);
     this.level.updateFades(dt, this.stage.camera.position, watched);
     this.effects.update(simDt, this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
     this.stage.render();
   }
 
-  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number): void {
+  private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
+    const p = world.player, { frag, muzzleHeight } = this.tuning.units;
+    if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; return; }
+
+    const throwing = p.throwing && !p.throwing.released ? p.throwing.aim : null;
+    const busy = p.sprinting || p.throwing !== null;
+    this.cone.update({
+      ...pos, yaw: s.heading, spreadDeg: world.spreadDeg(p, s.focusAim), onTarget: s.onTarget,
+      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 || s.fragReady ? 0.35 : 1,
+    }, world.boxes, muzzleHeight, dt);
+
+    const land = s.fragReady || throwing ? world.fragTarget(p, throwing ?? s.aim) : null;
+    this.marker.visible = s.placing || land !== null;
+    if (land) {
+      this.marker.position.set(land.to.x, land.floor + 0.04, land.to.z);
+      this.effects.dangerRing(land.to.x, land.floor + 0.05, land.to.z, frag.radius, 0.8, 0);
+    } else this.marker.position.set(s.aim.x, 0.04, s.aim.z);
+  }
+
+  private drawBolts(world: World, alpha: number, simDt: number): void {
+    const n = Math.min(64, world.bolts.length), y = this.tuning.units.muzzleHeight;
+    for (let i = 0; i < n; i++) {
+      const b = world.bolts[i]!, p = this.from.set(lerp(b.px, b.x, alpha), y, lerp(b.pz, b.z, alpha));
+      this.bolts.setMatrixAt(i, this.m.compose(p, this.spin.setFromEuler(this.euler.set(0, yawOf(b.dx, b.dz), 0, 'YXZ')), this.one));
+      if (simDt > 0) this.effects.boltTrail(p.x, y, p.z);
+    }
+    this.bolts.count = n;
+    this.bolts.visible = n > 0;
+    this.bolts.instanceMatrix.needsUpdate = true;
+  }
+
+  private drawFrags(world: World, alpha: number, simDt: number): void {
+    const { fuse, radius } = this.tuning.units.frag;
+    let n = 0;
+    for (const f of world.frags) {
+      if (n >= 16) break;
+      const t = f.age - (1 - alpha) * STEP, air = Math.min(1, Math.max(0, t / f.flight)), p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha));
+      let gap = this.handGap.get(f);
+      if (!gap) {
+        // The rules throw from the body's centre. The picture starts at the hand and eases onto that path.
+        const hand = this.marines.get(f.ownerId)?.frag;
+        gap = hand ? hand.getWorldPosition(new T.Vector3()).sub(p) : new T.Vector3();
+        this.handGap.set(f, gap);
+      }
+      p.addScaledVector(gap, (1 - air) ** 2);
+      // End over end in the air, then rolling to a stop.
+      const rolled = 1 - (1 - Math.min(1, Math.max(0, (t - f.flight) / fuse))) ** 2;
+      this.spin.setFromEuler(this.euler.set(Math.min(t, f.flight) * 17 + rolled * 9, yawOf(f.to.x - f.from.x, f.to.z - f.from.z), Math.PI / 2 * rolled, 'YXZ'));
+      this.frags.setMatrixAt(n, this.m.compose(p, this.spin, this.one));
+      this.frags.count = ++n;
+      if (simDt > 0 && air < 1) this.effects.trail(p.x, p.y, p.z);
+      this.effects.dangerRing(f.to.x, f.floor + 0.05, f.to.z, radius, Math.min(1, t / 0.15), t / (f.flight + fuse));
+    }
+    this.frags.count = n;
+    this.frags.visible = n > 0;
+  }
+
+  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
+    const was = this.crouch.get(m) ?? 0, dip = was + ((u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
+    this.crouch.set(m, dip);
     const a: MarineAnim = {
+      crouch: dip,
       down: u.state !== 'active', aiming: u.aiming, sprinting: u.sprinting,
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
       reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,
+      throwing: throwPhase(u, this.tuning),
     };
     m.root.position.set(pos.x, 0, pos.z);
     m.root.rotation.y = yaw;
@@ -145,6 +227,19 @@ export class GameView {
         else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
         return;
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
+      case 'throw': {
+        // The safety lever springs off as it leaves the hand.
+        const m = this.marines.get(e.unit);
+        if (m) { m.frag.getWorldPosition(this.from); fx.lever(this.from.x, this.from.y, this.from.z); }
+        return;
+      }
+      case 'bolt': this.fired.set(e.unit, world.time); return;
+      case 'boltHit':
+        fx.boltHit(e.x, e.z, e.dirX, e.dirZ);
+        if (e.unit === world.player?.id) this.rig.addShake(0.45);
+        return;
+      case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
+      case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
       case 'explosion':
         this.rig.addShake(this.tuning.units.frag.shake);
         return fx.explosion(e.x, e.z, this.tuning.units.frag.radius);

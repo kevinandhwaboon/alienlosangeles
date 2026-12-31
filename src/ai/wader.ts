@@ -1,0 +1,212 @@
+import { STEP } from '../core/loop';
+import { dist, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
+import type { Unit, WaderBrain, WaderState } from '../sim/types';
+import type { World } from '../sim/world';
+import { Nav } from './nav';
+
+export const freshBrain = (): WaderBrain => ({
+  state: 'ready', time: 0, forced: null, target: null, known: null, sinceSeen: Infinity, sees: false,
+  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, stuck: 0,
+});
+
+/** Runs every Wader. One instance per world, because it owns the map of the level. */
+export class WaderAI {
+  readonly nav: Nav;
+  frozen = false;
+  holdFire = false;
+
+  constructor(world: World, half = 20) {
+    const u = world.tuning.units;
+    this.nav = new Nav(world.boxes, u.wader.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    world.think = (w) => this.think(w);
+  }
+
+  private think(w: World): void {
+    for (const u of w.units) {
+      if (u.kind !== 'wader' || u.state !== 'active') continue;
+      const b = (u.brain ??= freshBrain());
+      if (this.frozen || u.frozen) { u.vx = u.vz = 0; u.crouched = false; b.cycle = 0; continue; }
+      this.one(w, u, b);
+    }
+  }
+
+  private enter(b: WaderBrain, state: WaderState, hold = 0): void {
+    b.state = state; b.time = 0; b.hold = hold; b.cycle = 0;
+    if (state !== 'advance') { b.path = []; b.goal = null; }
+  }
+
+  private one(w: World, u: Unit, b: WaderBrain): void {
+    const t = w.tuning.units.wader, a = t.ai, target = this.look(w, u, b);
+    b.time += STEP;
+
+    if (b.forced) { if (b.state !== b.forced) this.enter(b, b.forced); }
+    else if (u.pinned && b.state !== 'pinned' && b.state !== 'cut') this.enter(b, 'pinned');
+    else if (!u.pinned && b.state === 'pinned') this.enter(b, 'ready', a.holdSeconds * 0.5);
+
+    switch (b.state) {
+      case 'ready': this.ready(w, u, b, target); break;
+      case 'advance': this.advance(w, u, b, target); break;
+      case 'fire': this.fire(w, u, b, target); break;
+      case 'pinned':
+        this.stand(w, u);
+        this.shoot(w, u, b, target, t.gun.pinnedInterval);
+        break;
+      case 'cut': {
+        // No orders: it drifts, turns slowly and does not shoot.
+        const drift = Math.sin(b.time * 0.9 + u.id) * 1.6;
+        u.yaw = wrap(u.yaw + drift * STEP * 0.6);
+        w.move(u, Math.sin(u.yaw) * t.walkSpeed * 0.35, Math.cos(u.yaw) * t.walkSpeed * 0.35, t.acceleration);
+        if (!b.forced && b.time > a.cutOffSeconds) this.enter(b, 'ready');
+        break;
+      }
+    }
+    u.crouched = (b.state === 'ready' || b.state === 'pinned') && w.besideCover(u);
+    if (b.state !== 'cut' && (b.state !== 'advance' || b.sees) && b.known) {
+      const at = b.state === 'pinned' && u.threat ? u.threat : b.known;
+      const rate = rad(b.state === 'pinned' ? t.pinnedTurnDegPerSecond : t.turnDegPerSecond) * STEP;
+      u.yaw = turnToward(u.yaw, yawOf(at.x - u.x, at.z - u.z), rate);
+    }
+  }
+
+  /** Keeps track of the nearest marine it can see, and where it last saw one. */
+  private look(w: World, u: Unit, b: WaderBrain): Unit | null {
+    const a = w.tuning.units.wader.ai;
+    let best: Unit | null = null, bestD = a.sight;
+    for (const o of w.units) {
+      if (o.state !== 'active' || !w.hostile(u, o)) continue;
+      const d = dist(u, o);
+      if (d < bestD && w.clear(u, o)) { best = o; bestD = d; }
+    }
+    b.sees = !!best;
+    if (best) { b.target = best.id; b.known = { x: best.x, z: best.z }; b.sinceSeen = 0; }
+    else {
+      b.sinceSeen += STEP;
+      // Nobody left standing: hold where it is instead of crowding a casualty.
+      if (!w.units.some((o) => o.state === 'active' && w.hostile(u, o))) { b.known = null; return null; }
+      // Being shot at gives the shooter away, even out of sight.
+      if (u.sinceSuppressed < 0.1 && u.threat) b.known = { ...u.threat };
+      // A search that finds nothing does not end the fight. After a while it senses roughly where to go.
+      else if (!b.known && b.sinceSeen > a.senseSeconds && b.sinceSeen < Infinity) {
+        const near = w.units.filter((o) => o.state === 'active' && w.hostile(u, o)).sort((x, y) => dist(x, u) - dist(y, u))[0];
+        if (near) b.known = { x: near.x, z: near.z };
+      }
+    }
+    return best;
+  }
+
+  private stand(w: World, u: Unit): void { w.move(u, 0, 0, w.tuning.units.wader.acceleration); }
+
+  private ready(w: World, u: Unit, b: WaderBrain, target: Unit | null): void {
+    const a = w.tuning.units.wader.ai;
+    this.stand(w, u);
+    if (b.forced || !b.known) return;
+    if (b.time < Math.max(b.hold, a.reactSeconds)) return;
+    // Lost sight a moment ago: stay behind cover and watch the spot.
+    if (!target && b.sinceSeen < a.forgetSeconds) return;
+    const safe = target && w.shieldedAt(u, u.radius, target.x, target.z) < Infinity;
+    // Keep its head down while rounds are still landing on the cover.
+    if (safe && u.suppression >= a.duckAt) return;
+    const d = dist(u, b.known);
+    if (target && d <= a.farthest && (safe || b.bursts === 0 && b.cover === null && d <= a.nearest)) return this.startFire(w, b);
+    if (this.pickMove(w, u, b)) return;
+    if (target && d <= w.tuning.units.wader.gun.range) this.startFire(w, b);
+  }
+
+  private startFire(w: World, b: WaderBrain): void {
+    const a = w.tuning.units.wader.ai;
+    this.enter(b, 'fire');
+    b.boltsLeft = Math.floor(w.rng.range(a.burstMin, a.burstMax + 1));
+  }
+
+  private fire(w: World, u: Unit, b: WaderBrain, target: Unit | null): void {
+    const a = w.tuning.units.wader.ai;
+    this.stand(w, u);
+    if (b.forced) { this.shoot(w, u, b, target, w.tuning.units.wader.gun.interval); return; }
+    // Past the halfway point of the glow it is committed and takes the shot.
+    const g = w.tuning.units.wader.gun, committed = b.cycle > g.interval - g.warning * (1 - a.commitAt);
+    const covered = target && w.shieldedAt(u, u.radius, target.x, target.z) < Infinity;
+    // It gives up the shot and ducks when the cover it has is worth ducking behind.
+    if (covered && !committed && u.suppression >= a.duckAt) return this.enter(b, 'ready', a.duckSeconds);
+    if (!target && b.sinceSeen > a.reactSeconds) return this.enter(b, 'ready', a.reactSeconds);
+    this.shoot(w, u, b, target, w.tuning.units.wader.gun.interval);
+    if (b.boltsLeft > 0) return;
+    b.bursts++;
+    const far = b.known && dist(u, b.known) > a.preferred;
+    if ((!covered || (far && b.bursts % 2 === 0)) && this.pickMove(w, u, b)) return;
+    this.enter(b, 'ready', a.holdSeconds * w.rng.range(0.7, 1.3));
+  }
+
+  /** The shot cycle: a pause, then the muzzle swells for the full warning time, then the bolt. */
+  private shoot(w: World, u: Unit, b: WaderBrain, target: Unit | null, interval: number): void {
+    const g = w.tuning.units.wader.gun, before = b.cycle, warnAt = interval - g.warning;
+    const at = target ?? b.known, off = at ? Math.abs(wrap(yawOf(at.x - u.x, at.z - u.z) - u.yaw)) : Infinity;
+    // It will not start a shot it cannot point. Once the glow has begun, it goes through with it.
+    if (before <= warnAt && (this.holdFire || !target || off > rad(g.fireArcDeg))) { b.cycle = Math.min(b.cycle + STEP, warnAt); return; }
+    b.cycle += STEP;
+    if (before <= warnAt && b.cycle > warnAt) w.emit({ type: 'charge', unit: u.id });
+    if (b.cycle < interval) return;
+    b.cycle = 0;
+    b.boltsLeft--;
+    let yaw = u.yaw;
+    if (at && off <= rad(g.fireArcDeg)) {
+      const lead = (dist(u, at) / g.speed) * w.rng.range(0, g.maxLead);
+      yaw = yawOf(at.x + (target?.vx ?? 0) * lead - u.x, at.z + (target?.vz ?? 0) * lead - u.z);
+    }
+    w.fireBolt(u, yaw);
+  }
+
+  /* ---------- moving ---------- */
+
+  /** Chooses the next spot: good cover facing the threat, or closer ground when it has lost sight. */
+  private pickMove(w: World, u: Unit, b: WaderBrain): boolean {
+    const a = w.tuning.units.wader.ai, k = b.known;
+    if (!k) return false;
+    const taken = w.units.filter((o) => o !== u && o.state === 'active' && o.brain?.cover).map((o) => o.brain!.cover!);
+    const now = dist(u, k);
+    let best: Vec2 | null = null, bestScore = -Infinity;
+    // Once it has lost a marine for good, cover facing an empty street is no use. It goes to look.
+    const lost = !b.sees && b.sinceSeen > a.forgetSeconds;
+    if (!lost) for (const c of this.nav.covers) {
+      const d = dist(c, k), walk = dist(c, u);
+      if (walk > a.maxMove || d < a.nearest * 0.7 || d > Math.max(a.farthest, now) || taken.some((o) => dist(o, c) < 1.3)) continue;
+      if (!w.clear(c, k) || w.shieldedAt(c, u.radius, k.x, k.z) === Infinity) continue;
+      const score = -Math.abs(d - a.preferred) - walk * 0.55 - (walk < 1 ? 3 : 0) + w.rng.range(0, 1.5);
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    if (best && dist(best, u) < 0.6) { b.cover = best; return false; }
+    if (!best) {
+      // No cover worth having. Close the distance, or go and look where the marine was last seen.
+      if (b.sees && now <= a.nearest) return false;
+      b.cover = null;
+      best = k;
+    } else b.cover = best;
+    const path = this.nav.path(u, best);
+    if (!path.length) return false;
+    this.enter(b, 'advance');
+    b.path = path;
+    b.goal = best;
+    b.stuck = 0;
+    return true;
+  }
+
+  private advance(w: World, u: Unit, b: WaderBrain, target: Unit | null): void {
+    const t = w.tuning.units.wader, a = t.ai;
+    if (b.forced && !b.path.length && b.known) { b.path = this.nav.path(u, b.known); b.goal = b.known; }
+    // Without cover to reach, stop as soon as there is something to shoot at.
+    if (!b.forced && !b.cover && target && dist(u, target) <= a.nearest) { this.enter(b, 'ready'); return; }
+    let next = b.path[0];
+    while (next && dist(u, next) < (b.path.length > 1 ? 0.35 : 0.12)) { b.path.shift(); next = b.path[0]; }
+    if (!next) {
+      this.stand(w, u);
+      if (!b.forced) { if (!target && b.known && dist(u, b.known) < 1.5) b.known = null; this.enter(b, 'ready', a.reactSeconds); }
+      return;
+    }
+    let left = dist(u, next);
+    for (let i = 1; i < b.path.length; i++) left += dist(b.path[i - 1]!, b.path[i]!);
+    const d = dist(u, next), speed = Math.min(left > a.rushOver || u.sinceSuppressed < 1 ? t.rushSpeed : t.walkSpeed, Math.max(0.8, left * 5));
+    w.move(u, ((next.x - u.x) / d) * speed, ((next.z - u.z) / d) * speed, t.acceleration);
+    if (!b.sees) u.yaw = turnToward(u.yaw, yawOf(next.x - u.x, next.z - u.z), rad(t.turnDegPerSecond) * STEP);
+    b.stuck = Math.hypot(u.vx, u.vz) < 0.3 ? b.stuck + STEP : 0;
+    if (b.stuck > a.repathSeconds) { b.stuck = 0; b.cover = null; this.enter(b, 'ready'); }
+  }
+}
