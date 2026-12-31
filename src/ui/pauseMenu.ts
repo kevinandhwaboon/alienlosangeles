@@ -10,6 +10,9 @@ export class PauseMenu {
   open = false;
   private readonly nav: PadNav;
 
+  /** Extra buttons a mode can add under Resume. */
+  readonly extra = h('div.extra');
+
   constructor(host: HTMLElement, private readonly tuning: Tuning, private readonly hooks: PauseHooks) {
     const toggle = (label: string, set: (on: boolean) => void) => {
       let on = true;
@@ -19,7 +22,7 @@ export class PauseMenu {
     const assist = this.tuning.input.assist, out = h('output', {}, `${Math.round(assist.strength * 100)}%`);
     this.root = h('div.pause', { hidden: true }, h('div.sheet', {},
       h('h2', {}, 'Paused'),
-      h('button', { onclick: () => hooks.resume() }, 'Resume'),
+      h('button', { onclick: () => hooks.resume() }, 'Resume'), this.extra,
       h('button', { onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); } }, 'Toggle full screen'),
       toggle('Sound', hooks.sound), toggle('Screen shake', hooks.shake), toggle('Bright flashes', hooks.flashes),
       h('label', {}, 'Gamepad aim assist', h('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(assist.strength), oninput: (e) => { assist.strength = Number((e.target as HTMLInputElement).value); out.textContent = `${Math.round(assist.strength * 100)}%`; } }), out),

@@ -3,10 +3,11 @@ import { dist, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
 import type { Unit, WaderBrain, WaderState } from '../sim/types';
 import type { World } from '../sim/world';
 import { Nav } from './nav';
+import { Teams } from './teams';
 
 export const freshBrain = (): WaderBrain => ({
   state: 'ready', time: 0, forced: null, target: null, known: null, sinceSeen: Infinity, sees: false,
-  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, blocked: 0, stuck: 0,
+  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, blocked: 0, stuck: 0, asleep: false, team: null, element: 0,
 });
 
 /** Runs every Wader. One instance per world, because it owns the map of the level. */
@@ -19,10 +20,15 @@ export class WaderAI {
   /** Above 1 they wait less between actions. Later survival waves raise it. */
   tempo = 1;
 
-  constructor(world: World, half = 20) {
+  readonly teams = new Teams();
+  /** Where the player last settled, and for how long. A squad that stays put gets flanked. */
+  private camp: Vec2 | null = null;
+  private camped = 0;
+
+  constructor(world: World, half?: Vec2) {
     const u = world.tuning.units;
     this.maxShooters = u.wader.ai.maxShooters;
-    this.nav = new Nav(world.boxes, u.wader.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    this.nav = new Nav([...world.boxes, ...world.keepClear], u.wader.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
     world.minds.push((w) => this.think(w));
   }
 
@@ -33,10 +39,15 @@ export class WaderAI {
   }
 
   private think(w: World): void {
+    const p = w.player, a = w.tuning.units.wader.ai;
+    if (p && this.camp && dist(p, this.camp) <= a.squadStillWithin) this.camped += STEP;
+    else { this.camp = p && { x: p.x, z: p.z }; this.camped = p ? 0 : Infinity; }
+    if (!this.frozen) this.teams.update(w);
     for (const u of w.units) {
       if (u.kind !== 'wader' || u.state !== 'active') continue;
       const b = (u.brain ??= freshBrain());
       if (this.frozen || u.frozen) { u.vx = u.vz = 0; u.crouched = false; b.cycle = 0; continue; }
+      if (b.asleep && !this.wakes(w, u, b)) { this.stand(w, u); u.crouched = false; continue; }
       // Blinded: it stands swaying, out of cover, and has lost track of everyone.
       if (u.stun > 0) {
         this.stand(w, u);
@@ -47,6 +58,19 @@ export class WaderAI {
       }
       this.one(w, u, b);
     }
+  }
+
+  /** Noticing something: a marine close enough, a shot, a flash, or one of its own already fighting. */
+  private wakes(w: World, u: Unit, b: WaderBrain): boolean {
+    const a = w.tuning.units.wader.ai;
+    const near = w.units.some((o) => o.state === 'active' && (w.hostile(u, o)
+      ? o.kind === 'marine' && dist(o, u) < a.wakeSight && w.sees(u, o)
+      : o !== u && o.brain && !o.brain.asleep && o.brain.known && dist(o, u) < a.wakeOthers));
+    if (!near && u.sinceSuppressed > 0.2 && u.sinceDamage > 0.2 && u.stun <= 0) return false;
+    b.asleep = false;
+    const p = w.player;
+    if (p) b.known = { x: p.x, z: p.z };
+    return true;
   }
 
   private enter(b: WaderBrain, state: WaderState, hold = 0): void {
@@ -91,8 +115,9 @@ export class WaderAI {
   private look(w: World, u: Unit, b: WaderBrain): Unit | null {
     const a = w.tuning.units.wader.ai;
     let best: Unit | null = null, bestD = a.sight;
-    for (const o of w.units) {
-      if (o.state !== 'active' || !w.hostile(u, o)) continue;
+    // Marines first. Civilians only when there is nobody else to shoot at.
+    for (const kind of ['marine', 'civilian'] as const) if (!best) for (const o of w.units) {
+      if (o.state !== 'active' || o.kind !== kind) continue;
       const d = dist(u, o);
       if (d < bestD && w.sees(u, o)) { best = o; bestD = d; }
     }
@@ -106,7 +131,7 @@ export class WaderAI {
       if (u.sinceSuppressed < 0.1 && u.threat) b.known = { ...u.threat };
       // A search that finds nothing does not end the fight. After a while it senses roughly where to go.
       else if (!b.known && b.sinceSeen > a.senseSeconds && b.sinceSeen < Infinity) {
-        const near = w.units.filter((o) => o.state === 'active' && w.hostile(u, o)).sort((x, y) => dist(x, u) - dist(y, u))[0];
+        const near = w.units.filter((o) => o.state === 'active' && w.hostile(u, o)).sort((x, y) => Number(y.kind === 'marine') - Number(x.kind === 'marine') || dist(x, u) - dist(y, u))[0];
         if (near) b.known = { x: near.x, z: near.z };
       }
     }
@@ -129,7 +154,14 @@ export class WaderAI {
     const safe = target && w.shieldedAt(u, u.radius, target.x, target.z) < Infinity;
     // Keep its head down while rounds are still landing on the cover.
     if (safe && u.suppression >= a.duckAt) return;
-    const d = dist(u, b.known);
+    const d = dist(u, b.known), role = this.teams.role(b);
+    // Its half of the team is on the move: closer cover, or round the side of a squad that has dug in.
+    if (role === 'move') {
+      if (target && this.camped > a.squadStillSeconds && this.flank(w, u, b, target)) return;
+      if (d > a.preferred && this.pickMove(w, u, b)) return;
+    }
+    // Its half gives covering fire from where it is.
+    if (role === 'fire' && target && d <= a.farthest) return this.startFire(w, b);
     if (target && d <= a.farthest && (safe || b.bursts === 0 && b.cover === null && d <= a.nearest)) return this.startFire(w, b);
     if (this.pickMove(w, u, b)) return;
     if (target && d <= w.tuning.units.wader.gun.range) this.startFire(w, b);
@@ -156,9 +188,10 @@ export class WaderAI {
     b.bursts++;
     // Shooting at cover gets nowhere, so after a while it walks round it.
     b.blocked = target?.crouched && w.shieldedAt(target, target.radius, u.x, u.z) < Infinity ? b.blocked + 1 : 0;
-    if (target && b.blocked >= a.flankAfter && this.flank(w, u, b, target)) return;
+    if (target && b.blocked >= a.flankAfter && this.camped > a.squadStillSeconds && this.flank(w, u, b, target)) return;
+    const covering = this.teams.role(b) === 'fire';
     const far = b.known && dist(u, b.known) > a.preferred;
-    if ((!covered || (far && b.bursts % 2 === 0)) && this.pickMove(w, u, b)) return;
+    if (!covering && (!covered || (far && b.bursts % 2 === 0)) && this.pickMove(w, u, b)) return;
     this.enter(b, 'ready', (a.holdSeconds * w.rng.range(0.7, 1.3)) / this.tempo);
   }
 
@@ -235,6 +268,8 @@ export class WaderAI {
 
   private advance(w: World, u: Unit, b: WaderBrain, target: Unit | null): void {
     const t = w.tuning.units.wader, a = t.ai;
+    // The half that was covering it is pinned. It stops where it is and takes over the shooting.
+    if (!b.forced && target && this.teams.uncovered(b)) { b.cover = null; this.enter(b, 'ready', 0); return; }
     if (b.forced && !b.path.length && b.known) { b.path = this.nav.path(u, b.known); b.goal = b.known; }
     // Without cover to reach, stop as soon as there is something to shoot at.
     if (!b.forced && !b.cover && target && dist(u, target) <= a.nearest) { this.enter(b, 'ready'); return; }

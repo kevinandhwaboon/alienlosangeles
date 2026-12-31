@@ -1,0 +1,12 @@
+{
+  "civilians": { "count": 10, "needed": 6, "spacing": 0.95, "stagger": 0.18, "walkSpeed": 3.5, "runSpeed": 4.4, "waitSpeed": 0.55, "stretch": 5, "acceleration": 22, "turnDegPerSecond": 540, "fear": 24, "cowerMin": 0.8, "cowerMax": 1.7, "nerveSeconds": 3.5, "repathSeconds": 1.2, "nearEnough": 2.5, "callWithin": 7 },
+  "checkpoint": { "magazines": 2, "frags": 1, "health": 60 },
+  "radio": { "base": 1.8, "perLetter": 0.048, "gap": 0.35 },
+  "squadPower": 0.75, "tempo": 1, "shooters": 3,
+  "field": {
+    "holdSeconds": 180, "firstWave": 12, "waveEvery": 20, "waveEveryLast": 13, "group": 2, "groupLast": 4, "alive": 5, "aliveLast": 9,
+    "shootersLast": 4, "tempoLast": 1.25, "loadingAlive": 4, "loadingEvery": 16
+  },
+  "huey": { "flySeconds": 13, "from": { "x": 46, "z": 60 }, "height": 20, "landSeconds": 5, "liftSeconds": 5, "washSeconds": 2.5, "washSpeed": 1.6, "doorReach": 1.5, "boardWithin": 4.2, "loadCallWithin": 9 },
+  "endSeconds": 1.8
+}

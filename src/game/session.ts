@@ -1,3 +1,4 @@
+import { CivilianAI } from '../ai/civilians';
 import { SquadAI } from '../ai/squad';
 import { WaderAI } from '../ai/wader';
 import { Input } from '../core/input';
@@ -7,10 +8,12 @@ import { Sound } from '../audio/sound';
 import { levelBoxes } from '../levels/collide';
 import type { Level } from '../levels/types';
 import { GameView } from '../render/gameView';
+import type { Huey } from '../sim/lastStop';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
 import { Hud } from '../ui/hud';
 import { SquadHud } from '../ui/squadHud';
+import { AbilityWheel } from '../ui/abilityWheel';
 import { PauseMenu } from '../ui/pauseMenu';
 import { PlayerControl } from './control';
 
@@ -28,10 +31,14 @@ export class Session {
   world: World;
   ai: WaderAI | undefined;
   squadAi: SquadAI | undefined;
+  civilians: CivilianAI | undefined;
+  readonly wheel: AbilityWheel;
   /** Lets the player get up alone. For testing only. */
   standUp = true;
   /** Point arrows at the last few aliens when they are off screen. */
   seekAliens = false;
+  /** Something in the air that the picture and the sound follow. */
+  huey: Huey | null = null;
   /** Runs after every simulation step. */
   onStep: (() => void) | null = null;
   /** Real time per drawn frame, in seconds. */
@@ -58,15 +65,17 @@ export class Session {
       resume: () => this.setPaused(false), controls: () => this.hud.remind(),
       sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; }, flashes: (on) => { this.hud.flashes = on; },
     });
+    this.wheel = new AbilityWheel(this.hud.root);
     this.world = this.createWorld(seed);
     for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.sound.start());
     window.addEventListener('blur', () => { if (!this.held) this.setPaused(true); });
   }
 
   private createWorld(seed: number): World {
-    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, tuning: this.tuning, seed }), old = this.ai;
+    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, keepClear: this.level.keepClear, tuning: this.tuning, seed }), old = this.ai;
     const ai = (this.ai = new WaderAI(w, this.level.half));
     this.squadAi = new SquadAI(w, this.level.half);
+    this.civilians = new CivilianAI(w, this.level.half);
     if (old) { ai.frozen = old.frozen; ai.holdFire = old.holdFire; }
     return w;
   }
@@ -102,20 +111,25 @@ export class Session {
     if (this.pause.open) this.pause.update(this.input);
 
     const still = this.pause.open || this.held, wasPaused = this.clock.paused, before = this.world.time;
-    if (still) this.control.dropThrow();
+    if (still) { this.control.dropThrow(); this.control.closeWheel(); }
     else this.control.update(Math.min(dt, 0.05), this.world);
+    // Time slows while the wheel is open, so choosing does not cost a life.
+    this.clock.slow = this.control.wheel.open ? this.tuning.input.wheel.slow : 1;
     this.clock.paused = still || wasPaused;
     this.clock.advance(dt, () => this.step());
     this.clock.paused = wasPaused;
     const simDt = this.world.time - before;
 
-    const { aim, look, onTarget, heading, placing } = this.control;
+    const { look, onTarget, heading, wheel } = this.control, placing = this.control.placing || wheel.open, aim = wheel.open ? this.control.spot(this.world) : this.control.aim;
     this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
     this.snap = false;
     // After the pose, so tracers leave the muzzle where it is drawn.
     for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.squadHud.event(e, this.world); this.hear(e); this.onEvent?.(e); }
     this.hud.update(this.world, dt, this.notice, this.standUp);
+    this.wheel.update(this.world, wheel);
     this.squadHud.update(this.world, dt, this.seekAliens);
+    const h = this.huey, f = this.view.rig.focus;
+    this.sound.rotor(h && h.phase !== 'away' && !still ? Math.min(1, 22 / (12 + Math.hypot(h.x - f.x, h.y, h.z - f.z))) : 0);
     this.view.stage.adapt(dt);
     this.onFrame?.(dt);
     this.frames++;
@@ -148,6 +162,9 @@ export class Session {
       case 'flash': return s.flash();
       case 'throw': return s.throwFrag();
       case 'resupply': case 'revived': return s.resupply();
+      case 'launch': return e.blast === 'rocket' ? s.rocket() : s.launch();
+      case 'say': return s.radio();
+      case 'checkpoint': return s.waveClear();
       case 'wave': return s.wave();
       case 'waveClear': return s.waveClear();
       case 'down': case 'lost': return s.down();

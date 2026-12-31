@@ -111,6 +111,33 @@ export class Effects {
     }
   }
 
+  /** Thin smoke off something that burned a while ago. */
+  smolder(x: number, z: number, dt: number): void {
+    if (Math.random() > dt * 7) return;
+    this.puff({ x: x + (Math.random() - 0.5) * 1.2, y: 1, z: z + (Math.random() - 0.5) * 2, color: 0x4a4743, vx: 0.35, vy: 0.9 + Math.random() * 0.5, vz: -0.15, size: 0.5, grow: 0.8, life: 2.6, alpha: 0.24 });
+  }
+  rocketTrail(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xffd9a0, size: 0.35, life: 0.07, glow: 1 });
+    this.puff({ x, y, z, color: 0xcfc9bd, vy: 0.3, size: 0.28, grow: 1.4, life: 0.8, alpha: 0.5 });
+  }
+  /** The kick of a launcher. A rocket also throws fire and dust out of the back. */
+  backblast(x: number, y: number, z: number, yaw: number, rocket: boolean): void {
+    this.puff({ x, y, z, color: 0xffdca8, size: rocket ? 0.7 : 0.4, grow: 3, life: 0.08, glow: 1 });
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    for (let i = 0; i < (rocket ? 12 : 4); i++) {
+      const k = rocket ? -(1.5 + Math.random() * 5) : 0.6 + Math.random();
+      this.puff({ x: x - (rocket ? s * 1.2 : 0), y: y - 0.1, z: z - (rocket ? c * 1.2 : 0), color: 0xcabfaa, vx: s * k + (Math.random() - 0.5), vz: c * k + (Math.random() - 0.5), vy: 0.3 + Math.random() * 0.4, size: 0.3, grow: 1.6, life: 0.9, alpha: 0.4, drag: 2.5 });
+    }
+  }
+  /** Dust driven out along the ground by the blades. */
+  wash(x: number, z: number, strength: number, dt: number): void {
+    for (let n = dt * 70 * strength; n > 0; n--) {
+      if (n < 1 && Math.random() > n) return;
+      const a = Math.random() * Math.PI * 2, r = 2.5 + Math.random() * 2.5, k = 5 + Math.random() * 4;
+      this.puff({ x: x + Math.sin(a) * r, y: 0.25, z: z + Math.cos(a) * r, color: 0xb9a680, vx: Math.sin(a) * k, vz: Math.cos(a) * k, vy: 0.4 + Math.random() * 0.6, size: 0.6, grow: 2, life: 1.1, alpha: 0.26 * strength, drag: 1.4 });
+    }
+  }
+
   armorHit(x: number, z: number, dx: number, dz: number): void {
     this.spray(6, x, 1.4, z, dx, dz, 0xc9d2d6, { speed: 5, size: 0.09, life: 0.22, glow: 0.8 });
     this.puff({ x, y: 1.4, z, color: 0x8b9194, size: 0.22, grow: 1.6, life: 0.3, alpha: 0.5 });

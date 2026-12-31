@@ -3,6 +3,7 @@ import { dist, lerpAngle, rad, turnToward, wrap, yawOf, type Vec2 } from '../cor
 import { armorZone, incomingAngleDeg } from '../sim/armor';
 import type { MateBrain, MateRole, Unit } from '../sim/types';
 import type { World } from '../sim/world';
+import { perform } from './abilities';
 import { Nav } from './nav';
 
 const freshMate = (): MateBrain => ({
@@ -15,10 +16,12 @@ export class SquadAI {
   frozen = false;
   private heading: number | null = null;
   private sinceBark = Infinity;
+  /** How long each one has been left far behind. */
+  private readonly behind = new Map<number, number>();
 
-  constructor(world: World, half = 20) {
+  constructor(world: World, half?: Vec2) {
     const u = world.tuning.units;
-    this.nav = new Nav(world.boxes, u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    this.nav = new Nav([...world.boxes, ...world.keepClear], u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
     world.minds.push((w) => this.think(w));
   }
 
@@ -36,6 +39,23 @@ export class SquadAI {
       if (this.frozen || u.frozen) { w.move(u, 0, 0, w.tuning.squad.acceleration); return; }
       this.one(w, u, b, i);
     });
+  }
+
+  /** Left far behind while following: turns up again at the player's back, as if they had kept pace. */
+  private catchUp(w: World, u: Unit, b: MateBrain): void {
+    const t = w.tuning.squad, p = w.player, far = p !== null && w.orders.type === 'follow' && b.patient === null && dist(u, p) > t.catchUpOver;
+    const time = far ? (this.behind.get(u.id) ?? 0) + STEP : 0;
+    this.behind.set(u.id, time);
+    if (!p || time < t.catchUpAfter) return;
+    const a = (this.heading ?? p.yaw) + Math.PI;
+    for (const r of [15, 13, 11]) for (const turn of [0, 0.3, -0.3, 0.6, -0.6]) {
+      const at = { x: p.x + Math.sin(a + turn) * r, z: p.z + Math.cos(a + turn) * r };
+      if (!this.nav.open(at) || !this.nav.path(at, p).length || this.nearestFoe(w, at, 14) || w.units.some((o) => o !== u && dist(o, at) < 1)) continue;
+      u.x = u.px = at.x; u.z = u.pz = at.z; u.vx = u.vz = 0;
+      b.goal = b.cover = null; b.path = [];
+      this.behind.set(u.id, 0);
+      return;
+    }
   }
 
   private bark(w: World, u: Unit, text: string): void {
@@ -56,6 +76,11 @@ export class SquadAI {
       u.yaw = turnToward(u.yaw, u.throwing.yaw, rad(t.turnDegPerSecond) * STEP);
       return;
     }
+    if (u.skill?.task) {
+      b.goal = b.cover = null; b.path = []; b.target = null;
+      if (perform(w, this.nav, u)) return;
+    }
+    this.catchUp(w, u, b);
     const fresh = b.order !== w.orders.number, blast = this.blast(w, u);
     const thought = fresh || blast !== null || b.think <= 0;
     if (thought) {
@@ -90,10 +115,10 @@ export class SquadAI {
 
   /** Throws a flashbang at a knot of aliens, if no Marine is near enough to be caught by it. */
   private flash(w: World, u: Unit, b: MateBrain): boolean {
-    const t = w.tuning.squad, awake = w.units.filter((o) => o.faction === 'alien' && o.state === 'active' && o.stun <= 0);
+    const t = w.tuning.squad, awake = w.units.filter((o) => o.faction === 'alien' && o.state === 'active' && o.stun <= 0 && !o.brain?.asleep);
     const near = (at: Vec2) => awake.filter((o) => dist(o, at) <= t.flashSpread).length;
     const spots = awake.filter((o) => { const d = dist(o, u); return d >= t.flashNear && d <= t.flashFar && w.clear(u, o); }).sort((a, c) => near(c) - near(a));
-    const at = spots.find((o) => near(o) >= t.flashCluster && !w.units.some((m) => m.kind === 'marine' && m.state === 'active' && dist(m, o) < w.tuning.units.flash.radius + t.fragMargin));
+    const at = spots.find((o) => near(o) >= t.flashCluster && !w.units.some((m) => m.faction !== 'alien' && m.state === 'active' && dist(m, o) < w.tuning.units.flash.radius + t.fragMargin));
     if (!at || !w.throwAt(u, 'flash', at)) return false;
     b.flashWait = t.flashCooldown;
     w.emit({ type: 'bark', unit: u.id, text: 'Flash out!' });
@@ -181,7 +206,7 @@ export class SquadAI {
 
   private nearestFoe(w: World, at: Vec2, within: number): Unit | null {
     let best: Unit | null = null, near = within;
-    for (const o of w.units) if (o.state === 'active' && o.faction === 'alien' && dist(o, at) < near) { near = dist(o, at); best = o; }
+    for (const o of w.units) if (o.state === 'active' && o.faction === 'alien' && !o.brain?.asleep && dist(o, at) < near) { near = dist(o, at); best = o; }
     return best;
   }
 
@@ -244,7 +269,8 @@ export class SquadAI {
     if (focus && focus.state === 'active' && dist(focus, u) < t.sight * 1.3 && w.clear(u, focus)) return focus;
     let best: Unit | null = null, bestScore = Infinity;
     for (const o of w.units) {
-      if (o.state !== 'active' || !w.hostile(u, o)) continue;
+      // They leave an alien that has noticed nothing to the player.
+      if (o.state !== 'active' || !w.hostile(u, o) || o.brain?.asleep) continue;
       const d = dist(u, o);
       if (d > t.sight || !w.clear(u, o)) continue;
       const zone = armorZone(incomingAngleDeg(o.yaw, (o.x - u.x) / d, (o.z - u.z) / d), w.tuning.units.wader.armor);

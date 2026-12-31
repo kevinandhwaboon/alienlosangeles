@@ -14,6 +14,7 @@ export function resolveCircle(p: Vec2, r: number, boxes: readonly Box[]): void {
   for (let pass = 0; pass < 2; pass++) {
     for (const b of boxes) {
       const hw = b.w / 2, hd = b.d / 2, dx = p.x - b.x, dz = p.z - b.z;
+      if (Math.abs(dx) >= hw + r || Math.abs(dz) >= hd + r) continue;
       const nx = dx - clamp(dx, -hw, hw), nz = dz - clamp(dz, -hd, hd);
       const d2 = nx * nx + nz * nz;
       if (d2 >= r * r) continue;

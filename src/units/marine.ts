@@ -69,9 +69,11 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  [body,up,head].forEach(g=>bake(g));
  const w=weapon(role);up.add(w.g);const flash=new T.Group();w.g.add(flash);flash.position.set(0,.06,w.muzzle);
  const fm=new T.MeshBasicMaterial({color:0xffd27a});for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),fm);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ // The sidearm, drawn only while dragging someone.
+ const pistol=new T.Group();box(pistol,M.metal,.045,.055,.24,0,.05,.09);box(pistol,M.rubber,.038,.13,.055,0,-.03,.0,.2);bake(pistol,true);pistol.visible=false;up.add(pistol);
  const frag=fragModel();frag.visible=false;frag.position.set(0,.02,.07);arms[0]!.h.add(frag);
  const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
- return{role,root,body,up,head,legs,arms,w,flash,frag,ring,big,ph:rnd()*6}}
+ return{role,root,body,up,head,legs,arms,w,flash,pistol,frag,ring,big,ph:rnd()*6}}
 export type MarineModel=ReturnType<typeof marine>;
 
 
@@ -92,6 +94,8 @@ export interface MarineAnim{
  reload: number;
  /** A throw: 0 to 1 pouch, 2 pin, 3 fully coiled, 4 release, 5 done. Null when not throwing. */
  throwing: number|null;
+ /** One hand on a casualty behind, the sidearm in the other. */
+ dragging: boolean;
  /** 0 to 1, blinded by a flashbang. */
  stunned: number;
 }
@@ -111,7 +115,7 @@ const smooth=(v: number)=>v*v*(3-2*v);
 function keyed<K>(keys: [number,K][],t: number): [K,K,number]{let i=0;while(i<keys.length-2&&t>keys[i+1]![0])i++;const a=keys[i]!,b=keys[i+1]!;return[a[1],b[1],smooth(Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))))]}
 const curve=(keys: [number,number][],t: number)=>{const[a,b,k]=keyed(keys,t);return a+(b-a)*k};
 export function pose(m: MarineModel,t: number,a: MarineAnim){
- const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,carry=th===null?0:Math.min(1,th/.4,(5-th)/.5),low=!a.aiming,run=a.sprinting;
+ const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,haul=!down&&a.dragging,carry=haul?1:th===null?0:Math.min(1,th/.4,(5-th)/.5),low=!a.aiming,run=a.sprinting;
  const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
  m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*(run?.075:.035)),down?.85:0);
  // Running, the chest turns against the legs and the weight rolls from foot to foot.
@@ -121,7 +125,8 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  if(a.stunned>0&&!down){const k=a.stunned;m.up.rotation.x+=.28*k;m.up.rotation.z+=Math.sin(t*3.1+m.ph)*.13*k;m.head.rotation.x+=.4*k;m.head.rotation.y+=Math.sin(t*4.3)*.3*k}
  m.frag.visible=th!==null&&th>.5&&th<4;
  if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
- m.flash.visible=!down&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
+ m.pistol.visible=haul;if(haul){m.up.rotation.x+=.3;m.body.position.y-=.16;m.pistol.position.set(-.1,.42+br,.56-kick*.05);m.pistol.rotation.set(-.32-kick*.12,-yaw,0)}
+ m.flash.visible=!down&&!haul&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
  if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
  else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5);
   // The weapon is carried across the chest and rides the stride a beat behind the shoulders.
@@ -132,6 +137,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
   if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
   const toss=th!==null;if(toss){const[p,q,k]=keyed(r.s<0?THROW:FREE,th);tg.lerp(p.clone().lerp(q,k),smooth(carry))}
+  if(haul)tg=r.s<0?V(-.1,.4+br,.54-kick*.05):V(.3,-.22,-.34);
   const[e,h]=ik(sh,tg,UA,FA,toss&&r.s<0?V(-.9,th!>2.3?.15:-.6,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion)}
  for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft: T.Vector3,tilt=0;
   if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);

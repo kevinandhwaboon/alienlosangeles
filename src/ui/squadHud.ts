@@ -1,5 +1,5 @@
 import type { Input } from '../core/input';
-import { clamp } from '../core/math';
+import { clamp, type Vec2 } from '../core/math';
 import type { MateRole, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';
@@ -17,6 +17,7 @@ export class SquadHud {
   private readonly barks = new Map<number, { text: string; left: number }>();
   private readonly gone = new Set<MateRole>();
   private used = 0;
+  private goal: { at: Vec2; text: string } | null = null;
 
   constructor(private readonly host: HTMLElement, hud: HTMLElement, private readonly project: Project, private readonly input: Input) {
     hud.append(this.list);
@@ -33,6 +34,29 @@ export class SquadHud {
       if (near) this.barks.set(near.id, { text: 'Man down!', left: 1.6 });
     }
   }
+
+  /** What their ability is doing: a number of uses left, seconds to wait, or ready. */
+  private job(w: World, u: Unit): string {
+    const s = u.skill;
+    if (!s || !u.role || u.role === 'sergeant') return '';
+    if (s.task) return 'On it';
+    if (s.uses <= 0) return 'Empty';
+    if (s.wait > 0) return `${Math.ceil(s.wait)} s`;
+    return Number.isFinite(s.uses) && w.tuning.squad.abilities[u.role].uses !== null ? `${s.uses} left` : 'Ready';
+  }
+
+  /** People lost before the last checkpoint, who are not in the world any more. */
+  mourn(roles: MateRole[], w: World): void {
+    for (const role of roles) {
+      this.gone.add(role);
+      const r = this.row(role, w.tuning.squad.roles[role].name);
+      r.root.classList.add('lost');
+      this.set(r.state, 'Lost');
+    }
+  }
+
+  /** Marks a place on the ground, or the way to it. */
+  mark(at: Vec2 | null, text: string): void { this.goal = at && { at: { x: at.x, z: at.z }, text }; }
 
   private row(role: MateRole, name: string): Row {
     let r = this.rows.get(role);
@@ -54,7 +78,7 @@ export class SquadHud {
       if (!u.role || u.role === 'sergeant') continue;
       const r = this.row(u.role, roles[u.role].name), dead = u.state === 'dead';
       r.fill.style.transform = `scaleX(${u.state === 'active' ? u.health / u.maxHealth : u.state === 'down' ? u.bleed / w.tuning.squad.bleedSeconds : 0})`;
-      this.set(r.state, dead ? 'Lost' : u.state === 'down' ? `Down ${Math.ceil(u.bleed)}` : '');
+      this.set(r.state, dead ? 'Lost' : u.state === 'down' ? `Down ${Math.ceil(u.bleed)}` : this.job(w, u));
       r.root.classList.toggle('down', u.state === 'down');
       r.root.classList.toggle('lost', dead);
     }
@@ -65,8 +89,12 @@ export class SquadHud {
     this.used = 0;
     const p = w.player;
     for (const u of w.units) if (u.kind === 'marine' && u.state === 'down' && u !== p) this.point(u, `${roles[u.role as MateRole].name} ${Math.ceil(u.bleed)}`, 'casualty', true);
-    const aliens = seekAliens ? w.units.filter((u) => u.kind === 'wader' && u.state === 'active') : [];
+    const aliens = seekAliens ? w.units.filter((u) => u.kind === 'wader' && u.state === 'active' && !u.brain?.asleep) : [];
     if (aliens.length <= 3) for (const u of aliens) this.point(u, 'Wader', 'alien', false);
+    if (this.goal && p) {
+      const metres = Math.round(Math.hypot(this.goal.at.x - p.x, this.goal.at.z - p.z));
+      if (metres > 4) this.point(this.goal.at, `${this.goal.text} ${metres} m`, 'goal', true);
+    }
     for (const [id, b] of this.barks) {
       b.left -= dt;
       const u = w.byId(id);
@@ -88,11 +116,13 @@ export class SquadHud {
   }
 
   /** Names a unit where it stands, or at the screen edge with an arrow toward it. */
-  private point(u: Unit, text: string, cls: string, always: boolean): void {
-    const at = this.project(u.x, 0, u.z), W = this.host.clientWidth, H = this.host.clientHeight, m = H * 0.06;
-    const inside = at.x > m && at.x < W - m && at.y > m && at.y < H - m;
+  private point(u: Vec2, text: string, cls: string, always: boolean): void {
+    const at = this.project(u.x, 0, u.z), W = this.host.clientWidth, H = this.host.clientHeight, m = H * 0.06, top = H * 0.2;
+    const inside = at.x > m && at.x < W - m && at.y > top && at.y < H - m;
     if (inside && !always) return;
-    const x = clamp(at.x, m * 2, W - m * 2), y = clamp(at.y, m, H - m), el = this.tag(cls);
+    const x = clamp(at.x, m * 2, W - m * 2), corner = Math.min(x, W - x) < H * 0.55;
+    // Clear of the panels in the bottom corners.
+    const y = clamp(at.y, top, inside ? H : corner ? H * 0.72 : H - m), el = this.tag(cls);
     const turn = Math.atan2(at.y - H / 2, at.x - W / 2), arrow = '→↘↓↙←↖↑↗'[(Math.round(turn / (Math.PI / 4)) + 8) % 8]!;
     this.set(el, inside ? text : `${arrow} ${text}`);
     el.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${inside ? '60%' : '-50%'})`;

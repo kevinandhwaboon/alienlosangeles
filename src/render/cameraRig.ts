@@ -6,6 +6,8 @@ import type { Tuning } from '../data';
 export class CameraRig {
   readonly focus = new T.Vector3();
   private readonly ahead = { x: 0, z: 0 };
+  /** Where the followed unit last was. The camera stays there once it is gone. */
+  private last: Vec2 = { x: 0, z: 0 };
   private shake = 0;
   /** How far the camera has backed off to fit a long throw, 0 to 1. */
   private back = 0;
@@ -16,7 +18,9 @@ export class CameraRig {
   addShake(amount: number): void { this.shake = Math.min(1, this.shake + amount); }
 
   /** `look` is the aim direction with length 0 to 1. `throwAt` is where a held grenade would land, which has to stay in view. */
-  update(dt: number, target: Vec2, look: Vec2, focusAim: boolean, snap = false, throwAt: Vec2 | null = null): void {
+  update(dt: number, target: Vec2 | null, look: Vec2, focusAim: boolean, snap = false, throwAt: Vec2 | null = null): void {
+    if (target) this.last = { x: target.x, z: target.z };
+    else { target = this.last; look = { x: 0, z: 0 }; }
     const c = this.tuning.camera, reach = focusAim ? c.focusLookAhead : c.lookAhead;
     const k = snap ? 1 : 1 - Math.exp((-3 * dt) / c.smoothSeconds);
     const len = Math.hypot(look.x, look.z), n = (len > 1 ? 1 / len : 1) * reach;

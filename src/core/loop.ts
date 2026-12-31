@@ -5,6 +5,8 @@ const MAX_STEPS = 8;
 export class FixedClock {
   paused = false;
   scale = 1;
+  /** A second factor, for slowing down while a choice is open. */
+  slow = 1;
   /** How far the picture is between the last two steps, 0 to 1. */
   alpha = 1;
   private bank = 0;
@@ -21,7 +23,7 @@ export class FixedClock {
       return;
     }
     this.queued = 0;
-    this.bank += realSeconds * this.scale;
+    this.bank += realSeconds * this.scale * this.slow;
     let n = 0;
     while (this.bank >= STEP && n < MAX_STEPS) { step(); this.bank -= STEP; n++; }
     // After a long stall, drop the backlog instead of fast-forwarding.

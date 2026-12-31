@@ -1,26 +1,42 @@
 import type { Vec2 } from '../core/math';
 import type { Box } from '../sim/collision';
 
-export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate' | 'dumpster' | 'palm' | 'pole';
+export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate' | 'dumpster' | 'palm' | 'pole'
+  | 'bus' | 'truck' | 'wreck' | 'rubble' | 'fence' | 'church' | 'stall' | 'shelter' | 'planter' | 'bleachers' | 'tree' | 'goal';
 
 export interface Prop extends Box {
   kind: PropKind;
   color?: number;
   /** Which side of a building faces the street. */
   front?: 'e' | 'w';
+  /** Something painted on the south wall: one of our own murals, or a plain word over the door. */
+  art?: 'sunrise' | 'garden' | `sign:${string}`;
 }
+
+/** Flat paint on the ground, on top of the slabs. */
+export interface Paint { x: number; z: number; w: number; d: number; color: string }
 
 export interface Level {
   name: string;
-  /** Playable half-extent in metres. */
-  half: number;
+  /** Playable half-extents in metres. */
+  half: Vec2;
   playerSpawn: Vec2 & { yaw: number };
-  /** Where a survival run begins, and where its waves walk in. */
-  survivalSpawn: Vec2 & { yaw: number };
-  entries: Vec2[];
+  /** Ground that has to stay free of paths, such as a landing pad. */
+  keepClear?: Box[];
+  /** Distance marks across the street, for the sandbox. */
+  rangeMarks?: boolean;
   caches: Vec2[];
   props: Prop[];
   /** Ground paint: asphalt is the base, slabs sit on top. */
-  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' }[];
+  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt' }[];
+  paint?: Paint[];
+  /** Dashed centre lines. */
   streetLines: { x: number; z0: number; z1: number }[];
+}
+
+/** The sandbox street doubles as the survival arena. */
+export interface ArenaLevel extends Level {
+  /** Where a survival run begins, and where its waves walk in. */
+  survivalSpawn: Vec2 & { yaw: number };
+  entries: Vec2[];
 }

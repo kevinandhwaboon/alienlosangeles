@@ -5,6 +5,7 @@ const SHOTS: Record<WeaponId, { tone: number; tail: number; gain: number }> = {
   carbine: { tone: 1900, tail: 0.11, gain: 0.3 },
   lmg: { tone: 1050, tail: 0.15, gain: 0.36 },
   scoped: { tone: 800, tail: 0.42, gain: 0.55 },
+  sidearm: { tone: 2300, tail: 0.09, gain: 0.26 },
   shotgun: { tone: 620, tail: 0.34, gain: 0.6 },
 };
 
@@ -14,6 +15,7 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noise: AudioBuffer | null = null;
+  private blades: GainNode | null = null;
   private last = new Map<string, number>();
 
   /** Browsers only allow sound after a press, so call this from one. */
@@ -90,5 +92,27 @@ export class Sound {
   wave(): void { if (this.ready('wave', 1)) for (const [d, f] of [[0, 62], [0.35, 58], [0.8, 49]] as const) this.tone(f, f * 0.8, 0.5, 1.1, 'sawtooth', d); }
   waveClear(): void { if (this.ready('clear', 1)) for (const [d, f] of [[0, 392], [0.16, 494], [0.32, 587]] as const) this.tone(f, f, 0.14, 0.3, 'triangle', d); }
   down(): void { if (this.ready('down', 0.3)) for (const d of [0, 0.22]) this.tone(740, 520, 0.2, 0.16, 'triangle', d); }
+  launch(): void { if (this.ready('launch', 0.1)) { this.tone(240, 70, 0.5, 0.16, 'triangle'); this.hiss(700, 1, 0.35, 0.14); } }
+  rocket(): void { if (this.ready('rocket', 0.1)) { this.hiss(900, 0.5, 0.8, 0.7); this.tone(160, 40, 0.6, 0.4); this.hiss(3000, 0.7, 0.3, 0.5); } }
+  /** The click before someone speaks. */
+  radio(): void { if (this.ready('radio', 0.3)) { this.hiss(2400, 3, 0.14, 0.05); this.tone(1250, 1250, 0.05, 0.05, 'square', 0.05); } }
+  /** Blades beating the air, for as long as `level` stays above 0. */
+  rotor(level: number): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const c = this.ctx, on = this.enabled ? level : 0;
+    if (!this.blades) {
+      if (on <= 0) return;
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), beat = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(), g = c.createGain();
+      s.buffer = this.noise; s.loop = true;
+      f.type = 'lowpass'; f.frequency.value = 210;
+      beat.gain.value = 0.5; lfo.type = 'sawtooth'; lfo.frequency.value = 10.6; depth.gain.value = -0.5;
+      g.gain.value = 0;
+      lfo.connect(depth).connect(beat.gain);
+      s.connect(f).connect(beat).connect(g).connect(this.out!);
+      s.start(); lfo.start();
+      this.blades = g;
+    }
+    this.blades.gain.setTargetAtTime(on * 1.5, c.currentTime, 0.15);
+  }
   hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
 }

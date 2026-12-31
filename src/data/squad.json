@@ -3,6 +3,15 @@
   "damageScale": 0.45, "boltScale": 0.55, "walkSpeed": 4.3, "runSpeed": 6.4, "acceleration": 30, "turnDegPerSecond": 600,
   "holdRadius": 6, "focusSeconds": 6, "focusPick": 5,
   "sight": 24, "fireWithinDeg": 4, "reactSeconds": 0.35, "thinkSeconds": 0.4, "coverSearch": 4.5, "leash": 2.2, "runOver": 3, "laneWidth": 1, "fragMargin": 1.2, "stuckSeconds": 3, "barkGap": 2.5, "flankAfter": 6, "flankNear": 4, "flankFar": 7, "flankRange": 30, "flashCluster": 2, "flashSpread": 3.5, "flashNear": 7, "flashFar": 15, "flashCooldown": 9,
+  "dragSpeed": 0.45, "dragFromStick": 0.4, "dragReach": 0.95, "catchUpOver": 25, "catchUpAfter": 1.5,
+  "abilities": {
+    "gunner": { "name": "Suppress", "uses": null, "cooldown": 12, "seconds": 5, "width": 1.6, "minRange": 0, "maxRange": 30, "aimSeconds": 0.25 },
+    "grenadier": { "name": "Grenade", "uses": 4, "cooldown": 2, "seconds": 0, "width": 0, "minRange": 6, "maxRange": 26, "aimSeconds": 0.35 },
+    "marksman": { "name": "Priority shot", "uses": null, "cooldown": 10, "seconds": 0, "width": 0, "minRange": 0, "maxRange": 45, "aimSeconds": 0.5 },
+    "rifleman": { "name": "Rocket", "uses": 2, "cooldown": 3, "seconds": 0, "width": 0, "minRange": 7, "maxRange": 32, "aimSeconds": 0.6 },
+    "corpsman": { "name": "Smoke", "uses": 3, "cooldown": 1, "seconds": 0, "width": 0, "minRange": 0, "maxRange": 60, "aimSeconds": 0 }
+  },
+  "abilityMove": 7, "abilityTimeout": 5, "priorityDamage": 200, "launchSpeed": 24, "launchFuse": 0.05, "launchMinFlight": 0.35, "dangerMargin": 0.8,
   "wedge": [{ "x": 0, "z": -3.4 }, { "x": 1.7, "z": -1.7 }, { "x": -1.7, "z": -1.7 }, { "x": 3.1, "z": -3 }, { "x": -3.1, "z": -3 }],
   "roles": {
     "corpsman": { "name": "Corpsman", "weapon": "carbine", "burst": 4, "pause": 1.5 },

@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { dist } from '../../src/core/math';
+import { lastStop, places } from '../../src/levels/lastStop';
+import type { Checkpoint, Save } from '../../src/sim/lastStop';
+import { idleCommand, type PlayerCommand } from '../../src/sim/types';
+import { mission, play, type Game } from '../support/bot';
+
+const save = (at: Checkpoint, o: Partial<Save> = {}): Save => ({
+  at, extra: null, lost: [], seconds: 60, kills: 4, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 1, smoke: 1 },
+  squad: (['corpsman', 'gunner', 'grenadier', 'marksman', 'rifleman'] as const).map((role) => ({ role, health: 100, uses: 1 })),
+  civilians: at === 'bus' ? [] : Array(10).fill(60), ...o,
+});
+const run = ({ w, m }: Game, seconds: number, cmd: Partial<PlayerCommand> = {}) => { for (let i = 0; i < seconds * 60; i++) { w.step({ ...idleCommand(), ...cmd }); m.step(); w.takeEvents(); } };
+const wipe = ({ w }: Game) => { for (const u of w.units) if (u.kind === 'wader' && u.state === 'active') w.hurt(u, 1e6); };
+const put = ({ w }: Game, at: { x: number; z: number }) => { const p = w.player!; p.x = p.px = at.x; p.z = p.pz = at.z; };
+
+describe('the map', () => {
+  it('can be walked from the drop-off to the field, by the squad and by the civilians', () => {
+    const { squadAi, civ } = mission(), stops = [places.start, places.cornerCentre, places.yard, places.busStop, ...places.walk.map((l) => l.at)];
+    for (let i = 1; i < stops.length; i++) expect(squadAi.nav.path(stops[i - 1]!, stops[i]!).length, `stop ${i}`).toBeGreaterThan(0);
+    for (let i = 1; i < places.walk.length; i++) expect(civ.nav.path(places.walk[i - 1]!.at, places.walk[i]!.at).length).toBeGreaterThan(0);
+  });
+  it('lets every Wader reach the squad from where it starts', () => {
+    const { ai } = mission(), to = (at: { x: number; z: number }, goal: { x: number; z: number }) => ai.nav.path(at, goal).length;
+    for (const e of [places.lone, ...places.corner]) expect(to(e, places.start)).toBeGreaterThan(0);
+    for (const e of [...places.ambush, ...places.bus, ...places.busLate]) expect(to(e, places.yard)).toBeGreaterThan(0);
+    for (const l of places.walk) for (const e of [...l.ahead, ...l.late]) expect(to(e, l.at), JSON.stringify(e)).toBeGreaterThan(0);
+    for (const e of places.entries) expect(to(e, places.walk[3]!.at)).toBeGreaterThan(0);
+  });
+  it('has an alley that comes out on the weak side of the corner', () => {
+    const { squadAi } = mission(), p = squadAi.nav.path({ x: 0, z: 78 }, { x: -20.5, z: 60 });
+    expect(p.every((q) => q.x < 0 && q.z > 56)).toBe(true);
+  });
+  it('stays inside its own bounds', () => { for (const p of lastStop.props) expect(Math.abs(p.x) <= 32 && Math.abs(p.z) <= 120, JSON.stringify(p)).toBe(true); });
+});
+
+describe('beats', () => {
+  it('sleeping Waders leave the squad alone until someone comes close', () => {
+    const g = mission();
+    run(g, 8);
+    expect([g.m.beat, g.w.units.filter((u) => u.kind === 'wader').every((u) => u.brain!.asleep), g.w.squad.some((u) => u.weapon!.shots > 0)]).toEqual(['dropoff', true, false]);
+  });
+  it('the ambush takes the rifleman down, and the checkpoint waits until they are up', () => {
+    const g = mission();
+    wipe(g); run(g, 0.1);
+    expect(g.m.beat).toBe('store');
+    wipe(g); run(g, 0.1);
+    expect(g.m.beat).toBe('mandown');
+    put(g, { x: 0, z: places.ambushAt - 1 });
+    run(g, 0.05);
+    const hit = g.w.squad.find((u) => u.role === 'rifleman')!;
+    expect(hit.state).toBe('down');
+    wipe(g); run(g, 0.5);
+    expect([g.m.beat, g.m.save]).toEqual(['mandown', null]);
+    g.w.heal(hit);
+    run(g, 0.1);
+    expect([g.m.beat, g.m.save?.at]).toEqual(['bus', 'bus']);
+  });
+  it('civilians wait for the call, then all arrive', () => {
+    const g = mission(1, save('walk'));
+    wipe(g);
+    run(g, 3);
+    const far = () => Math.max(...g.m.civilians.map((u) => dist(u, places.walk[0]!.at)));
+    expect(far()).toBeGreaterThan(15);
+    put(g, places.walk[0]!.at);
+    g.w.step({ ...idleCommand(), interact: true }); g.m.step();
+    run(g, 16);
+    expect(g.m.leg).toBe(1);
+    expect(far()).toBeLessThan(7);
+  });
+  it('aliens shoot at Marines before civilians', () => {
+    const g = mission(1, save('field')), { w } = g, e = w.spawn('wader', -9.5, -70, Math.PI);
+    g.ai.alert(e, w.player!);
+    // Civilians are closer, but the player is in sight.
+    put(g, { x: -3, z: -78 });
+    run(g, 0.5);
+    expect(w.byId(e.brain!.target!)?.kind).toBe('marine');
+  });
+});
+
+describe('winning and losing', () => {
+  it('fails when the player goes down with no working corpsman, and not before', () => {
+    const g = mission();
+    g.w.hurt(g.w.player!, 1e3); run(g, 0.1);
+    expect(g.m.phase).toBe('play');
+    g.w.hurt(g.w.squad.find((u) => u.role === 'corpsman')!, 1e3); run(g, 0.1);
+    expect([g.m.phase, g.m.failure]).toEqual(['failed', 'squad']);
+  });
+  it('fails below six civilians', () => {
+    const g = mission(1, save('walk')), c = g.m.civilians;
+    for (const u of c.slice(0, 4)) g.w.hurt(u, 1e3);
+    run(g, 0.1);
+    expect([g.m.phase, g.m.alive]).toEqual(['play', 6]);
+    g.w.hurt(c[4]!, 1e3); run(g, 0.1);
+    expect([g.m.phase, g.m.failure]).toEqual(['failed', 'civilians']);
+  });
+  it('a checkpoint gives back two magazines and a frag, keeps the lost lost, and survives storage', () => {
+    const s = save('field', { lost: ['rifleman'], civilians: Array(8).fill(40) });
+    s.squad.pop();
+    s.player = { ...s.player, ammo: 0, reserve: 3, frag: 0 };
+    const g = mission(1, JSON.parse(JSON.stringify(s)) as Save), p = g.w.player!;
+    expect(p.weapon!.ammo + p.weapon!.reserve).toBeGreaterThanOrEqual(60);
+    expect(p.pouch.frag).toBe(1);
+    expect(g.w.squad.map((u) => u.role)).toEqual(['corpsman', 'gunner', 'grenadier', 'marksman']);
+    expect([g.m.alive, g.m.lost]).toEqual([8, ['rifleman']]);
+  });
+  it('the helicopter lands after three minutes and takes everyone', () => {
+    const g = mission(1, save('field')), { w, m } = g;
+    w.cheats.noDamage = true;
+    let landed = 0;
+    for (let i = 0; i < 60 * 230 && m.phase === 'play'; i++) {
+      if (i % 20 === 0) wipe(g);
+      if (m.huey.phase === 'down' && !landed) { landed = w.time; put(g, { x: 3, z: -94 }); }
+      w.step({ ...idleCommand(), interact: landed > 0 }); m.step(); w.takeEvents();
+    }
+    expect(landed).toBeCloseTo(180, 0);
+    expect([m.phase, m.aboard, w.player]).toEqual(['won', 10, null]);
+  });
+});
+
+it('can be played from start to finish', () => {
+  let start: Save | undefined;
+  for (let i = 0; i < 6; i++) {
+    const g = mission(20 + i, start);
+    play(g, 700);
+    if (g.m.phase === 'won') { expect(g.m.alive).toBeGreaterThanOrEqual(6); return; }
+    // Losing is allowed. Getting stuck is not.
+    expect(g.m.phase).toBe('failed');
+    start = g.m.save ?? undefined;
+  }
+  throw new Error('never won');
+}, 120_000);

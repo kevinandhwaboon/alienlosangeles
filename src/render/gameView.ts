@@ -3,6 +3,7 @@ import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
+import type { Huey } from '../sim/lastStop';
 import type { Frag, Role, SimEvent, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
@@ -12,6 +13,8 @@ import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
 import { SmokeClouds } from './smokeClouds';
+import { CivilianBatch } from './civilianBatch';
+import { HueyView } from './hueyView';
 import { StatusRings } from './statusRings';
 import { Stage } from './stage';
 import { ThrowArc } from './throwArc';
@@ -41,6 +44,11 @@ export class GameView {
   readonly effects = new Effects();
   readonly level: LevelView;
   readonly waders = new WaderBatch(48);
+  readonly civilians = new CivilianBatch();
+  private readonly heli = new HueyView();
+  /** The helicopter, when the level has one. */
+  huey: Huey | null = null;
+  private readonly smolder: Vec2[];
   private readonly marines = new Map<number, MarineModel>();
   private readonly spare: MarineModel[] = [];
   private readonly anims = new Map<number, WaderAnim>();
@@ -69,6 +77,7 @@ export class GameView {
     this.stage = new Stage(host, tuning);
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
+    this.smolder = level.props.filter((q) => q.kind === 'wreck');
     const thrown = (kind: ThrowKind) => { const m = new T.InstancedMesh(grenadeGeometry(kind), FRAG_MATERIAL, 12); m.castShadow = true; m.frustumCulled = false; return m; };
     this.grenades = { frag: thrown('frag'), smoke: thrown('smoke'), flash: thrown('flash') };
     // Bolts glow hard and trail light. Amber belongs to the aliens alone.
@@ -80,7 +89,7 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -90,6 +99,7 @@ export class GameView {
     this.anims.clear();
     this.fired.clear();
     this.effects.clear();
+    this.civilians.reset();
   }
 
   private marineFor(u: Unit): MarineModel {
@@ -112,14 +122,16 @@ export class GameView {
 
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
-    this.rig.update(dt, p ? at(p) : this.rig.focus, s.look, s.focusAim, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null);
+    this.rig.update(dt, p && at(p), s.look, s.focusAim, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
     this.shadows.begin();
+    this.civilians.begin();
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
       if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
+      if (u.kind === 'civilian') { this.civilians.add(u, pos, yaw, world.time, dt, this.shadows); if (u.state === 'active') { watched.push(pos); this.rings.add(pos.x, pos.z, 0.42, 0xffffff, u.health / u.maxHealth); } continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
       const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
@@ -134,7 +146,10 @@ export class GameView {
     for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera, this.shadows);
+    this.civilians.end();
     this.shadows.end();
+    this.heli.update(this.huey, simDt, this.effects, this.rig);
+    if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 26) this.effects.smolder(s.x, s.z, simDt);
 
     this.drawFrags(world, alpha, simDt);
     this.drawBolts(world, alpha, simDt);
@@ -197,8 +212,14 @@ export class GameView {
     const count: Record<ThrowKind, number> = { frag: 0, smoke: 0, flash: 0 };
     for (const f of world.frags) {
       if (count[f.kind] >= 12) continue;
-      const { fuse, radius } = this.tuning.units[f.kind];
+      const { fuse } = f, { radius } = this.tuning.units[f.kind === 'frag' ? f.blast : f.kind];
       const t = f.age - (1 - alpha) * STEP, air = Math.min(1, Math.max(0, t / f.flight)), p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha));
+      if (f.flat) {
+        if (simDt > 0) this.effects.rocketTrail(p.x, p.y, p.z);
+        this.effects.dangerRing(f.to.x, 0.05, f.to.z, radius, 1, air);
+        this.grenades.frag.setMatrixAt(count.frag++, this.m.compose(p, this.spin.setFromEuler(this.euler.set(Math.PI / 2, yawOf(f.to.x - f.from.x, f.to.z - f.from.z), 0, 'YXZ')), this.one));
+        continue;
+      }
       let gap = this.handGap.get(f);
       if (!gap) {
         // The rules throw from the body's centre. The picture starts at the hand and eases onto that path.
@@ -208,7 +229,7 @@ export class GameView {
       }
       p.addScaledVector(gap, (1 - air) ** 2);
       // End over end in the air, then rolling to a stop.
-      const rolled = 1 - (1 - Math.min(1, Math.max(0, (t - f.flight) / fuse))) ** 2;
+      const rolled = 1 - (1 - Math.min(1, Math.max(0, (t - f.flight) / Math.max(fuse, 1e-3)))) ** 2;
       this.spin.setFromEuler(this.euler.set(Math.min(t, f.flight) * 17 + rolled * 9, yawOf(f.to.x - f.from.x, f.to.z - f.from.z), Math.PI / 2 * rolled, 'YXZ'));
       this.grenades[f.kind].setMatrixAt(count[f.kind]++, this.m.compose(p, this.spin, this.one));
       if (simDt > 0 && air < 1) this.effects.trail(p.x, p.y, p.z);
@@ -235,7 +256,7 @@ export class GameView {
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
       reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,
-      throwing: throwPhase(u, this.tuning), stunned: Math.min(1, u.stun * 2),
+      throwing: throwPhase(u, this.tuning), dragging: u.dragging !== null, stunned: Math.min(1, u.stun * 2),
     };
     if (u.throwing) m.frag.geometry = grenadeGeometry(u.throwing.kind);
     m.root.position.set(pos.x, 0, pos.z);
@@ -258,7 +279,7 @@ export class GameView {
       case 'tracer': {
         const u = world.byId(e.unit), m = u && this.marines.get(u.id);
         if (!u || !m) return;
-        m.flash.getWorldPosition(this.from);
+        (u.dragging === null ? m.flash : m.pistol).getWorldPosition(this.from);
         this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
         // At arm's length the muzzle is already past the target.
         if (Math.abs(wrap(Math.atan2(this.to.x - this.from.x, this.to.z - this.from.z) - e.yaw)) < 1) fx.tracer(this.from, this.to);
@@ -270,6 +291,11 @@ export class GameView {
         else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
         return;
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
+      case 'launch': {
+        const u = world.byId(e.unit), m = this.marines.get(e.unit);
+        if (u && m) { m.flash.getWorldPosition(this.from); fx.backblast(this.from.x, this.from.y, this.from.z, u.yaw, e.blast === 'rocket'); }
+        return;
+      }
       case 'throw': {
         // The safety lever springs off as it leaves the hand.
         const m = this.marines.get(e.unit);
@@ -287,8 +313,8 @@ export class GameView {
         this.rig.addShake(this.tuning.units.flash.shake * (world.player?.stun ? 1 : 0.4));
         return fx.flashbang(e.x, e.z, this.tuning.units.flash.radius);
       case 'explosion':
-        this.rig.addShake(this.tuning.units.frag.shake);
-        return fx.explosion(e.x, e.z, this.tuning.units.frag.radius);
+        this.rig.addShake(this.tuning.units[e.blast].shake);
+        return fx.explosion(e.x, e.z, this.tuning.units[e.blast].radius);
       case 'death': case 'down': {
         const u = world.byId(e.unit);
         if (u) fx.death(u.x, u.z);

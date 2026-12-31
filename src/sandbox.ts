@@ -5,7 +5,7 @@ import './ui/game.css';
 import { defaults } from './data';
 import { Overlays } from './debug/overlays';
 import { Panel } from './debug/panel';
-import { findPreset, PRESETS } from './debug/presets';
+import { ESCORT, findPreset, PRESETS } from './debug/presets';
 import { Session } from './game/session';
 import { arena } from './levels/arena';
 
@@ -24,6 +24,10 @@ try {
   panel.load(preset ?? PRESETS[0]!);
   if (asked && !preset) session.notice = `There is no "${asked}" preset yet, so this is the street`;
   session.onInput = () => panel.input();
+  session.onStep = () => {
+    const w = session.world, civ = session.civilians!;
+    if (w.called && w.units.some((u) => u.kind === 'civilian')) civ.send(w, civ.post?.x === ESCORT[0].x ? ESCORT[1] : ESCORT[0]);
+  };
   session.onEvent = (e) => { overlays.event(e); if (e.type === 'pinned') session.notice = null; if (e.type === 'death' && !session.world.units.some((u) => u.kind === 'wader' && u.state === 'active')) session.notice = 'Street clear. Open the sandbox panel for more'; };
   session.onFrame = (dt) => { overlays.update(dt); panel.frame(dt); };
   session.start();

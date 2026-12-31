@@ -3,11 +3,12 @@ import units from './units.json';
 import camera from './camera.json';
 import input from './input.json';
 import squad from './squad.json';
+import mission from './mission.json';
 import survival from './survival.json';
 import sandbox from './sandbox.json';
 
 /** The shipped values. Never mutated. */
-export const defaults = { weapons, units, camera, input, squad, survival, sandbox };
+export const defaults = { weapons, units, camera, input, squad, mission, survival, sandbox };
 export type Tuning = typeof defaults;
 export type WeaponId = keyof typeof weapons;
 export type WeaponStats = (typeof weapons)[WeaponId];

@@ -1,10 +1,13 @@
 import * as T from 'three';
 import { assistAim } from '../core/aim';
-import type { Input } from '../core/input';
-import { clamp, dist, lerp, lerpAngle, yawOf, type Vec2 } from '../core/math';
+import { SKILLS, type Input, type Skill } from '../core/input';
+import { clamp, dist, lerp, lerpAngle, rad, wrap, yawOf, type Vec2 } from '../core/math';
 import { rayCircle, rayWalls } from '../sim/collision';
-import type { OrderRequest, PlayerCommand, ThrowKind, Unit } from '../sim/types';
+import type { MateRole, OrderRequest, PlayerCommand, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
+
+/** Specialists round the wheel, clockwise from the top. */
+export const WHEEL: MateRole[] = ['gunner', 'grenadier', 'marksman', 'rifleman', 'corpsman'];
 
 /** Turns device input into the player's intent. Mouse and stick end up as the same aimed point. */
 export class PlayerControl {
@@ -26,6 +29,9 @@ export class PlayerControl {
   private grip: ThrowKind | null = null;
   private began = false;
   private putAway = false;
+  /** The ability wheel, while its button is held. */
+  readonly wheel: { open: boolean; pick: MateRole | null } = { open: false, pick: null };
+  private ability: PlayerCommand['ability'] = null;
   private request: OrderRequest | null = null;
   private yaw = Math.PI;
   private readonly ray = new T.Raycaster();
@@ -34,9 +40,39 @@ export class PlayerControl {
 
   constructor(private readonly input: Input, private readonly camera: T.PerspectiveCamera) {}
 
-  reset(yaw: number): void { this.yaw = yaw; this.crouch = false; this.request = null; this.grip = null; this.began = this.putAway = false; }
+  reset(yaw: number): void { this.yaw = yaw; this.closeWheel(); this.ability = null; this.crouch = false; this.request = null; this.grip = null; this.began = this.putAway = false; }
   /** Puts a held grenade away without throwing it. */
   dropThrow(): void { this.grip = null; this.putAway = true; }
+
+  closeWheel(): void { this.wheel.open = false; this.wheel.pick = null; }
+
+  /** Where a specialist should do their job: the alien nearest the aim line, or the aimed ground. */
+  spot(world: World): Vec2 {
+    const p = world.player, t = world.tuning.input.wheel;
+    if (!p || this.input.device !== 'gamepad') return { x: this.ground.x, z: this.ground.z };
+    let best: Unit | null = null, least = rad(t.coneDeg);
+    for (const u of world.units) {
+      if (u.state !== 'active' || !world.hostile(p, u) || dist(p, u) > t.range || !this.visible(world, p, u)) continue;
+      const off = Math.abs(wrap(yawOf(u.x - p.x, u.z - p.z) - this.heading));
+      if (off < least) { least = off; best = u; }
+    }
+    return best ? { x: best.x, z: best.z } : { x: this.ground.x, z: this.ground.z };
+  }
+
+  /** Hold the button, push the left stick toward a specialist, let go. Letting go in the middle calls it off. */
+  private readWheel(world: World): void {
+    const i = this.input, w = this.wheel, able = world.player?.state === 'active';
+    for (const key of Object.keys(SKILLS) as Skill[]) if (i.take(key) && able) this.ability = { role: SKILLS[key], at: this.spot(world) };
+    if (i.take('ability') && able && world.squad.some((u) => u.skill)) w.open = true;
+    if (!w.open) return;
+    if (!able) return this.closeWheel();
+    if (i.isHeld('ability')) {
+      w.pick = i.move.mag > world.tuning.input.wheel.stick ? WHEEL[Math.round((Math.atan2(i.move.x, -i.move.y) / (Math.PI * 2)) * WHEEL.length + WHEEL.length) % WHEEL.length]! : null;
+      return;
+    }
+    if (w.pick) this.ability = { role: w.pick, at: this.spot(world) };
+    this.closeWheel();
+  }
 
   private readOrders(): void {
     const i = this.input, at = { x: this.ground.x, z: this.ground.z };
@@ -62,7 +98,7 @@ export class PlayerControl {
     if (!this.placing) this.readThrow(p);
     if (this.input.device === 'gamepad') this.fromStick(dt, world, p);
     else this.fromMouse(world, p);
-    if (!this.placing) this.readOrders();
+    if (!this.placing) { this.readOrders(); this.readWheel(world); }
     this.onTarget = p.weapon !== null && world.trace(p, this.heading, world.tuning.weapons[p.weapon.id].range).target !== null;
   }
 
@@ -102,7 +138,7 @@ export class PlayerControl {
     if (mag > 0) {
       const rate = t.assist.aimRate * (pre.onTarget ? 1 - t.assist.slowdown * t.assist.strength : 1);
       this.yaw = lerpAngle(this.yaw, yawOf(aim.x, aim.y), 1 - Math.exp(-rate * dt));
-    } else if (move.mag > 0.2 && !this.input.isHeld('fire') && !this.input.isHeld('focus')) {
+    } else if (move.mag > 0.2 && !this.wheel.open && !this.input.isHeld('fire') && !this.input.isHeld('focus')) {
       this.yaw = lerpAngle(this.yaw, yawOf(move.x, move.y), 1 - Math.exp(-10 * dt));
     }
     const a = assistAim(p, this.yaw, targets, t.assist), dx = Math.sin(a.yaw), dz = Math.cos(a.yaw);
@@ -136,10 +172,12 @@ export class PlayerControl {
     this.putAway = false;
     const order = this.request;
     this.request = null;
+    const ability = this.ability, still = this.wheel.open;
+    this.ability = null;
     return {
-      moveX: i.move.x, moveZ: i.move.y, aim: { x: this.aim.x, z: this.aim.z },
+      moveX: still ? 0 : i.move.x, moveZ: still ? 0 : i.move.y, aim: { x: this.aim.x, z: this.aim.z },
       fire, focus: i.isHeld('focus'), sprint: i.isHeld('sprint'),
-      reload: i.take('reload'), hold, putAway, interact: i.take('interact'), crouch: this.crouch, tend: i.isHeld('interact'), order,
+      reload: i.take('reload'), hold, putAway, interact: i.take('interact'), crouch: this.crouch, tend: i.isHeld('interact'), order, ability,
     };
   }
 }
