@@ -258,7 +258,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 **Civilians**
 
 - They move as one group behind the squad, from safe point to safe point. The player calls them forward with Interact. They never wander into the open alone.
-- They crouch under fire. Each has 60 health. Aliens prefer Marines as targets unless civilians are the only ones visible.
+- They run with their arms flung out and flailing, and crouch under fire with their arms spread, ready to bolt. Their hands never go above the head while crouched, because that reads as surrender. Each has 60 health. Aliens prefer Marines as targets unless civilians are the only ones visible.
 - If fewer than six of the ten civilians survive, the mission fails. The end screen shows how many made it out.
 
 **Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted. The last one is kept in the browser, so the briefing can offer to continue after the page is closed.
