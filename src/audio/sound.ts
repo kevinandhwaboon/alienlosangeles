@@ -75,6 +75,8 @@ export class Sound {
   }
   empty(): void { if (this.ready('empty', 0.15)) this.hiss(3400, 6, 0.2, 0.03); }
   throwFrag(): void { if (this.ready('throw', 0.1)) this.hiss(900, 1, 0.12, 0.18); }
+  pin(): void { if (this.ready('pin', 0.1)) { this.tone(3100, 2500, 0.07, 0.06, 'triangle'); this.hiss(5200, 5, 0.12, 0.03, 'bandpass', 0.05); } }
+  bounce(force: number): void { if (this.ready('bounce', 0.05)) { this.tone(900, 420, 0.16 * force, 0.06, 'triangle'); this.hiss(1800, 3, 0.16 * force, 0.04); } }
   resupply(): void { if (this.ready('supply', 0.2)) for (const d of [0, 0.09, 0.2]) this.hiss(2000, 4, 0.2, 0.05, 'bandpass', d); }
   hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
 }

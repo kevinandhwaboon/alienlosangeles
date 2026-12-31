@@ -1,10 +1,11 @@
 import * as T from 'three';
-import { lerp, lerpAngle, rad, wrap, type Vec2 } from '../core/math';
+import { lerp, lerpAngle, rad, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
-import type { SimEvent, Unit } from '../sim/types';
+import type { Frag, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
+import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
 import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
 import type { WaderState } from '../units/wader';
 import { CameraRig } from './cameraRig';
@@ -14,6 +15,13 @@ import { Stage } from './stage';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
 export interface ViewState { aim: Vec2; look: Vec2; focusAim: boolean; onTarget: boolean; showAim: boolean }
+
+/** Maps the throw clock onto the pose: 0 to 1 winding up, 1 to 2 following through. */
+function throwPhase(u: Unit, tuning: Tuning): number | null {
+  const t = u.throwing, f = tuning.units.frag;
+  if (!t) return null;
+  return t.time < f.windUp ? t.time / f.windUp : Math.min(2, 1 + (t.time - f.windUp) / f.followThrough);
+}
 
 /** Draws a World. Reads the simulation, never changes it. */
 export class GameView {
@@ -33,13 +41,17 @@ export class GameView {
   private readonly from = new T.Vector3();
   private readonly to = new T.Vector3();
   private readonly m = new T.Matrix4();
+  private readonly handGap = new WeakMap<Frag, T.Vector3>();
+  private readonly spin = new T.Quaternion();
+  private readonly euler = new T.Euler();
+  private readonly one = new T.Vector3(1, 1, 1);
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
     this.stage = new Stage(host, tuning);
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
-    this.frags = new T.InstancedMesh(new T.SphereGeometry(0.11, 10, 8), new T.MeshStandardMaterial({ color: 0x3f4630, roughness: 0.7 }), 16);
+    this.frags = new T.InstancedMesh(fragGeometry(), FRAG_MATERIAL, 16);
     this.frags.castShadow = true;
     this.frags.frustumCulled = false;
 
@@ -87,9 +99,7 @@ export class GameView {
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera);
 
-    let n = 0;
-    for (const f of world.frags) if (n < 16) this.frags.setMatrixAt(n++, this.m.makeTranslation(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha)));
-    this.frags.count = n;
+    this.drawFrags(world, alpha, simDt);
     this.frags.instanceMatrix.needsUpdate = true;
 
     this.marker.visible = s.showAim && p?.state === 'active';
@@ -105,6 +115,32 @@ export class GameView {
     this.stage.render();
   }
 
+  private drawFrags(world: World, alpha: number, simDt: number): void {
+    const { fuse, radius } = this.tuning.units.frag;
+    let n = 0;
+    for (const f of world.frags) {
+      if (n >= 16) break;
+      const t = f.age - (1 - alpha) * STEP, air = Math.min(1, Math.max(0, t / f.flight)), p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha));
+      let gap = this.handGap.get(f);
+      if (!gap) {
+        // The rules throw from the body's centre. The picture starts at the hand and eases onto that path.
+        const hand = this.marines.get(f.ownerId)?.frag;
+        gap = hand ? hand.getWorldPosition(new T.Vector3()).sub(p) : new T.Vector3();
+        this.handGap.set(f, gap);
+      }
+      p.addScaledVector(gap, (1 - air) ** 2);
+      // End over end in the air, then rolling to a stop.
+      const rolled = 1 - (1 - Math.min(1, Math.max(0, (t - f.flight) / fuse))) ** 2;
+      this.spin.setFromEuler(this.euler.set(Math.min(t, f.flight) * 17 + rolled * 9, yawOf(f.to.x - f.from.x, f.to.z - f.from.z), Math.PI / 2 * rolled, 'YXZ'));
+      this.frags.setMatrixAt(n, this.m.compose(p, this.spin, this.one));
+      this.frags.count = ++n;
+      if (simDt > 0 && air < 1) this.effects.trail(p.x, p.y, p.z);
+      this.effects.dangerRing(f.to.x, f.floor + 0.05, f.to.z, radius, Math.min(1, t / 0.15), t / (f.flight + fuse));
+    }
+    this.frags.count = n;
+    this.frags.visible = n > 0;
+  }
+
   private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
@@ -114,6 +150,7 @@ export class GameView {
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
       reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,
+      throwing: throwPhase(u, this.tuning),
     };
     m.root.position.set(pos.x, 0, pos.z);
     m.root.rotation.y = yaw;
@@ -145,6 +182,13 @@ export class GameView {
         else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
         return;
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
+      case 'throw': {
+        // The safety lever springs off as it leaves the hand.
+        const m = this.marines.get(e.unit);
+        if (m) { m.frag.getWorldPosition(this.from); fx.lever(this.from.x, this.from.y, this.from.z); }
+        return;
+      }
+      case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
       case 'explosion':
         this.rig.addShake(this.tuning.units.frag.shake);
         return fx.explosion(e.x, e.z, this.tuning.units.frag.radius);

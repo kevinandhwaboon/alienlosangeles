@@ -10,7 +10,8 @@
   },
   "frag": {
     "count": 2, "damage": 150, "radius": 5, "fullDamageRadius": 1.5, "edgeDamage": 0.2,
-    "maxThrow": 15, "speed": 13, "minFlight": 0.45, "arcHeight": 2.2, "fuse": 0.7, "shake": 0.7
+    "maxThrow": 15, "speed": 13, "minFlight": 0.45, "arcHeight": 2.2, "releaseHeight": 1.9, "fuse": 0.7, "shake": 0.7,
+    "windUp": 0.3, "followThrough": 0.32, "rollShare": 0.14, "maxRoll": 1.3, "bounceHeight": 0.42
   },
   "muzzleHeight": 1.35,
   "interactRange": 1.8

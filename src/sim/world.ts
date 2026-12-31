@@ -52,6 +52,7 @@ export class World {
       frozen: kind === 'wader', aiming: false, sprinting: false, travel: 0,
       weapon: weapon ? this.freshWeapon(weapon) : null,
       frags: kind === 'marine' ? this.tuning.units.frag.count : 0,
+      throwing: null,
     };
     this.units.push(u);
     return u;
@@ -81,6 +82,7 @@ export class World {
       u.px = u.x; u.pz = u.z; u.pyaw = u.yaw;
       u.stateTime += STEP; u.sinceDamage += STEP;
       if (u.weapon) this.tickWeapon(u.weapon, u);
+      if (u.throwing) this.tickThrow(u);
     }
     if (this.player) this.stepPlayer(this.player, cmd);
     this.separate();
@@ -98,7 +100,7 @@ export class World {
     const len = Math.hypot(c.moveX, c.moveZ), k = len > 1 ? 1 / len : 1;
     const mx = c.moveX * k, mz = c.moveZ * k, moving = len > 0.01;
     // Firing always beats sprinting, so the trigger never feels dead.
-    p.sprinting = c.sprint && moving && !c.fire && !c.focus;
+    p.sprinting = c.sprint && moving && !c.fire && !c.focus && !p.throwing;
     const speed = p.sprinting ? t.sprintSpeed : c.focus ? t.focusSpeed : t.walkSpeed;
     const dvx = mx * speed - p.vx, dvz = mz * speed - p.vz, dv = Math.hypot(dvx, dvz), most = t.acceleration * STEP;
     const q = dv > most ? most / dv : 1;
@@ -109,7 +111,9 @@ export class World {
     p.vx = (p.x - p.px) / STEP; p.vz = (p.z - p.pz) / STEP;
     p.travel += Math.hypot(p.vx, p.vz) * STEP;
 
-    const ax = c.aim.x - p.x, az = c.aim.z - p.z;
+    // The body stays turned to the throw until the grenade has left the hand.
+    const at = p.throwing && !p.throwing.released ? p.throwing.aim : c.aim;
+    const ax = at.x - p.x, az = at.z - p.z;
     const want = p.sprinting ? yawOf(mx, mz) : Math.hypot(ax, az) > 0.2 ? yawOf(ax, az) : p.yaw;
     p.yaw = turnToward(p.yaw, want, rad(t.turnDegPerSecond) * STEP);
     p.aiming = !p.sprinting;
@@ -149,7 +153,7 @@ export class World {
     w.cooldown = Math.max(w.cooldown - STEP, -STEP);
     w.sinceShot += STEP;
     w.bloomDeg = Math.max(0, w.bloomDeg - s.bloomRecoverDeg * STEP);
-    if (w.reload > 0 && u.state === 'active') {
+    if (w.reload > 0 && !u.throwing && u.state === 'active') {
       w.reload = Math.max(0, w.reload - STEP);
       if (w.reload === 0) {
         const n = Math.min(s.magazine - w.ammo, w.reserve);
@@ -176,7 +180,7 @@ export class World {
   /** Fires once if the weapon is ready. Aims from the body so close targets are never missed by the gun's offset. */
   fire(u: Unit, focus: boolean, yaw = u.yaw): boolean {
     const w = u.weapon;
-    if (!w || w.reload > 0 || w.cooldown > 1e-9) return false;
+    if (!w || u.throwing || w.reload > 0 || w.cooldown > 1e-9) return false;
     const s = this.tuning.weapons[w.id];
     if (w.ammo <= 0) {
       if (!this.startReload(u) && w.sinceShot > 0.4) { w.sinceShot = 0.2; this.events.push({ type: 'empty', unit: u.id }); }
@@ -239,6 +243,7 @@ export class World {
     u.stateTime = 0;
     u.vx = u.vz = 0;
     if (u.weapon) u.weapon.reload = 0;
+    u.throwing = null;
     this.events.push({ type: u.state === 'down' ? 'down' : 'death', unit: u.id });
   }
 
@@ -250,30 +255,64 @@ export class World {
 
   /* ---------- frags and supplies ---------- */
 
+  /** Starts a throw. The grenade leaves the hand after the wind-up, and is not spent until it does. */
   throwFrag(u: Unit, aim: Vec2): boolean {
-    if (u.frags <= 0) return false;
+    if (u.frags <= 0 || u.throwing || u.state !== 'active') return false;
+    u.throwing = { time: 0, aim: { x: aim.x, z: aim.z }, released: false };
+    this.events.push({ type: 'pin', unit: u.id });
+    return true;
+  }
+
+  private tickThrow(u: Unit): void {
+    const t = u.throwing!, f = this.tuning.units.frag;
+    t.time += STEP;
+    if (!t.released && t.time >= f.windUp) { t.released = true; this.releaseFrag(u, t.aim); }
+    if (t.time >= f.windUp + f.followThrough) u.throwing = null;
+  }
+
+  private releaseFrag(u: Unit, aim: Vec2): void {
     const f = this.tuning.units.frag;
     if (!this.cheats.unlimitedAmmo) u.frags--;
     const dx = aim.x - u.x, dz = aim.z - u.z, want = Math.min(Math.hypot(dx, dz), f.maxThrow);
     const yaw = want > 0.01 ? yawOf(dx, dz) : u.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw);
     // It clears low cover but stops short of walls.
     const reach = Math.max(0, Math.min(want, rayWalls(u.x, u.z, sx, sz, this.boxes, f.arcHeight, Infinity) - 0.2));
+    const to = { x: u.x + sx * reach, z: u.z + sz * reach }, floor = this.floorAt(to);
+    // It touches down a little early and rolls the rest, unless something is in the way.
+    let roll = Math.min(reach * f.rollShare, f.maxRoll);
+    if (floor > 0 || rayWalls(to.x, to.z, -sx, -sz, this.boxes, 0.15, roll) < roll) roll = 0;
     this.frags.push({
-      ownerId: u.id, from: { x: u.x, z: u.z }, to: { x: u.x + sx * reach, z: u.z + sz * reach },
-      x: u.x, y: 1.5, z: u.z, px: u.x, py: 1.5, pz: u.z, age: 0, flight: Math.max(f.minFlight, reach / f.speed),
+      ownerId: u.id, from: { x: u.x, z: u.z }, land: { x: to.x - sx * roll, z: to.z - sz * roll }, to, floor,
+      x: u.x, y: f.releaseHeight, z: u.z, px: u.x, py: f.releaseHeight, pz: u.z, age: 0, flight: Math.max(f.minFlight, reach / f.speed),
     });
     this.events.push({ type: 'throw', unit: u.id });
-    return true;
+  }
+
+  /** Top of the cover at a point, or 0 for open ground. */
+  private floorAt(p: Vec2): number {
+    let top = 0;
+    for (const b of this.boxes) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.z - b.z) <= b.d / 2) top = Math.max(top, b.h);
+    return top;
   }
 
   private stepFrags(): void {
-    const f = this.tuning.units.frag;
+    const f = this.tuning.units.frag, rest = 0.1;
     for (const g of this.frags) {
       g.px = g.x; g.py = g.y; g.pz = g.z;
+      const before = g.age;
       g.age += STEP;
-      const k = Math.min(1, g.age / g.flight);
-      g.x = lerp(g.from.x, g.to.x, k); g.z = lerp(g.from.z, g.to.z, k);
-      g.y = lerp(1.5, 0.1, k) + f.arcHeight * 4 * k * (1 - k);
+      if (g.age < g.flight) {
+        const k = g.age / g.flight;
+        g.x = lerp(g.from.x, g.land.x, k); g.z = lerp(g.from.z, g.land.z, k);
+        g.y = lerp(f.releaseHeight, g.floor + rest, k) + f.arcHeight * 4 * k * (1 - k);
+      } else {
+        const k = Math.min(1, (g.age - g.flight) / f.fuse), slide = 1 - (1 - k) ** 2;
+        g.x = lerp(g.land.x, g.to.x, slide); g.z = lerp(g.land.z, g.to.z, slide);
+        // Two hops, the second a third as high, then it lies still.
+        const hop = (from: number, to: number, high: number) => { const q = (k - from) / (to - from); return q > 0 && q < 1 ? high * 4 * q * (1 - q) : 0; };
+        g.y = g.floor + rest + hop(0, 0.42, f.bounceHeight) + hop(0.42, 0.68, f.bounceHeight / 3);
+        for (const at of [0, 0.42, 0.68]) if (before < g.flight + at * f.fuse && g.age >= g.flight + at * f.fuse) this.events.push({ type: 'bounce', x: g.x, y: g.floor, z: g.z, force: 1 - at });
+      }
       if (g.age >= g.flight + f.fuse) this.explode(g.to.x, g.to.z);
     }
     this.frags = this.frags.filter((g) => g.age < g.flight + f.fuse);

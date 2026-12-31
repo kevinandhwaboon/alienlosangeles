@@ -117,6 +117,8 @@ export class Session {
       case 'death': return s.death();
       case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(this.tuning.weapons[w.id].reloadSeconds) : undefined; }
       case 'empty': return s.empty();
+      case 'pin': return s.pin();
+      case 'bounce': return s.bounce(e.force);
       case 'throw': return s.throwFrag();
       case 'resupply': return s.resupply();
       case 'damage': return e.unit === this.world.player?.id ? s.hurt() : undefined;

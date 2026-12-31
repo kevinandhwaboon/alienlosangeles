@@ -107,6 +107,45 @@ describe('frags', () => {
   it("hurt friendlies", () => expect(blast((w) => w.spawn('marine', 0, 3, 0)).health).toBeLessThan(100));
   it('are stopped by walls', () =>
     expect(blast((w) => w.spawn('wader', 0, 3, 0), [{ x: 0, z: 1.2, w: 6, d: 0.3, h: 3 }]).health).toBe(100));
+  it('leave the hand after the wind-up, and no shots go off meanwhile', () => {
+    const w = setup(), p = w.spawnPlayer(0, 0, 0, 'rifle'), { windUp, followThrough } = w.tuning.units.frag;
+    const cmd = { ...idleCommand(), fire: true, aim: { x: 0, z: 8 } };
+    w.throwFrag(p, cmd.aim);
+    expect(w.throwFrag(p, cmd.aim)).toBe(false);
+    run(w, windUp - 0.05, cmd);
+    expect([w.frags.length, p.frags, p.weapon!.shots]).toEqual([0, 2, 0]);
+    run(w, 0.1, cmd);
+    expect([w.frags.length, p.frags, p.weapon!.shots]).toEqual([1, 1, 0]);
+    run(w, followThrough + 0.1, cmd);
+    expect(p.weapon!.shots).toBeGreaterThan(0);
+  });
+  it('are not lost if the thrower goes down first', () => {
+    const w = setup(), p = w.spawnPlayer(0, 0, 0, 'rifle');
+    w.throwFrag(p, { x: 0, z: 8 });
+    run(w, 0.1);
+    w.hurt(p, 999);
+    run(w, 1);
+    expect([w.frags.length, p.frags]).toEqual([0, 2]);
+  });
+  it('bounce, roll and go off exactly where aimed, and rest on top of low cover', () => {
+    const rest = (boxes: ConstructorParameters<typeof World>[0]['boxes']) => {
+      const w = setup(boxes), p = w.spawnPlayer(0, 0, 0, 'rifle');
+      w.throwFrag(p, { x: 0, z: 9 });
+      const seen: unknown[] = [];
+      let y = 0, bounces = 0;
+      for (let i = 0; i < 150; i++) {
+        w.step({ ...idleCommand(), aim: { x: 0, z: 9 } });
+        if (w.frags[0]) y = w.frags[0].y;
+        for (const e of w.takeEvents()) { if (e.type === 'bounce') bounces++; if (e.type === 'explosion') seen.push(e.x, e.z); }
+      }
+      expect(seen[0]).toBeCloseTo(0);
+      expect(seen[1]).toBeCloseTo(9);
+      expect(seen.length).toBe(2);
+      return { y, bounces };
+    };
+    expect(rest([])).toEqual({ y: 0.1, bounces: 3 });
+    expect(rest([{ x: 0, z: 9, w: 2, d: 1, h: 0.9 }]).y).toBeCloseTo(1);
+  });
   it('go where they are thrown and use one up', () => {
     const w = setup(), p = w.spawnPlayer(0, 10, Math.PI, 'rifle'), e = w.spawn('wader', 0, 0, 0);
     w.step({ ...idleCommand(), frag: true, aim: { x: 0, z: 0 } });

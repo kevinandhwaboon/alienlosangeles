@@ -38,6 +38,8 @@ export interface Unit {
   travel: number;
   weapon: WeaponState | null;
   frags: number;
+  /** A throw under way: seconds since it began and where it is headed. */
+  throwing: { time: number; aim: Vec2; released: boolean } | null;
 }
 
 /** One step of intent for the player, from any input device or a test. */
@@ -53,7 +55,10 @@ export const idleCommand = (): PlayerCommand => ({
 
 export interface Frag {
   ownerId: number;
-  from: Vec2; to: Vec2;
+  /** Thrown from, first touch, and where it comes to rest and goes off. */
+  from: Vec2; land: Vec2; to: Vec2;
+  /** Height of whatever it lands on: the street, or the top of low cover. */
+  floor: number;
   x: number; y: number; z: number;
   px: number; py: number; pz: number;
   age: number; flight: number;
@@ -66,7 +71,9 @@ export type SimEvent =
   | { type: 'wall'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number }
+  | { type: 'pin'; unit: number }
   | { type: 'throw'; unit: number }
+  | { type: 'bounce'; x: number; y: number; z: number; force: number }
   | { type: 'reload'; unit: number }
   | { type: 'empty'; unit: number }
   | { type: 'resupply'; unit: number }
