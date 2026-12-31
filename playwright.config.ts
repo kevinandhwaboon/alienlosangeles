@@ -5,6 +5,9 @@ const origin = 'http://localhost:4173';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000,
+  // The machines that run this before a deploy draw a few frames a second.
+  expect: { timeout: 20_000 },
+  reporter: 'list',
   workers: 1,
   use: {
     baseURL: `${origin}/alienlosangeles/`,
