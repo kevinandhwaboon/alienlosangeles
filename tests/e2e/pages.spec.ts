@@ -231,35 +231,38 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
   await mission(page, (m) => {
     const roles = ['corpsman', 'gunner', 'grenadier', 'marksman', 'rifleman'];
     m.begin({ at: 'field', extra: null, lost: [], seconds: 300, kills: 12, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 2, smoke: 2 }, squad: roles.map((role) => ({ role, health: 100, uses: 2 })), civilians: Array(10).fill(60) });
-    m.session.world.cheats.noDamage = true;
+    m.session.held = true;
   });
-  // Run the simulation ahead without drawing every step.
-  const ahead = (seconds: number) => page.evaluate(`for (let i = 0; i < ${seconds} * 60; i++) mission.session.step()`);
+  // Hold the game still and step it by hand, so a slow machine plays the same mission as a fast one.
+  // Everyone is kept on their feet: losing people is covered by the rule tests.
+  const ahead = (seconds: number) => page.evaluate(`{
+    const s = mission.session, w = s.world;
+    for (let i = 0; i < ${seconds} * 60; i++) {
+      for (const u of w.units) if (u.kind === 'civilian' || u.kind === 'marine') { if (u.state === 'down') w.heal(u); u.health = u.maxHealth; }
+      s.step();
+    }
+  }`);
   const huey = () => mission(page, (m) => m.run.huey.phase);
+  const stand = (z: number) => page.evaluate(`{ const p = mission.session.world.player; if (p) { p.x = p.px = 3; p.z = p.pz = ${z}; } }`);
+  const drawn = async () => { const f = await mission(page, (m) => m.session.frames); await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(f + 1); };
   await ahead(170);
-  await expect.poll(huey).toBe('in');
+  expect(await huey()).toBe('in');
+  await drawn();
   await page.screenshot({ path: 'test-results/flying.png' });
   const seen = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles }; });
   expect(seen.calls).toBeLessThan(300);
   expect(seen.triangles).toBeLessThan(500_000);
   await ahead(12);
-  await expect.poll(huey, { timeout: 20_000 }).toBe('down');
-  await expect(async () => {
-    await mission(page, (m) => { const p = m.session.world.player; p.x = p.px = 3; p.z = p.pz = -94; });
-    await page.keyboard.press('KeyE', { delay: 150 });
-    await ahead(4);
-    expect(await mission(page, (m) => m.run.aboard + (m.run.phase === 'won' ? 1 : 0))).toBeGreaterThan(9);
-  }).toPass({ timeout: 40_000 });
-  // The downwash pushes people off the spot, and nobody leaves while a Marine is down.
-  // The fight goes on around them, so keep both true until the helicopter leaves.
-  await mission(page, (m) => {
-    const w = m.session.world;
-    for (let i = 0; i < 600 && m.run.phase === 'play'; i++) {
-      for (const u of w.squad) if (u.state === 'down') w.heal(u);
-      if (w.player) { w.player.x = w.player.px = 3; w.player.z = w.player.pz = -95; }
-      m.session.step();
-    }
-  });
+  expect(await huey()).toBe('down');
+  await stand(-94);
+  await ahead(0.1);
+  await page.keyboard.press('KeyE');
+  await ahead(12);
+  expect(await mission(page, (m) => m.run.aboard)).toBe(10);
+  // The downwash pushes people off the spot, so walk back up to the door.
+  await stand(-95);
+  await ahead(8);
+  expect(await mission(page, (m) => m.run.phase)).toBe('won');
   await expect(page.getByRole('heading', { name: 'Everyone made it out' })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: 'test-results/won.png' });
   expect(errors).toEqual([]);
