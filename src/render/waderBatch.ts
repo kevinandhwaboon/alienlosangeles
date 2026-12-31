@@ -1,11 +1,12 @@
 import * as T from 'three';
+import type { UnitShadows } from './unitShadows';
 import { haloTex, poseW, wader, type WaderState } from '../units/wader';
 
 /** Per-alien animation memory. The model itself is shared. */
 export interface WaderAnim { ph: number; y: number; rx: number; rz: number; yaw: number; state: WaderState }
 export interface WaderPlacement { x: number; z: number; yaw: number; anim: WaderAnim; charge: number; since: number; crouch: boolean; moveX: number; moveZ: number; travel: number }
 
-interface Slot { mesh: T.InstancedMesh; sources: T.Object3D[]; light: T.MeshStandardMaterial | null }
+interface Slot { mesh: T.InstancedMesh; sources: T.Object3D[]; light: T.MeshStandardMaterial | null; shadow: boolean }
 
 /**
  * Draws every Wader from one posed model. For each alien the model is posed, then its part
@@ -31,11 +32,10 @@ export class WaderBatch {
       const light = lights.has(src.material as T.Material) ? (src.material as T.MeshStandardMaterial) : null;
       const mesh = new T.InstancedMesh(src.geometry, light ? new T.MeshBasicMaterial() : (src.material as T.Material), max * sources.length);
       mesh.frustumCulled = false;
-      mesh.castShadow = shadow && !light;
       mesh.receiveShadow = !light;
       if (light) mesh.setColorAt(0, this.color.set(0));
       this.root.add(mesh);
-      this.slots.push({ mesh, sources, light });
+      this.slots.push({ mesh, sources, light, shadow: shadow && !light });
     };
     w.root.traverse((o) => {
       if (o instanceof T.Mesh && !tendrils.has(o.parent!)) add(o, [o], !w.arms.some((a) => a.h === o.parent));
@@ -51,7 +51,7 @@ export class WaderBatch {
 
   static anim(id: number): WaderAnim { return { ph: id * 1.37, y: 1.13, rx: 0, rz: 0, yaw: -0.35, state: 'ready' }; }
 
-  update(list: readonly WaderPlacement[], t: number, dt: number, camera: T.Camera): void {
+  update(list: readonly WaderPlacement[], t: number, dt: number, camera: T.Camera, shadows: UnitShadows): void {
     const w = this.proto, n = Math.min(list.length, this.max);
     for (let i = 0; i < n; i++) {
       const u = list[i]!, a = u.anim;
@@ -64,6 +64,7 @@ export class WaderBatch {
       w.root.updateMatrixWorld(true);
       for (const s of this.slots) {
         s.sources.forEach((src, k) => s.mesh.setMatrixAt(i * s.sources.length + k, src.matrixWorld));
+        if (s.shadow) for (const src of s.sources) shadows.add(src.matrixWorld, (src as T.Mesh).geometry);
         if (s.light) s.mesh.setColorAt(i, this.color.copy(s.light.color).multiplyScalar(0.4).add(this.tint(s.light)));
       }
       this.pos.set(0, 0.55, -0.42).applyMatrix4(w.up.matrixWorld);

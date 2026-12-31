@@ -6,7 +6,7 @@ import { Nav } from './nav';
 
 export const freshBrain = (): WaderBrain => ({
   state: 'ready', time: 0, forced: null, target: null, known: null, sinceSeen: Infinity, sees: false,
-  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, stuck: 0,
+  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, blocked: 0, stuck: 0,
 });
 
 /** Runs every Wader. One instance per world, because it owns the map of the level. */
@@ -14,11 +14,22 @@ export class WaderAI {
   readonly nav: Nav;
   frozen = false;
   holdFire = false;
+  /** How many may shoot at the player at once. The rest move or wait their turn. */
+  maxShooters: number;
+  /** Above 1 they wait less between actions. Later survival waves raise it. */
+  tempo = 1;
 
   constructor(world: World, half = 20) {
     const u = world.tuning.units;
+    this.maxShooters = u.wader.ai.maxShooters;
     this.nav = new Nav(world.boxes, u.wader.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
-    world.think = (w) => this.think(w);
+    world.minds.push((w) => this.think(w));
+  }
+
+  /** Tells a fresh Wader where the fight is. */
+  alert(u: Unit, at: Vec2): void {
+    const b = (u.brain ??= freshBrain());
+    b.known = { x: at.x, z: at.z };
   }
 
   private think(w: World): void {
@@ -41,7 +52,7 @@ export class WaderAI {
 
     if (b.forced) { if (b.state !== b.forced) this.enter(b, b.forced); }
     else if (u.pinned && b.state !== 'pinned' && b.state !== 'cut') this.enter(b, 'pinned');
-    else if (!u.pinned && b.state === 'pinned') this.enter(b, 'ready', a.holdSeconds * 0.5);
+    else if (!u.pinned && b.state === 'pinned') this.enter(b, 'ready', (a.holdSeconds * 0.5) / this.tempo);
 
     switch (b.state) {
       case 'ready': this.ready(w, u, b, target); break;
@@ -103,6 +114,10 @@ export class WaderAI {
     if (b.time < Math.max(b.hold, a.reactSeconds)) return;
     // Lost sight a moment ago: stay behind cover and watch the spot.
     if (!target && b.sinceSeen < a.forgetSeconds) return;
+    // Too many are shooting already, at the player or in all.
+    const firing = w.units.filter((o) => o !== u && o.state === 'active' && o.brain?.state === 'fire');
+    const crowded = target !== null && (firing.length >= this.maxShooters + a.extraShooters || (target === w.player && firing.filter((o) => o.brain!.target === target.id).length >= this.maxShooters));
+    if (crowded) { if (!this.pickMove(w, u, b)) this.enter(b, 'ready', a.holdSeconds / this.tempo); return; }
     const safe = target && w.shieldedAt(u, u.radius, target.x, target.z) < Infinity;
     // Keep its head down while rounds are still landing on the cover.
     if (safe && u.suppression >= a.duckAt) return;
@@ -126,14 +141,17 @@ export class WaderAI {
     const g = w.tuning.units.wader.gun, committed = b.cycle > g.interval - g.warning * (1 - a.commitAt);
     const covered = target && w.shieldedAt(u, u.radius, target.x, target.z) < Infinity;
     // It gives up the shot and ducks when the cover it has is worth ducking behind.
-    if (covered && !committed && u.suppression >= a.duckAt) return this.enter(b, 'ready', a.duckSeconds);
+    if (covered && !committed && u.suppression >= a.duckAt) return this.enter(b, 'ready', a.duckSeconds / this.tempo);
     if (!target && b.sinceSeen > a.reactSeconds) return this.enter(b, 'ready', a.reactSeconds);
     this.shoot(w, u, b, target, w.tuning.units.wader.gun.interval);
     if (b.boltsLeft > 0) return;
     b.bursts++;
+    // Shooting at cover gets nowhere, so after a while it walks round it.
+    b.blocked = target?.crouched && w.shieldedAt(target, target.radius, u.x, u.z) < Infinity ? b.blocked + 1 : 0;
+    if (target && b.blocked >= a.flankAfter && this.flank(w, u, b, target)) return;
     const far = b.known && dist(u, b.known) > a.preferred;
     if ((!covered || (far && b.bursts % 2 === 0)) && this.pickMove(w, u, b)) return;
-    this.enter(b, 'ready', a.holdSeconds * w.rng.range(0.7, 1.3));
+    this.enter(b, 'ready', (a.holdSeconds * w.rng.range(0.7, 1.3)) / this.tempo);
   }
 
   /** The shot cycle: a pause, then the muzzle swells for the full warning time, then the bolt. */
@@ -186,6 +204,22 @@ export class WaderAI {
     b.path = path;
     b.goal = best;
     b.stuck = 0;
+    return true;
+  }
+
+  /** Heads for the nearest spot that can see past the cover its target is behind. */
+  private flank(w: World, u: Unit, b: WaderBrain, target: Unit): boolean {
+    const a = w.tuning.units.wader.ai;
+    let best: Vec2 | null = null, near = Infinity;
+    for (const r of [a.flankNear, (a.flankNear + a.flankFar) / 2, a.flankFar]) for (let i = 0; i < 16; i++) {
+      const c = { x: target.x + Math.sin((i / 16) * Math.PI * 2) * r, z: target.z + Math.cos((i / 16) * Math.PI * 2) * r }, walk = dist(c, u) + w.rng.range(0, 2);
+      if (walk >= near || dist(c, u) < 1.5 || !this.nav.open(c) || !w.exposedFrom(target, c)) continue;
+      near = walk; best = c;
+    }
+    const path = best ? this.nav.path(u, best) : [];
+    if (!path.length) return false;
+    this.enter(b, 'advance');
+    b.path = path; b.goal = best; b.cover = best; b.blocked = b.stuck = 0;
     return true;
   }
 

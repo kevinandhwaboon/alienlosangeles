@@ -128,9 +128,9 @@ Suppression makes the squad tactics work, so it must be visible and reliable.
 - The player has 100 health. Health regenerates to 50 after 5 s without damage, and medical supplies restore the rest.
 - At zero health, a Marine goes **down** and bleeds out in 45 s. A visible ring counts down.
 - **Corpsman revive:** 4 s. He picks the safest route, prefers casualties in cover, and asks for smoke when the casualty is exposed.
-- **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s.
+- **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s. In survival, another squadmate also steps in for the player, at the same 8 s.
 - **Drag:** the player can drag a casualty at 45% speed while firing a sidearm. The bleed-out timer pauses while dragging.
-- **If the player goes down,** the corpsman revives them while the squad covers. If the corpsman is also down or dead, the mission fails.
+- **If the player goes down,** the corpsman revives them while the squad covers. If the corpsman is also down or dead, the mission fails. A survival run ends only when nobody is left standing to help.
 - A Marine who bleeds out is gone for the rest of that mission.
 - Smoke blocks alien line of sight for 10 s.
 
@@ -261,7 +261,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 - **Mission 2: Hillside.** Reach a Coast Guard signals technician hiding in a hillside suburb. She has worked out how the light signals are ordered. Introduces the signaler.
 - **Mission 3: Interchange.** Hold a jammed freeway interchange while families cross to the far side on foot. Introduces the anchor gun.
-- **Survival mode.** One arena, endless waves, short resupply breaks. Harder waves add better teamwork and mixed units, not only more health. Local high score. Build after the missions.
+- **Survival mode.** Moved ahead of the missions at the owner's request. One arena at `/survival/`, endless waves, short resupply breaks. Each wave is larger, lets more Waders shoot at once and shortens their pauses. Mixed units join when they exist. The full squad starts every run, and anyone who bleeds out is gone until the next run. Local high score.
 
 ---
 

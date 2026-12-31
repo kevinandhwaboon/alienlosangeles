@@ -4,9 +4,9 @@ A browser squad shooter. `DESIGN.md` is the source of truth: "must" is a require
 
 ## Commands
 
-- `npm run dev`: dev server. Open `/alienlosangeles/` and `/alienlosangeles/sandbox/`
+- `npm run dev`: dev server. Open `/alienlosangeles/`, `/alienlosangeles/survival/` and `/alienlosangeles/sandbox/`
 - `npm test`: rule tests (Vitest, no browser)
-- `npm run e2e`: builds, then opens both pages in Chromium (Playwright)
+- `npm run e2e`: builds, then opens every page in Chromium (Playwright)
 - `npm run build`: type check and production build into `dist/`
 
 A push to `main` runs all of it and deploys to GitHub Pages.

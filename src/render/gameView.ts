@@ -3,15 +3,17 @@ import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
-import type { Frag, SimEvent, Unit } from '../sim/types';
+import type { Frag, Role, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, fragGeometry } from '../units/frag';
-import { marine, pose, type MarineAnim, type MarineModel } from '../units/marine';
+import { marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
 import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
+import { StatusRings } from './statusRings';
 import { Stage } from './stage';
+import { UnitShadows } from './unitShadows';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
 export interface ViewState {
@@ -42,6 +44,10 @@ export class GameView {
   private readonly frags: T.InstancedMesh;
   private readonly marker = new T.Group();
   readonly cone = new AimCone();
+  private readonly rings = new StatusRings();
+  private readonly shadows = new UnitShadows();
+  /** Body parts that cast a shadow, worked out once per model. */
+  private readonly casters = new WeakMap<MarineModel, T.Mesh[]>();
   private readonly from = new T.Vector3();
   private readonly to = new T.Vector3();
   private readonly m = new T.Matrix4();
@@ -70,7 +76,7 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker, this.cone.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.effects.root, this.frags, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -85,7 +91,15 @@ export class GameView {
   private marineFor(u: Unit): MarineModel {
     let m = this.marines.get(u.id);
     if (!m) {
-      m = this.spare.pop() ?? marine('sergeant');
+      const role: Role = u.role ?? 'sergeant', old = this.spare.findIndex((o) => o.role === role);
+      m = old >= 0 ? this.spare.splice(old, 1)[0]! : marine(role);
+      m.ring.visible = false;
+      if (!this.casters.has(m)) {
+        const parts: T.Mesh[] = [], { frag, flash, ring } = m;
+        m.root.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = false; parts.push(o); } });
+        const skip = (o: T.Object3D | null): boolean => o !== null && (o === frag || o === flash || o === ring || skip(o.parent));
+        this.casters.set(m, parts.filter((o) => !skip(o)));
+      }
       this.marines.set(u.id, m);
       this.stage.scene.add(m.root);
     }
@@ -97,9 +111,11 @@ export class GameView {
     this.rig.update(dt, p ? at(p) : this.rig.focus, s.look, s.focusAim, snap);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
+    this.rings.begin();
+    this.shadows.begin();
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
-      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); watched.push(pos); continue; }
+      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
       const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
@@ -113,12 +129,14 @@ export class GameView {
     }
     for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
-    this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera);
+    this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera, this.shadows);
+    this.shadows.end();
 
     this.drawFrags(world, alpha, simDt);
     this.drawBolts(world, alpha, simDt);
     this.frags.instanceMatrix.needsUpdate = true;
 
+    this.rings.end();
     this.drawAim(world, s, p && at(p), dt);
     this.level.updateFades(dt, this.stage.camera.position, watched);
     this.effects.update(simDt, this.stage.camera);
@@ -126,23 +144,32 @@ export class GameView {
     this.stage.render();
   }
 
+  private drawRing(u: Unit, pos: Vec2): void {
+    if (u.state === 'dead') return;
+    if (u.state === 'down') this.rings.add(pos.x, pos.z, 1.05, 0xff5a2b, u.bleed / this.tuning.squad.bleedSeconds, u.revive);
+    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'sergeant'], u.health / u.maxHealth);
+  }
+
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
     const p = world.player, { frag, muzzleHeight } = this.tuning.units;
     if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; return; }
 
     const throwing = p.throwing && !p.throwing.released ? p.throwing.aim : null;
-    const busy = p.sprinting || p.throwing !== null;
+    const busy = !p.aiming || p.sprinting || p.throwing !== null;
     this.cone.update({
       ...pos, yaw: s.heading, spreadDeg: world.spreadDeg(p, s.focusAim), onTarget: s.onTarget,
       strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 || s.fragReady ? 0.35 : 1,
     }, world.boxes, muzzleHeight, dt);
 
     const land = s.fragReady || throwing ? world.fragTarget(p, throwing ?? s.aim) : null;
-    this.marker.visible = s.placing || land !== null;
+    // Where the squad has been told to hold stays marked.
+    const post = world.orders.type === 'hold' ? world.orders.at : null;
+    this.marker.visible = s.placing || land !== null || post !== null;
     if (land) {
       this.marker.position.set(land.to.x, land.floor + 0.04, land.to.z);
       this.effects.dangerRing(land.to.x, land.floor + 0.05, land.to.z, frag.radius, 0.8, 0);
-    } else this.marker.position.set(s.aim.x, 0.04, s.aim.z);
+    } else if (post && !s.placing) this.marker.position.set(post.x, 0.04, post.z);
+    else this.marker.position.set(s.aim.x, 0.04, s.aim.z);
   }
 
   private drawBolts(world: World, alpha: number, simDt: number): void {
@@ -201,6 +228,8 @@ export class GameView {
     m.root.rotation.y = yaw;
     pose(m, world.time, a);
     m.root.updateMatrixWorld(true);
+    for (const part of this.casters.get(m)!) this.shadows.add(part.matrixWorld, part.geometry);
+    if (u !== world.player) return;
     if (u.sprinting && u.travel - this.lastStep > 1.1) { this.lastStep = u.travel; this.effects.footstep(pos.x, pos.z); }
     if (u.travel < this.lastStep) this.lastStep = 0;
   }

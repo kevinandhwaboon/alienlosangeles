@@ -22,6 +22,7 @@ test('the title page opens the sandbox', async ({ page }) => {
   const errors = watch(page);
   await page.goto('');
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Play survival' })).toBeFocused();
   await page.getByRole('link', { name: 'Open the sandbox' }).click();
   await expect(page).toHaveURL(/\/alienlosangeles\/sandbox\//);
   await ready(page);
@@ -35,7 +36,7 @@ test('the sandbox loads the street, survives a refresh, and stays in the draw bu
   await page.reload();
   await ready(page);
   const s = await read(page, (x) => ({ kinds: x.session.world.units.map((u: { kind: string }) => u.kind), ...x.panel.stats() }));
-  expect(s.kinds).toEqual(['marine', 'wader', 'wader', 'wader']);
+  expect(s.kinds).toEqual([...Array(6).fill('marine'), 'wader', 'wader', 'wader']);
   expect(s.calls).toBeLessThan(300);
   expect(s.triangles).toBeLessThan(500_000);
   expect(errors).toEqual([]);
@@ -135,5 +136,29 @@ test('gamepad: hold a frag to aim it, throw on release, and crouch with a press'
   await expect.poll(async () => (await state()).crouched).toBe(false);
   await hold(11, false);
   expect(await state()).toMatchObject({ frags: 1, throwing: false });
+  expect(errors).toEqual([]);
+});
+
+test('survival: the squad turns up, waves come, orders work, and a lost run can be started again', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('survival/?seed=5');
+  await page.waitForFunction(() => (window as any).survival?.session.frames > 2, undefined, { timeout: 60_000 });
+  const see = <T>(fn: (s: any) => T) => page.evaluate(`(${fn.toString()})(window.survival)`) as Promise<T>;
+  expect(await see((s) => s.session.world.squad.length)).toBe(5);
+  await page.keyboard.press('Space');
+  await expect.poll(() => see((s) => s.session.world.orders.type)).toBe('hold');
+  await page.keyboard.press('KeyF');
+  await expect.poll(() => see((s) => s.session.world.orders.type)).toBe('follow');
+
+  // Skip ahead, then lose the whole squad.
+  await see((s) => { s.run.timer = 0; });
+  await expect(page.getByText('Wave 1', { exact: true })).toBeVisible();
+  await expect.poll(() => see((s) => s.session.world.units.filter((u: { kind: string }) => u.kind === 'wader').length)).toBeGreaterThan(0);
+  await see((s) => { const w = s.session.world; for (const u of w.units) if (u.kind === 'marine') w.hurt(u, 1000); });
+  await expect(page.getByRole('heading', { name: 'You reached wave 1' })).toBeVisible({ timeout: 20_000 });
+  expect(await see(() => JSON.parse(localStorage.getItem('saltline.survival')!).wave)).toBe(1);
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await expect(page.getByRole('heading', { name: 'You reached wave 1' })).toBeHidden();
+  expect(await see((s) => [s.run.wave, s.session.world.squad.length, s.session.world.player.state])).toEqual([0, 5, 'active']);
   expect(errors).toEqual([]);
 });

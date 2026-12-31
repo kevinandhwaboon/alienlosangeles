@@ -10,20 +10,21 @@ import { World } from './sim/world';
 import { h } from './ui/dom';
 
 const host = document.getElementById('app')!;
-const link = h('a', { href: `${import.meta.env.BASE_URL}sandbox/`, hidden: true }, 'Open the sandbox');
-const hint = h('p.hint', { hidden: true }, 'On a gamepad, press A.');
+const link = h('a', { href: `${import.meta.env.BASE_URL}survival/` }, 'Play survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Open the sandbox');
+const links = h('div.links', { hidden: true }, link, sandbox);
+const hint = h('p.hint', { hidden: true }, 'On a gamepad, use the D-pad to choose and A to open.');
 const prompt = h('div.prompt-start', {}, 'Press any button');
 host.append(h('section.title', {},
   h('h1', {}, 'SALTLINE'),
-  h('p', {}, 'A Marine squad, a stranded city bus, and something walking out of the surf. The first mission is still being built, but the test street is open.'),
-  prompt, link, hint));
+  h('p', {}, 'A Marine squad, a stranded city bus, and something walking out of the surf. The first mission is still being built. Until then, take the squad out and see how many waves you can hold.'),
+  prompt, links, hint));
 
 let started = false;
 const start = () => {
   if (started) return;
   started = true;
   prompt.hidden = true;
-  link.hidden = hint.hidden = false;
+  links.hidden = hint.hidden = false;
   link.focus();
 };
 window.addEventListener('keydown', start);
@@ -32,10 +33,12 @@ window.addEventListener('pointerdown', start);
 let armed = false;
 const pad = () => {
   const down = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons.some((b) => b.pressed));
+  const step = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons.slice(12, 16).some((b) => b.pressed));
+  if (started && armed && step) { armed = false; (document.activeElement === link ? sandbox : link).focus(); }
   const a = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.buttons[0]?.pressed);
   if (down) start();
   // The press that starts the page must be let go before it can also choose.
-  if (started && armed && a) { armed = false; link.click(); }
+  if (started && armed && a) { armed = false; ((document.activeElement === sandbox ? sandbox : link)).click(); }
   if (started && !down) armed = true;
 };
 

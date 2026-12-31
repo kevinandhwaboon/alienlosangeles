@@ -15,6 +15,9 @@ export interface Level {
   /** Playable half-extent in metres. */
   half: number;
   playerSpawn: Vec2 & { yaw: number };
+  /** Where a survival run begins, and where its waves walk in. */
+  survivalSpawn: Vec2 & { yaw: number };
+  entries: Vec2[];
   caches: Vec2[];
   props: Prop[];
   /** Ground paint: asphalt is the base, slabs sit on top. */

@@ -27,4 +27,6 @@ button { cursor: pointer; }
 .title p { margin: 0; max-width: 34em; }
 .title a, .title .prompt { display: inline-block; padding: calc(16 * var(--u)) calc(30 * var(--u)); background: var(--hot); color: #1b0d06; font-weight: 650; text-decoration: none; }
 .title a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.title .links { display: flex; gap: calc(18 * var(--u)); flex-wrap: wrap; }
+.title a.second { background: #3a4334; color: var(--pale); }
 .title .hint { color: var(--dim); }

@@ -23,6 +23,9 @@ export class Hud {
   private readonly cache = new Map<HTMLElement, string>();
   private device: Device | null = null;
   private age = 0;
+  private squad = false;
+  /** The sandbox panel exists only in the sandbox. */
+  panel = true;
 
   constructor(host: HTMLElement, private readonly input: Input, private readonly tuning: Tuning) {
     this.root = h('div.hud', {}, this.dust, this.hurt,
@@ -35,7 +38,7 @@ export class Hud {
 
   private text(el: HTMLElement, s: string): void { if (this.cache.get(el) !== s) { this.cache.set(el, s); el.textContent = s; } }
 
-  update(world: World, dt: number, extra: string | null): void {
+  update(world: World, dt: number, extra: string | null, standUp: boolean): void {
     const p = world.player, w = p?.weapon;
     if (!p || !w) return;
     const s = this.tuning.weapons[w.id], label = (a: Action) => PROMPTS[this.input.device][a] ?? '';
@@ -56,7 +59,9 @@ export class Hud {
     this.root.classList.toggle('low-ammo', w.reload <= 0 && w.ammo <= s.magazine * 0.25);
     this.root.classList.toggle('low-health', p.health <= 35);
 
-    const msg = p.state === 'down' ? `You're down. Press ${label('interact')} to get back up`
+    const casualty = p.state === 'active' ? world.casualtyNear(p) : null, helper = world.squad.some((u) => u.state === 'active');
+    const msg = p.state !== 'active' ? (p.revive > 0 ? `Hold on. ${Math.round(p.revive * 100)}%` : p.state === 'down' && helper ? `You're down. Help is coming. ${Math.ceil(p.bleed)}` : "You're down") + (standUp ? `. Press ${label('interact')} to get back up` : '')
+      : casualty ? (casualty.revive > 0 ? `Reviving. ${Math.round(casualty.revive * 100)}%` : `Hold ${label('interact')}: revive ${casualty.role && casualty.role !== 'sergeant' ? this.tuning.squad.roles[casualty.role].name.toLowerCase() : 'Marine'}`)
       : world.nearCache(p) ? `${label('interact')}: refill ammo and frags`
       : covered && !p.crouched && p.sinceSuppressed < 2 && w.sinceShot > 1 ? `${label('crouch')}: crouch behind cover`
       : w.ammo === 0 && w.reserve === 0 ? 'Out of ammo. Refill at the green crate' : extra ?? '';
@@ -64,6 +69,7 @@ export class Hud {
     this.prompt.hidden = !msg;
 
     this.age += dt;
+    if (this.squad !== world.squad.length > 0 && !this.squad) { this.squad = !this.squad; this.drawKeys(); }
     if (this.device !== this.input.device) { this.device = this.input.device; this.age = 0; this.drawKeys(); }
     this.keys.classList.toggle('gone', this.age > 14);
     this.padHint.hidden = this.input.padSeen || this.age > 14;
@@ -71,7 +77,7 @@ export class Hud {
 
   private drawKeys(): void {
     const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
-    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to aim it'], [p.reload!, 'Reload'], [p.crouch!, 'Crouch behind low cover'], [p.sprint!, 'Sprint'], [p.panel!, 'Sandbox panel']];
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to aim it'], [p.reload!, 'Reload'], [p.crouch!, 'Crouch behind low cover'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
     this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
   }
   /** Shows the control list again. */

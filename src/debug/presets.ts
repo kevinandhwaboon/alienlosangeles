@@ -9,11 +9,12 @@ const facing = (from: { x: number; z: number }, to: { x: number; z: number }, ex
 
 export const PRESETS: Preset[] = [
   {
-    id: 'default', name: 'Street', about: 'You against three Waders, 18 m up the street',
+    id: 'default', name: 'Street', about: 'You and the squad against three Waders, 18 m up the street',
     setup(w, weapon, s) {
       const p = s.level.playerSpawn;
       s.notice = 'Three Waders are up the street. Pin one with fire, then get behind it';
       w.spawnPlayer(p.x, p.z, p.yaw, weapon);
+      w.spawnSquad(p, p.yaw);
       for (const x of [-3, 0, 3.2]) {
         const at = { x, z: p.z - Math.sqrt(18 ** 2 - x * x) };
         w.spawn('wader', at.x, at.z, facing(at, p));
@@ -27,6 +28,30 @@ export const PRESETS: Preset[] = [
       w.spawnPlayer(p.x, p.z, Math.PI, weapon);
       w.spawn('wader', -1.8, -1.5, 0);
       s.notice = 'Keep shooting until it drops to its knees, then run round behind it';
+    },
+  },
+  {
+    id: 'flank', name: 'Flank', about: 'The squad holds and pins one Wader. You go round',
+    setup(w, weapon, s) {
+      const p = { x: 0, z: 7.6 };
+      w.spawnPlayer(p.x, p.z, Math.PI, weapon);
+      w.spawnSquad(p, Math.PI);
+      w.spawn('wader', -1.8, -1.5, 0);
+      w.orders = { type: 'hold', at: { x: 1, z: 7.4 }, focus: null, number: 1 };
+      s.notice = 'The squad will keep its head down. Go round and finish it';
+    },
+  },
+  {
+    id: 'casualty', name: 'Casualty', about: 'The rifleman is down in the open and two Waders are firing',
+    setup(w, weapon, s) {
+      const p = { x: 1.6, z: 8 };
+      w.spawnPlayer(p.x, p.z, Math.PI, weapon);
+      const rifleman = w.spawnSquad(p, Math.PI).find((u) => u.role === 'rifleman')!;
+      rifleman.x = rifleman.px = -1; rifleman.z = rifleman.pz = 3.6;
+      w.hurt(rifleman, 1000);
+      w.spawn('wader', -2.6, -10.6, 0);
+      w.spawn('wader', 2.4, -9.6, 0);
+      s.notice = 'The rifleman is bleeding out. The corpsman will go, or you can';
     },
   },
   {

@@ -9,6 +9,8 @@ export const arena: Level = {
   name: 'Test street',
   half: 20,
   playerSpawn: { x: 0, z: 12, yaw: Math.PI },
+  survivalSpawn: { x: 1.6, z: 7.8, yaw: Math.PI },
+  entries: [{ x: 0, z: -18.5 }, { x: 0, z: 18.5 }, { x: -14.6, z: -17 }, { x: -14.6, z: 17 }, { x: 17, z: -14 }, { x: 17, z: 15 }],
   caches: [{ x: 5.4, z: 12.5 }],
   slabs: [
     { x: -7.4, z: 0, w: 2.8, d: 40, kind: 'walk' },

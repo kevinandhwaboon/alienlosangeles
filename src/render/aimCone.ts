@@ -31,6 +31,8 @@ export class AimCone {
     g.setAttribute('position', this.points.setUsage(T.DynamicDrawUsage));
     g.setAttribute('local', this.local.setUsage(T.DynamicDrawUsage));
     g.setIndex(index);
+    // Rewritten every frame, so a size worked out once would only mislead.
+    g.boundingSphere = new T.Sphere(new T.Vector3(), 1e3);
     this.mesh = new T.Mesh(g, new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide,
       uniforms: { color: { value: PALE.clone() }, strength: { value: 0 }, narrow: { value: 0 }, slope: { value: 0 } },

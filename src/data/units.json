@@ -11,7 +11,7 @@
     "gun": { "damage": 35, "speed": 18, "interval": 1.05, "warning": 0.6, "spreadDeg": 3.5, "pinnedInterval": 1.7, "maxLead": 1, "range": 24, "fireArcDeg": 35, "boltRadius": 0.12, "suppression": 20 },
     "ai": {
       "sight": 26, "reactSeconds": 0.5, "holdSeconds": 1.1, "burstMin": 3, "burstMax": 5, "duckAt": 7, "duckSeconds": 2.2, "commitAt": 0.5, "forgetSeconds": 3, "senseSeconds": 7,
-      "nearest": 7, "preferred": 10, "farthest": 17, "maxMove": 11, "rushOver": 4, "cutOffSeconds": 6, "repathSeconds": 1.2
+      "nearest": 7, "preferred": 10, "farthest": 17, "maxMove": 11, "rushOver": 4, "maxShooters": 3, "extraShooters": 2, "flankAfter": 2, "flankNear": 5, "flankFar": 11, "cutOffSeconds": 6, "repathSeconds": 1.2
     }
   },
   "frag": {

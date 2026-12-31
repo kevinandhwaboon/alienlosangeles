@@ -10,5 +10,6 @@ export class Rng {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
+  pick<V>(from: readonly V[]): V { return from[Math.floor(this.next() * from.length)]!; }
   range(lo: number, hi: number): number { return lo + (hi - lo) * this.next(); }
 }
