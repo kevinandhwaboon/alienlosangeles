@@ -6,7 +6,7 @@ import type { World } from '../sim/world';
 import { Nav } from './nav';
 
 const freshMate = (): MateBrain => ({
-  path: [], goal: null, cover: null, target: null, patient: null, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true,
+  path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true,
 });
 
 /** Runs the player's squadmates: where to stand, what to shoot, and who needs help. */
@@ -47,8 +47,18 @@ export class SquadAI {
   private one(w: World, u: Unit, b: MateBrain, index: number): void {
     const t = w.tuning.squad;
     b.think -= STEP;
+    b.flashWait = Math.max(0, b.flashWait - STEP);
+    if (u.stun > 0) { w.move(u, 0, 0, t.acceleration); u.sprinting = u.aiming = u.crouched = false; b.target = null; b.seen = 0; return; }
+    if (u.throwing) {
+      // Feet planted, body turned to the throw.
+      w.move(u, 0, 0, t.acceleration);
+      u.sprinting = u.crouched = false;
+      u.yaw = turnToward(u.yaw, u.throwing.yaw, rad(t.turnDegPerSecond) * STEP);
+      return;
+    }
     const fresh = b.order !== w.orders.number, blast = this.blast(w, u);
-    if (fresh || blast || b.think <= 0) {
+    const thought = fresh || blast !== null || b.think <= 0;
+    if (thought) {
       b.order = w.orders.number;
       b.think = t.thinkSeconds * w.rng.range(0.8, 1.2);
       this.choose(w, u, b, index, fresh, blast);
@@ -65,6 +75,7 @@ export class SquadAI {
       return;
     }
 
+    if (thought && u.pouch.flash > 0 && b.flashWait <= 0 && !u.pinned && this.flash(w, u, b)) return;
     const moving = this.walk(w, u, b, blast !== null);
     this.shoot(w, u, b);
     u.crouched = !moving && (u.weapon?.sinceShot ?? 9) > w.tuning.units.cover.standAfterShot && (u.pinned || (w.besideCover(u) && (b.target !== null || u.sinceSuppressed < 3)));
@@ -72,9 +83,21 @@ export class SquadAI {
 
   /* ---------- where to stand ---------- */
 
+  /** The spot of a live grenade this one has to get away from. */
   private blast(w: World, u: Unit): Vec2 | null {
-    const f = w.tuning.units.frag;
-    return w.frags.find((g) => dist(g.to, u) < f.radius + w.tuning.squad.fragMargin)?.to ?? null;
+    return w.frags.find((g) => g.kind !== 'smoke' && dist(g.to, u) < w.tuning.units[g.kind].radius + w.tuning.squad.fragMargin)?.to ?? null;
+  }
+
+  /** Throws a flashbang at a knot of aliens, if no Marine is near enough to be caught by it. */
+  private flash(w: World, u: Unit, b: MateBrain): boolean {
+    const t = w.tuning.squad, awake = w.units.filter((o) => o.faction === 'alien' && o.state === 'active' && o.stun <= 0);
+    const near = (at: Vec2) => awake.filter((o) => dist(o, at) <= t.flashSpread).length;
+    const spots = awake.filter((o) => { const d = dist(o, u); return d >= t.flashNear && d <= t.flashFar && w.clear(u, o); }).sort((a, c) => near(c) - near(a));
+    const at = spots.find((o) => near(o) >= t.flashCluster && !w.units.some((m) => m.kind === 'marine' && m.state === 'active' && dist(m, o) < w.tuning.units.flash.radius + t.fragMargin));
+    if (!at || !w.throwAt(u, 'flash', at)) return false;
+    b.flashWait = t.flashCooldown;
+    w.emit({ type: 'bark', unit: u.id, text: 'Flash out!' });
+    return true;
   }
 
   private choose(w: World, u: Unit, b: MateBrain, index: number, fresh: boolean, blast: Vec2 | null): void {
@@ -87,15 +110,10 @@ export class SquadAI {
       }
       return;
     }
-    // The corpsman does this in half the time. With the corpsman out, whoever is closest steps in.
-    const hurtAny = w.units.some((o) => o.state === 'down'), medic = w.squad.find((o) => o.role === 'corpsman' && o.state === 'active');
-    if (!hurtAny) b.patient = null;
-    else if (medic ? medic === u : this.closest(w, p?.state === 'down' ? p : w.units.find((o) => o.state === 'down')!) === u) {
-      const hurt = w.units.filter((o) => o.state === 'down' && o !== u).sort((a, c) => (a === p ? -1 : c === p ? 1 : a.bleed - c.bleed))[0] ?? null;
-      if (hurt && b.patient !== hurt.id) this.bark(w, u, hurt === p ? 'Coming to you' : 'On my way');
-      b.patient = hurt?.id ?? null;
-      if (hurt) { if (!b.goal || dist(b.goal, hurt) > 0.5 || !b.path.length) this.go(u, b, hurt, null); return; }
-    } else b.patient = null;
+    // Only on the player's order. Left to themselves they would run into the same fire.
+    const sent = w.orders.revive?.helper === u.id ? w.byId(w.orders.revive.patient) : undefined;
+    b.patient = sent?.id ?? null;
+    if (sent) { if (!b.goal || dist(b.goal, sent) > 0.5 || !b.path.length) this.go(u, b, sent, null); return; }
     if (!p) return;
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
@@ -159,10 +177,6 @@ export class SquadAI {
       if (this.nav.open(q)) return q;
     }
     return at;
-  }
-
-  private closest(w: World, to: Unit): Unit | undefined {
-    return w.squad.filter((o) => o.state === 'active').sort((a, b) => dist(a, to) - dist(b, to))[0];
   }
 
   private nearestFoe(w: World, at: Vec2, within: number): Unit | null {

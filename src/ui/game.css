@@ -5,6 +5,7 @@
 .hud .status { position: absolute; left: calc(44 * var(--u)); bottom: calc(40 * var(--u)); width: calc(440 * var(--u)); padding: calc(16 * var(--u)) calc(20 * var(--u)); background: var(--panel); text-shadow: none; }
 .hud .gun { display: flex; align-items: baseline; gap: calc(12 * var(--u)); }
 .hud .ammo { font-size: calc(76 * var(--u)); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hud .reserve, .hud .frags { white-space: nowrap; }
 .hud .reserve { font-size: calc(34 * var(--u)); font-variant-numeric: tabular-nums; }
 .hud .meta { margin-left: auto; text-align: right; display: grid; line-height: 1.2; }
 .hud .health { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(10 * var(--u)); }
@@ -85,6 +86,7 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 
 .with-panel .hud :is(.keys, .pad-hint, .prompt) { display: none; }
 
+.hud .white { position: absolute; inset: 0; opacity: 0; background: #fffdf4; }
 .hud .dust, .hud .hurt { position: absolute; inset: 0; opacity: 0; }
 .hud .dust { background: radial-gradient(ellipse at center, transparent 52%, rgb(176 154 118 / 0.62) 100%); }
 .hud .hurt { background: radial-gradient(ellipse at center, transparent 58%, rgb(150 26 14 / 0.6) 100%); }

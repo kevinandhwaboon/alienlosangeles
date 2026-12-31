@@ -56,7 +56,7 @@ export class Session {
     this.squadHud = new SquadHud(host, this.hud.root, (x, y, z) => this.view.project(x, y, z), this.input);
     this.pause = new PauseMenu(host, this.tuning, {
       resume: () => this.setPaused(false), controls: () => this.hud.remind(),
-      sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; },
+      sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; }, flashes: (on) => { this.hud.flashes = on; },
     });
     this.world = this.createWorld(seed);
     for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.sound.start());
@@ -78,8 +78,7 @@ export class Session {
     this.world.cheats = cheats;
     this.view.reset();
     this.squadHud.reset();
-    this.control.crouch = false;
-    this.control.dropFrag();
+    this.control.reset(Math.PI);
     this.input.clearPresses();
     this.snap = true;
     return this.world;
@@ -103,15 +102,15 @@ export class Session {
     if (this.pause.open) this.pause.update(this.input);
 
     const still = this.pause.open || this.held, wasPaused = this.clock.paused, before = this.world.time;
-    if (still) this.control.dropFrag();
+    if (still) this.control.dropThrow();
     else this.control.update(Math.min(dt, 0.05), this.world);
     this.clock.paused = still || wasPaused;
     this.clock.advance(dt, () => this.step());
     this.clock.paused = wasPaused;
     const simDt = this.world.time - before;
 
-    const { aim, look, onTarget, heading, placing, fragReady } = this.control;
-    this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing, fragReady }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
+    const { aim, look, onTarget, heading, placing } = this.control;
+    this.view.render(this.world, { aim, look, heading, focusAim: this.input.isHeld('focus') && !still, onTarget, showAim: true, placing }, Math.min(dt, 0.05), this.clock.alpha, simDt, this.snap);
     this.snap = false;
     // After the pose, so tracers leave the muzzle where it is drawn.
     for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.squadHud.event(e, this.world); this.hear(e); this.onEvent?.(e); }
@@ -145,6 +144,8 @@ export class Session {
       case 'pinned': return s.pinned();
       case 'pin': return s.pin();
       case 'bounce': return s.bounce(e.force);
+      case 'smoke': return s.smoke();
+      case 'flash': return s.flash();
       case 'throw': return s.throwFrag();
       case 'resupply': case 'revived': return s.resupply();
       case 'wave': return s.wave();

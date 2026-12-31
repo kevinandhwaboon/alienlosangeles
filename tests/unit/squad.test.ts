@@ -49,10 +49,11 @@ describe('casualties', () => {
     run(w, 2);
     expect(m.revive).toBe(0);
   });
-  it('the corpsman runs to the player and revives them in 4 s', () => {
+  it('the corpsman comes when the player calls, and revives them in 4 s', () => {
     const { w } = make(), p = w.spawnPlayer(0, 0, 0, 'rifle');
     w.spawnMate('corpsman', 0, 1, 0);
     w.hurt(p, 1000);
+    w.step({ ...idleCommand(), interact: true });
     run(w, 3.9);
     expect(p.state).toBe('down');
     run(w, 0.8);
@@ -63,10 +64,41 @@ describe('casualties', () => {
     w.hurt(w.spawnMate('corpsman', 6, 6, 0), 1000);
     w.spawnMate('marksman', 0, 1, 0);
     w.hurt(p, 1000);
+    w.step({ ...idleCommand(), interact: true });
     run(w, 7.5);
     expect(p.state).toBe('down');
     run(w, 1.5);
     expect(p.state).toBe('active');
+  });
+  it('nobody goes to a casualty without an order, and the order can be called off', () => {
+    const { w } = make(), help = { ...idleCommand(), order: { type: 'revive' as const, at: { x: 0, z: -9 } } };
+    w.spawnPlayer(0, 0, Math.PI, 'rifle');
+    w.spawnMate('corpsman', 1, 2, 0); w.spawnMate('marksman', -1, 2, 0);
+    const m = w.spawnMate('gunner', 0, -9, 0);
+    w.hurt(m, 1000);
+    run(w, 10);
+    expect([m.revive, w.squad.some((u) => u.state === 'active' && dist(u, m) < 5)]).toEqual([0, false]);
+    w.step(help);
+    expect(w.orders.revive?.patient).toBe(m.id);
+    w.step(help);
+    expect(w.orders.revive).toBeNull();
+    w.step(help);
+    run(w, 9);
+    expect(m.state).toBe('active');
+    expect(w.orders.revive).toBeNull();
+  });
+  it('the rifleman flashes a knot of aliens, but not with a Marine beside them', () => {
+    const go = (friend: boolean) => {
+      const { w, ai } = make(), p = w.spawnPlayer(0, 0, Math.PI, 'rifle');
+      ai.frozen = true;
+      w.spawnMate('rifleman', 1, 1, Math.PI);
+      for (const x of [-1, 1]) { const e = w.spawn('wader', x, -11, 0); e.health = e.maxHealth = 1e6; }
+      if (friend) w.spawn('marine', 0, -9, 0).frozen = true;
+      return { p, flashes: run(w, 5).filter((e) => e.type === 'flash').length };
+    };
+    expect(go(false).flashes).toBe(1);
+    expect(go(false).p.stun).toBe(0);
+    expect(go(true).flashes).toBe(0);
   });
   it('friendly bullets do nothing to the squad, and the player frag does', () => {
     const { w, squadAi } = make(), m = (w.spawnPlayer(0, 0, 0, 'rifle'), w.spawnMate('gunner', 0, 3, 0));
@@ -108,9 +140,9 @@ describe('orders', () => {
   it('leaves the blast area of a frag', () => {
     const { w } = make(), p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), m = w.spawnMate('gunner', 0, -5, 0);
     void p;
-    w.orders = { type: 'hold', at: { x: 0, z: -5 }, focus: null, number: 1 };
+    w.orders = { type: 'hold', at: { x: 0, z: -5 }, focus: null, revive: null, number: 1 };
     run(w, 1);
-    const events = run(w, 2.5, { aim: { x: 0, z: -7 } }, () => { if (w.time < 1.02) w.throwFrag(w.player!, { x: 0, z: -7 }); });
+    const events = run(w, 4, { aim: { x: 0, z: -7 } }, () => { if (w.time < 1.02) w.throwAt(w.player!, 'frag', { x: 0, z: -7 }); });
     expect(events.some((e) => e.type === 'explosion')).toBe(true);
     expect(m.health).toBeGreaterThan(60);
   });

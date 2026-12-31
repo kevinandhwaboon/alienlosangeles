@@ -68,7 +68,7 @@ export class Panel {
     this.s.held = on && !this.keepRunning;
     this.s.host.classList.toggle('with-panel', on);
     this.s.control.placing = on;
-    this.s.control.dropFrag();
+    this.s.control.dropThrow();
     this.s.input.clearPresses();
     if (on && this.s.input.device === 'gamepad') this.nav.focusFirst();
     if (!on) (document.activeElement as HTMLElement | null)?.blur();
@@ -90,7 +90,7 @@ export class Panel {
     this.nav.update(i);
     if (i.take('back')) this.toggle(false);
     // The same buttons mean something else in play.
-    if (i.device === 'gamepad') for (const a of ['frag', 'interact', 'reload', 'crouch', 'order', 'focusFire'] as const) i.take(a);
+    if (i.device === 'gamepad') for (const a of ['frag', 'smoke', 'interact', 'reload', 'crouch', 'holdHere', 'follow', 'focusFire', 'sendHelp'] as const) i.take(a);
   }
 
   load(p: Preset): void {
@@ -187,10 +187,10 @@ export class Panel {
     const c = this.s.world.cheats, names = Object.entries(defaults.weapons).map(([k, v]) => [k as WeaponId, v.name] as [WeaponId, string]);
     return [
       this.check('No damage', c.noDamage, (on) => { this.s.world.cheats.noDamage = on; }),
-      this.check('Unlimited ammo and frags', c.unlimitedAmmo, (on) => { this.s.world.cheats.unlimitedAmmo = on; }),
+      this.check('Unlimited ammo and grenades', c.unlimitedAmmo, (on) => { this.s.world.cheats.unlimitedAmmo = on; }),
       this.select<WeaponId>('Weapon', names, this.weapon, (v) => { this.weapon = v; const { player } = this.s.world; if (player) player.weapon = this.s.world.freshWeapon(v); }),
       this.button('Heal', () => { const p = this.s.world.player; if (p) this.s.world.heal(p); }),
-      this.button('Refill ammo and frags', () => { const { world, tuning } = this.s, p = world.player; if (p) { p.weapon = world.freshWeapon(this.weapon); p.frags = tuning.units.frag.count; } }),
+      this.button('Refill ammo and grenades', () => { const { world } = this.s, p = world.player; if (p) { p.weapon = world.freshWeapon(this.weapon); world.restock(p); } }),
     ];
   }
 
@@ -237,7 +237,10 @@ export class Panel {
     groups['Squad'] = [t.squad as Num, defaults.squad as Num];
     groups['Survival'] = [t.survival as Num, defaults.survival as Num];
     groups['Suppression'] = [t.units.suppression as Num, defaults.units.suppression as Num];
+    groups['Throwing'] = [t.units.throwing as Num, defaults.units.throwing as Num];
     groups['Frag'] = [t.units.frag as Num, defaults.units.frag as Num];
+    groups['Smoke'] = [t.units.smoke as Num, defaults.units.smoke as Num];
+    groups['Flashbang'] = [t.units.flash as Num, defaults.units.flash as Num];
     groups['Sticks and aim assist'] = [t.input as Num, defaults.input as Num];
     const pick = (name: string) => body.replaceChildren(...this.sliders(...groups[name]!));
     pick('Carbine');

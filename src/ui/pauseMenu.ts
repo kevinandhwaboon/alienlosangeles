@@ -3,7 +3,7 @@ import type { Tuning } from '../data';
 import { h } from './dom';
 import { PadNav } from './padNav';
 
-export interface PauseHooks { resume(): void; controls(): void; sound(on: boolean): void; shake(on: boolean): void }
+export interface PauseHooks { resume(): void; controls(): void; sound(on: boolean): void; shake(on: boolean): void; flashes(on: boolean): void }
 
 export class PauseMenu {
   readonly root: HTMLElement;
@@ -21,7 +21,7 @@ export class PauseMenu {
       h('h2', {}, 'Paused'),
       h('button', { onclick: () => hooks.resume() }, 'Resume'),
       h('button', { onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); } }, 'Toggle full screen'),
-      toggle('Sound', hooks.sound), toggle('Screen shake', hooks.shake),
+      toggle('Sound', hooks.sound), toggle('Screen shake', hooks.shake), toggle('Bright flashes', hooks.flashes),
       h('label', {}, 'Gamepad aim assist', h('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(assist.strength), oninput: (e) => { assist.strength = Number((e.target as HTMLInputElement).value); out.textContent = `${Math.round(assist.strength * 100)}%`; } }), out),
       h('button', { onclick: () => { hooks.controls(); hooks.resume(); } }, 'Show controls'),
       h('a', { href: import.meta.env.BASE_URL }, 'Quit to title')));

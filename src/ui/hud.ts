@@ -11,6 +11,9 @@ export class Hud {
   private readonly ammo = h('b.ammo');
   private readonly reserve = h('span.reserve');
   private readonly weapon = h('span.weapon');
+  /** Off for people who cannot take bright flashes. They get a light haze instead. */
+  flashes = true;
+  private readonly white = h('div.white');
   private readonly frags = h('span.frags');
   private readonly stance = h('span.stance');
   private readonly prompt = h('div.prompt');
@@ -28,7 +31,7 @@ export class Hud {
   panel = true;
 
   constructor(host: HTMLElement, private readonly input: Input, private readonly tuning: Tuning) {
-    this.root = h('div.hud', {}, this.dust, this.hurt,
+    this.root = h('div.hud', {}, this.white, this.dust, this.hurt,
       h('div.status', {},
         h('div.gun', {}, this.ammo, this.reserve, h('div.meta', {}, this.weapon, this.frags)),
         h('div.health', {}, h('div.bar', {}, this.fill), this.health, this.stance)),
@@ -45,7 +48,9 @@ export class Hud {
     this.text(this.ammo, w.reload > 0 ? 'Reloading' : String(w.ammo));
     this.text(this.reserve, w.reload > 0 ? '' : world.cheats.unlimitedAmmo ? 'unlimited' : `/ ${w.reserve}`);
     this.text(this.weapon, s.name);
-    this.text(this.frags, `${p.frags} ${p.frags === 1 ? 'frag' : 'frags'}`);
+    this.text(this.frags, `${p.pouch.frag} ${p.pouch.frag === 1 ? 'frag' : 'frags'}, ${p.pouch.smoke} smoke`);
+    const blind = p.stun / this.tuning.units.flash.playerSeconds;
+    this.white.style.opacity = String(Math.min(1, blind * 1.3) * (this.flashes ? 0.9 : 0.25));
     const covered = world.besideCover(p);
     this.text(this.stance, !p.crouched ? '' : covered ? 'In cover' : 'Crouched');
     this.text(this.health, String(Math.ceil(p.health)));
@@ -60,10 +65,11 @@ export class Hud {
     this.root.classList.toggle('low-health', p.health <= 35);
 
     const casualty = p.state === 'active' ? world.casualtyNear(p) : null, helper = world.squad.some((u) => u.state === 'active');
-    const msg = p.state !== 'active' ? (p.revive > 0 ? `Hold on. ${Math.round(p.revive * 100)}%` : p.state === 'down' && helper ? `You're down. Help is coming. ${Math.ceil(p.bleed)}` : "You're down") + (standUp ? `. Press ${label('interact')} to get back up` : '')
+    const msg = p.state !== 'active' ? (p.revive > 0 ? `Hold on. ${Math.round(p.revive * 100)}%` : p.state === 'down' && helper ? (world.orders.revive?.patient === p.id ? `Help is coming. ${Math.ceil(p.bleed)}` : `You're down. ${label('interact')}: call for help. ${Math.ceil(p.bleed)}`) : "You're down") + (standUp ? `. ${label('interact')} also gets you straight up here` : '')
       : casualty ? (casualty.revive > 0 ? `Reviving. ${Math.round(casualty.revive * 100)}%` : `Hold ${label('interact')}: revive ${casualty.role && casualty.role !== 'sergeant' ? this.tuning.squad.roles[casualty.role].name.toLowerCase() : 'Marine'}`)
-      : world.nearCache(p) ? `${label('interact')}: refill ammo and frags`
+      : world.nearCache(p) ? `${label('interact')}: refill ammo and grenades`
       : covered && !p.crouched && p.sinceSuppressed < 2 && w.sinceShot > 1 ? `${label('crouch')}: crouch behind cover`
+      : helper && !world.orders.revive && world.units.some((u) => u.state === 'down') ? `${label('sendHelp')}: send help`
       : w.ammo === 0 && w.reserve === 0 ? 'Out of ammo. Refill at the green crate' : extra ?? '';
     this.text(this.prompt, msg);
     this.prompt.hidden = !msg;
@@ -77,7 +83,7 @@ export class Hud {
 
   private drawKeys(): void {
     const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
-    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to aim it'], [p.reload!, 'Reload'], [p.crouch!, 'Crouch behind low cover'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to throw further'], [p.smoke!, 'Smoke, hold to throw further'], [p.reload!, 'Reload, or put a grenade away'], [p.crouch!, 'Crouch behind low cover'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire'], [p.sendHelp!, 'Squad: send help to a casualty']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
     this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
   }
   /** Shows the control list again. */

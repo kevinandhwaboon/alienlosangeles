@@ -37,7 +37,7 @@ export const PRESETS: Preset[] = [
       w.spawnPlayer(p.x, p.z, Math.PI, weapon);
       w.spawnSquad(p, Math.PI);
       w.spawn('wader', -1.8, -1.5, 0);
-      w.orders = { type: 'hold', at: { x: 1, z: 7.4 }, focus: null, number: 1 };
+      w.orders = { type: 'hold', at: { x: 1, z: 7.4 }, focus: null, revive: null, number: 1 };
       s.notice = 'The squad will keep its head down. Go round and finish it';
     },
   },
@@ -51,7 +51,7 @@ export const PRESETS: Preset[] = [
       w.hurt(rifleman, 1000);
       w.spawn('wader', -2.6, -10.6, 0);
       w.spawn('wader', 2.4, -9.6, 0);
-      s.notice = 'The rifleman is bleeding out. The corpsman will go, or you can';
+      s.notice = 'The rifleman is bleeding out. Cover them with smoke, then go or send help';
     },
   },
   {

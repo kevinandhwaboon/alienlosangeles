@@ -65,18 +65,20 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Aim | Right stick | Mouse |
 | Fire | Right trigger | Left click |
 | Focus aim (tighter spread, slower walk) | Left trigger | Right click |
-| Order: hold at aimed spot | Right bumper, tap | Space |
-| Order: follow me | Right bumper, hold 0.35 s | F |
-| Order: focus fire on aimed target | Left bumper | Q |
-| Machine gunner: suppress area | D-pad up | 1 |
-| Grenadier: launch grenade | D-pad right | 2 |
-| Marksman: priority shot | D-pad down | 3 |
-| Rifleman: rocket | D-pad left | 4 |
+| Order: hold at aimed spot | D-pad up | Space |
+| Order: follow me | D-pad down | F |
+| Order: focus fire on aimed target | Right stick click | Q |
+| Order: send help to the casualty nearest the aimed spot, again to call it off | D-pad right | H |
+| Machine gunner: suppress area | Ability wheel (button to be decided in M3) | 1 |
+| Grenadier: launch grenade | Ability wheel | 2 |
+| Marksman: priority shot | Ability wheel | 3 |
+| Rifleman: rocket | Ability wheel | 4 |
 | Corpsman: smoke | Y | 5 |
-| Throw frag | B | G |
-| Reload | X | R |
-| Interact, revive, drag, resupply | A (hold for revive and drag) | E |
-| Crouch, press again to stand | Right stick click | C |
+| Throw frag, hold to throw further | Right bumper | G |
+| Throw smoke, hold to throw further | Left bumper | T |
+| Reload, or put a held grenade away | X | R |
+| Interact, revive, drag, resupply, call for help when down | A (hold for revive and drag) | E |
+| Crouch, press again to stand | B | C |
 | Sprint | Left stick click | Shift |
 | Pause | Menu | Esc |
 
@@ -84,8 +86,9 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 - Sticks use a radial dead zone (start at 0.15) with an adjustable response curve.
 - Gamepad gets light aim assist: slight slowdown over targets and a small pull within 4° of the aim line. It must be adjustable down to zero.
 - Aim is a line that runs on from the muzzle, not a spot. Show it as a faint cone that covers exactly where the next shots can go, stops at walls, and fades with distance. Focus aim must visibly close it to almost a line. It turns the hot accent colour when a straight shot would hit an enemy.
-- Show a small ground marker only for things that need a spot: thrown grenades (hold to see the landing point and blast radius, release to throw, tap to throw at once) and squad orders. That aimed point is where the aim ray meets the ground or a target.
-- **Known risk:** the D-pad takes the left thumb off movement. Test it in the sandbox. The fallback is holding the left bumper for an ability wheel.
+- Show a small ground marker only for things that need a spot: thrown grenades and squad orders. For an order, that spot is where the aim ray meets the ground or a target.
+- Throwing: the button starts the throw, which must read as pouch, pin, full shoulder coil and swing. The longer the button is held, the further it goes, along the aim direction. An arc and a landing ring must show the path from the press until it leaves the hand, and it must land where they say. A tap is a short toss.
+- **Known risk:** the D-pad takes the left thumb off movement. It holds the squad orders, which are less urgent than abilities. Test it in the sandbox.
 
 ---
 
@@ -101,7 +104,7 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Scoped rifle | Marksman | 90 | 1.1 | 10 | 15 |
 | Shotgun | Player option | 9 × 12 pellets | 1.3 | 7 | 8 |
 
-Player loadout: one primary, two frags, and one extra (two more frags, a spare ammo pouch, or a second smoke for the corpsman).
+Player loadout: one primary, two frags, two smoke grenades, and one extra (two more frags or a spare ammo pouch).
 
 - Bullets are fast tracers resolved by raycast. Alien bolts are slow, visible projectiles the player can dodge.
 - **Friendly fire:** bullets never hurt friendlies or civilians. The player's own explosives do. Squadmates must not fire explosives when a friendly or civilian is in the blast area.
@@ -128,11 +131,13 @@ Suppression makes the squad tactics work, so it must be visible and reliable.
 - The player has 100 health. Health regenerates to 50 after 5 s without damage, and medical supplies restore the rest.
 - At zero health, a Marine goes **down** and bleeds out in 45 s. A visible ring counts down.
 - **Corpsman revive:** 4 s. He picks the safest route, prefers casualties in cover, and asks for smoke when the casualty is exposed.
-- **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s. In survival, another squadmate also steps in for the player, at the same 8 s.
+- **Nobody starts a revive alone.** Squadmates must only go when the player sends them, or calls for help while down. The corpsman goes if able, otherwise whoever is closest, at 8 s. Hold and follow orders call it off.
+- **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s. In survival, the player can also send another squadmate, at the same 8 s.
 - **Drag:** the player can drag a casualty at 45% speed while firing a sidearm. The bleed-out timer pauses while dragging.
-- **If the player goes down,** the corpsman revives them while the squad covers. If the corpsman is also down or dead, the mission fails. A survival run ends only when nobody is left standing to help.
+- **If the player goes down,** they can call the corpsman, who revives them while the squad covers. If the corpsman is also down or dead, the mission fails. A survival run ends only when nobody is left standing to help.
 - A Marine who bleeds out is gone for the rest of that mission.
-- Smoke blocks alien line of sight for 10 s.
+- Smoke blocks alien line of sight for 10 s. Aliens must not shoot into it. The squad's own fire is not affected.
+- **Flashbangs** do no damage. They stun everyone within 5 m who is not behind a wall, aliens and Marines alike: 3.5 s for aliens, 2 s for squadmates, 1.6 s for the player. The rifleman carries two and throws them at groups of aliens by themselves, never with a Marine in range. The white screen can be turned down in the pause menu.
 
 ---
 
@@ -466,7 +471,7 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 | Risk | Plan |
 |---|---|
 | Squad feels useless or steals the fight | Measure damage share in the sandbox. Aim for 35 to 45% |
-| D-pad abilities interrupt movement | Test in M3. Fall back to an ability wheel |
+| D-pad orders interrupt movement | Test in play. Abilities go on a wheel |
 | Grey aliens vanish against concrete | Edge light, shadows and amber lights. Check every new area |
 | Civilians become annoying | Move as one group between safe points, only when called |
 | Losing the corpsman starts a losing spiral | Drag, smoke and player revive. Watch it in playtests |

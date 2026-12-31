@@ -99,43 +99,53 @@ test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ pag
   expect(await read(page, (s) => s.session.world.time)).toBe(time);
   await tap(1);
   await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeHidden();
-  expect(await read(page, (s) => s.session.world.player.frags)).toBe(2);
+  expect(await read(page, (s) => s.session.world.player.pouch.frag)).toBe(2);
   expect(errors).toEqual([]);
 });
 
-test('gamepad: hold a frag to aim it, throw on release, and crouch with a press', async ({ page }) => {
+test('gamepad: hold a frag to throw it further, put it away, throw smoke, and crouch', async ({ page }) => {
   const errors = watch(page);
   await fakePad(page);
   await page.goto('sandbox/?preset=range');
   await ready(page);
   const hold = (i: number, on: boolean) => page.evaluate(`press(${i}, ${on})`);
-  const state = () => read(page, (s) => ({ ready: s.session.control.fragReady, throwing: s.session.world.player.throwing !== null, frags: s.session.world.player.frags, crouched: s.session.world.player.crouched }));
-  await hold(1, true);
-  await expect.poll(async () => (await state()).ready).toBe(true);
-  expect(await state()).toMatchObject({ throwing: false, frags: 2 });
-  await hold(1, false);
+  const state = () => read(page, (s) => { const p = s.session.world.player; return { throwing: p.throwing?.kind ?? null, frags: p.pouch.frag, smokes: p.pouch.smoke, crouched: p.crouched, arc: s.session.view.arc.mesh.visible }; });
+  await hold(5, true);
+  await expect.poll(async () => await state()).toMatchObject({ throwing: 'frag', frags: 2, arc: true });
+  const reach = () => read(page, (s) => { const w = s.session.world, { to } = w.throwTarget(w.player); return Math.hypot(to.x - w.player.x, to.z - w.player.z); });
+  const near = await reach();
+  await expect.poll(reach).toBeGreaterThan(near + 1);
+  await hold(5, false);
   await expect.poll(async () => (await state()).frags).toBe(1);
+  await expect.poll(async () => (await state()).throwing).toBe(null);
+  expect((await state()).arc).toBe(false);
 
-  // A frag held when the panel opens is put away, not thrown.
-  await expect.poll(async () => (await state()).throwing).toBe(false);
-  await hold(1, true);
-  await expect.poll(async () => (await state()).ready).toBe(true);
+  // A grenade held when the panel opens is put away, not thrown.
+  await hold(5, true);
+  await expect.poll(async () => (await state()).throwing).toBe('frag');
   await hold(8, true);
-  await expect.poll(async () => (await state()).ready).toBe(false);
-  await hold(8, false); await hold(1, false);
+  await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeVisible();
+  await hold(8, false); await hold(5, false);
   await expect.poll(() => read(page, (s) => s.session.input.isHeld('frag'))).toBe(false);
   await hold(8, true);
   await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeHidden();
   await hold(8, false);
+  await expect.poll(async () => await state()).toMatchObject({ throwing: null, frags: 1 });
 
-  await hold(11, true);
+  await hold(4, true);
+  await expect.poll(async () => (await state()).throwing).toBe('smoke');
+  await hold(4, false);
+  await expect.poll(() => read(page, (s) => s.session.world.clouds.length), { timeout: 20_000 }).toBe(1);
+  expect(await state()).toMatchObject({ frags: 1, smokes: 1 });
+  await expect.poll(async () => (await state()).throwing).toBe(null);
+
+  await hold(1, true);
   await expect.poll(async () => (await state()).crouched).toBe(true);
-  await hold(11, false);
+  await hold(1, false);
   await expect.poll(() => read(page, (s) => s.session.input.isHeld('crouch'))).toBe(false);
-  await hold(11, true);
+  await hold(1, true);
   await expect.poll(async () => (await state()).crouched).toBe(false);
-  await hold(11, false);
-  expect(await state()).toMatchObject({ frags: 1, throwing: false });
+  await hold(1, false);
   expect(errors).toEqual([]);
 });
 

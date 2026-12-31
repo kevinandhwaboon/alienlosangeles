@@ -75,6 +75,8 @@ export class Sound {
   }
   empty(): void { if (this.ready('empty', 0.15)) this.hiss(3400, 6, 0.2, 0.03); }
   throwFrag(): void { if (this.ready('throw', 0.1)) this.hiss(900, 1, 0.12, 0.18); }
+  smoke(): void { if (this.ready('smoke', 0.2)) { this.tone(180, 70, 0.3, 0.12, 'triangle'); this.hiss(3200, 0.7, 0.22, 2.2); } }
+  flash(): void { if (this.ready('flash', 0.1)) { this.tone(260, 40, 0.8, 0.35); this.hiss(4200, 0.5, 0.8, 0.35); this.tone(3400, 3300, 0.05, 1.4, 'sine', 0.1); } }
   pin(): void { if (this.ready('pin', 0.1)) { this.tone(3100, 2500, 0.07, 0.06, 'triangle'); this.hiss(5200, 5, 0.12, 0.03, 'bandpass', 0.05); } }
   /** A low hum that climbs for exactly as long as the muzzle glows. */
   charge(seconds: number): void { if (this.ready('charge', 0.08)) { const c = this.ctx!, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(330, t + seconds); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.085, t + seconds); g.gain.linearRampToValueAtTime(0.0008, t + seconds + 0.03); o.connect(g).connect(this.out!); o.start(t); o.stop(t + seconds + 0.05); } }

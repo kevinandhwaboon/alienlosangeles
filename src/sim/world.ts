@@ -4,7 +4,7 @@ import { STEP } from '../core/loop';
 import type { Tuning, WeaponId } from '../data';
 import { armorZone, incomingAngleDeg, type ArmorZone } from './armor';
 import { rayBox, rayCircle, rayWalls, resolveCircle, type Box } from './collision';
-import type { Bolt, Frag, MateRole, OrderRequest, PlayerCommand, Role, SimEvent, SquadOrders, Unit, UnitKind, WeaponState } from './types';
+import type { Bolt, Cloud, Frag, MateRole, OrderRequest, PlayerCommand, Role, SimEvent, SquadOrders, ThrowKind, Unit, UnitKind, WeaponState } from './types';
 
 export interface WorldOptions { boxes: Box[]; caches?: Vec2[]; tuning: Tuning; seed: number }
 
@@ -15,11 +15,13 @@ export class World {
   readonly tuning: Tuning;
   readonly rng: Rng;
   units: Unit[] = [];
+  /** Grenades in the air or rolling, of every kind. */
   frags: Frag[] = [];
+  clouds: Cloud[] = [];
   bolts: Bolt[] = [];
   /** Whoever decides for the aliens and the squad each step. Left out, they stand still. */
   readonly minds: ((w: World) => void)[] = [];
-  orders: SquadOrders = { type: 'follow', at: null, focus: null, number: 0 };
+  orders: SquadOrders = { type: 'follow', at: null, focus: null, revive: null, number: 0 };
   player: Unit | null = null;
   time = 0;
   cheats = { noDamage: false, unlimitedAmmo: false };
@@ -57,11 +59,12 @@ export class World {
       state: 'active', stateTime: 0, sinceDamage: Infinity,
       frozen: false, aiming: false, sprinting: false, travel: 0,
       weapon: weapon ? this.freshWeapon(weapon) : null,
-      frags: kind === 'marine' ? this.tuning.units.frag.count : 0,
+      pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
       suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
       bleed: 0, revive: 0, tendedBy: null,
     };
     this.units.push(u);
+    this.restock(u);
     return u;
   }
 
@@ -108,6 +111,7 @@ export class World {
       u.px = u.x; u.pz = u.z; u.pyaw = u.yaw;
       u.stateTime += STEP; u.sinceDamage += STEP;
       if (u.weapon) this.tickWeapon(u.weapon, u);
+      u.stun = Math.max(0, u.stun - STEP);
       if (u.throwing) this.tickThrow(u);
       this.calm(u);
       this.mend(u);
@@ -119,6 +123,7 @@ export class World {
     this.separate();
     this.stepBolts();
     this.stepFrags();
+    this.stepClouds();
     const keep = this.tuning.units.wader.removeBodyAfter;
     if (this.units.some((u) => u.state === 'dead' && u !== this.player && u.stateTime > keep)) {
       this.units = this.units.filter((u) => u.state !== 'dead' || u === this.player || u.stateTime <= keep);
@@ -127,8 +132,14 @@ export class World {
 
   private stepPlayer(p: Unit, c: PlayerCommand): void {
     const t = this.tuning.units.marine;
-    if (p.state !== 'active') { p.vx = p.vz = 0; p.sprinting = false; return; }
+    if (p.state !== 'active') {
+      p.vx = p.vz = 0; p.sprinting = false;
+      // Down, but still able to shout.
+      if (p.state === 'down' && (c.interact || c.order?.type === 'revive') && this.orders.revive?.patient !== p.id) this.order(p, { type: 'revive', at: p });
+      return;
+    }
     if (c.order) this.order(p, c.order);
+    if (p.stun > 0) c = { ...c, fire: false, focus: false, sprint: false, hold: p.throwing?.letGo === false ? c.hold : null, tend: false, reload: false };
 
     // Both hands are busy on a casualty: no walking and no shooting until the button is let go.
     const casualty = c.tend ? this.casualtyNear(p) : null;
@@ -145,18 +156,22 @@ export class World {
     const mx = c.moveX * k, mz = c.moveZ * k, moving = len > 0.01;
     // Firing always beats sprinting, so the trigger never feels dead.
     p.sprinting = c.sprint && moving && !c.fire && !c.focus && !c.crouch && !p.throwing;
-    const speed = p.sprinting ? t.sprintSpeed : c.focus ? t.focusSpeed : c.crouch ? t.crouchSpeed : t.walkSpeed;
+    const speed = p.stun > 0 ? this.tuning.units.flash.stunnedSpeed : p.sprinting ? t.sprintSpeed : p.throwing ? this.tuning.units.throwing.walkSpeed : c.focus ? t.focusSpeed : c.crouch ? t.crouchSpeed : t.walkSpeed;
     this.move(p, mx * speed, mz * speed, t.acceleration);
 
-    // The body stays turned to the throw until the grenade has left the hand.
-    const at = p.throwing && !p.throwing.released ? p.throwing.aim : c.aim;
-    const ax = at.x - p.x, az = at.z - p.z;
+    const ax = c.aim.x - p.x, az = c.aim.z - p.z;
     const want = p.sprinting ? yawOf(mx, mz) : Math.hypot(ax, az) > 0.2 ? yawOf(ax, az) : p.yaw;
     p.yaw = turnToward(p.yaw, want, rad(t.turnDegPerSecond) * STEP);
     p.aiming = !p.sprinting;
 
     if (c.reload) this.startReload(p);
-    if (c.frag) this.throwFrag(p, c.aim);
+    if (c.putAway && p.throwing && !p.throwing.letGo) p.throwing = null;
+    if (c.hold && !p.throwing) this.startThrow(p, c.hold);
+    const throwing = p.throwing;
+    if (throwing && throwing.swing < 0) {
+      throwing.yaw = Math.hypot(ax, az) > 0.2 ? yawOf(ax, az) : p.yaw;
+      if (!throwing.letGo) { throwing.held += STEP; throwing.letGo = c.hold !== throwing.kind; }
+    }
     if (c.interact) this.resupply(p);
     if (c.fire) this.fire(p, c.focus, Math.hypot(ax, az) > 0.2 ? want : p.yaw);
 
@@ -213,6 +228,9 @@ export class World {
     const s = this.orders, squad = this.squad.filter((u) => u.state === 'active').sort((a, b) => dist(a, p) - dist(b, p)), first = squad[0];
     if (!first) return;
     let text = 'On you';
+    if (o.type === 'revive') return this.sendHelp(p, o.at);
+    // Any other place to be calls off a rescue.
+    if (o.type !== 'focus') s.revive = null;
     if (o.type === 'follow') { s.type = 'follow'; s.at = null; s.focus = null; }
     else if (o.type === 'hold') { s.type = 'hold'; s.at = { x: o.at.x, z: o.at.z }; s.focus = null; text = 'Moving'; }
     else {
@@ -225,7 +243,24 @@ export class World {
     this.events.push({ type: 'bark', unit: first.id, text });
   }
 
+  /** Sends one squadmate to the casualty nearest the aimed spot, or calls them off if they are already going. */
+  private sendHelp(p: Unit, at: Vec2): void {
+    const s = this.orders, down = this.units.filter((u) => u.state === 'down');
+    const patient = p.state === 'down' ? p : down.sort((a, b) => dist(a, at) - dist(b, at))[0];
+    const able = this.squad.filter((u) => u.state === 'active'), say = (u: Unit | undefined, text: string) => { if (u) this.events.push({ type: 'bark', unit: u.id, text }); };
+    if (!patient) return say(able.sort((a, b) => dist(a, p) - dist(b, p))[0], 'Nobody is down');
+    // The corpsman works twice as fast. Without one, whoever is closest goes.
+    const helper = able.find((u) => u.role === 'corpsman') ?? able.sort((a, b) => dist(a, patient) - dist(b, patient))[0];
+    if (!helper) return;
+    s.number++;
+    if (s.revive?.patient === patient.id) { s.revive = null; return say(helper, 'Staying back'); }
+    s.revive = { helper: helper.id, patient: patient.id };
+    say(helper, patient === p ? 'Coming to you' : 'On my way');
+  }
+
   private tickOrders(): void {
+    const r = this.orders.revive;
+    if (r && (this.byId(r.helper)?.state !== 'active' || this.byId(r.patient)?.state !== 'down')) this.orders.revive = null;
     const f = this.orders.focus;
     if (!f) return;
     f.left -= STEP;
@@ -268,6 +303,23 @@ export class World {
     const d = dist(a, b);
     return d < 0.01 || rayWalls(a.x, a.z, (b.x - a.x) / d, (b.z - a.z) / d, this.boxes, this.tuning.units.muzzleHeight, d) >= d;
   }
+
+  /** How far a cloud reaches right now. */
+  cloudRadius(c: Cloud): number {
+    const s = this.tuning.units.smoke;
+    return s.radius * Math.min(1, c.age / s.growSeconds, Math.max(0, (s.growSeconds + s.seconds + s.fadeSeconds - c.age) / s.fadeSeconds));
+  }
+
+  /** True when smoke hides one point from another. */
+  smoked(a: Vec2, b: Vec2): boolean {
+    const d = dist(a, b);
+    if (d <= this.tuning.units.smoke.seeWithin) return false;
+    const dx = (b.x - a.x) / d, dz = (b.z - a.z) / d;
+    return this.clouds.some((c) => rayCircle(a.x, a.z, dx, dz, c, this.cloudRadius(c)) < d);
+  }
+
+  /** What an alien can see: nothing tall in the way, and no smoke. */
+  sees(a: Vec2, b: Vec2): boolean { return this.clear(a, b) && !this.smoked(a, b); }
 
   suppress(u: Unit, amount: number, from?: Vec2): void {
     if (u.state !== 'active') return;
@@ -469,6 +521,7 @@ export class World {
     u.suppression = 0;
     if (u.weapon) u.weapon.reload = 0;
     u.throwing = null;
+    u.stun = 0;
     u.bleed = this.tuning.squad.bleedSeconds; u.revive = 0; u.tendedBy = null;
     this.events.push({ type: u.state === 'down' ? 'down' : 'death', unit: u.id });
   }
@@ -481,42 +534,55 @@ export class World {
 
   /* ---------- frags and supplies ---------- */
 
-  /** Starts a throw. The grenade leaves the hand after the wind-up, and is not spent until it does. */
-  throwFrag(u: Unit, aim: Vec2): boolean {
-    if (u.frags <= 0 || u.throwing || u.state !== 'active') return false;
-    u.throwing = { time: 0, aim: { x: aim.x, z: aim.z }, released: false };
-    this.events.push({ type: 'pin', unit: u.id });
+  /** Fills the pouches with what this Marine carries. */
+  restock(u: Unit): void {
+    if (u.kind !== 'marine') return;
+    const t = this.tuning.units;
+    if (u.role === 'rifleman') u.pouch.flash = Math.max(u.pouch.flash, t.flash.count);
+    else if (u.role === null || u.role === 'sergeant') { u.pouch.frag = Math.max(u.pouch.frag, t.frag.count); u.pouch.smoke = Math.max(u.pouch.smoke, t.smoke.count); }
+  }
+
+  /** Reaches for a grenade. It is not spent until it leaves the hand. */
+  startThrow(u: Unit, kind: ThrowKind): boolean {
+    if (u.pouch[kind] <= 0 || u.throwing || u.state !== 'active' || u.stun > 0) return false;
+    u.throwing = { kind, time: 0, swing: -1, held: 0, letGo: false, released: false, yaw: u.yaw, reach: null };
+    return true;
+  }
+
+  /** A throw at a chosen spot, with nothing to hold. */
+  throwAt(u: Unit, kind: ThrowKind, at: Vec2): boolean {
+    if (!this.startThrow(u, kind)) return false;
+    Object.assign(u.throwing!, { letGo: true, yaw: yawOf(at.x - u.x, at.z - u.z), reach: dist(u, at) });
     return true;
   }
 
   private tickThrow(u: Unit): void {
-    const t = u.throwing!, f = this.tuning.units.frag;
-    t.time += STEP;
-    if (!t.released && t.time >= f.windUp) { t.released = true; this.releaseFrag(u, t.aim); }
-    if (t.time >= f.windUp + f.followThrough) u.throwing = null;
+    const t = u.throwing!, f = this.tuning.units.throwing, ready = f.draw + f.pin + f.coil, before = t.time;
+    t.time = Math.min(ready, t.time + STEP);
+    if (before < f.draw && t.time >= f.draw) this.events.push({ type: 'pin', unit: u.id });
+    if (t.swing < 0) { if (t.letGo && t.time >= ready) t.swing = 0; return; }
+    t.swing += STEP;
+    if (!t.released && t.swing >= f.swing) { t.released = true; this.release(u); }
+    if (t.swing >= f.swing + f.follow) u.throwing = null;
   }
 
-  /** Where a frag thrown at a point would come to rest. */
-  fragTarget(u: Unit, aim: Vec2): { to: Vec2; floor: number; reach: number; sx: number; sz: number } {
-    const f = this.tuning.units.frag;
-    const dx = aim.x - u.x, dz = aim.z - u.z, want = Math.min(Math.hypot(dx, dz), f.maxThrow);
-    const yaw = want > 0.01 ? yawOf(dx, dz) : u.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw);
+  /** Where the grenade in hand would come to rest if it were thrown now. */
+  throwTarget(u: Unit): { to: Vec2; land: Vec2; floor: number; flight: number } {
+    const f = this.tuning.units.throwing, t = u.throwing!, sx = Math.sin(t.yaw), sz = Math.cos(t.yaw);
+    const want = Math.min(f.maxThrow, t.reach ?? lerp(f.minThrow, f.maxThrow, Math.min(1, t.held / f.chargeSeconds)));
     // It clears low cover but stops short of walls.
     const reach = Math.max(0, Math.min(want, rayWalls(u.x, u.z, sx, sz, this.boxes, f.arcHeight, Infinity) - 0.2));
-    const to = { x: u.x + sx * reach, z: u.z + sz * reach };
-    return { to, floor: this.floorAt(to), reach, sx, sz };
-  }
-
-  private releaseFrag(u: Unit, aim: Vec2): void {
-    const f = this.tuning.units.frag, { to, floor, reach, sx, sz } = this.fragTarget(u, aim);
-    if (!this.cheats.unlimitedAmmo) u.frags--;
+    const to = { x: u.x + sx * reach, z: u.z + sz * reach }, floor = this.floorAt(to);
     // It touches down a little early and rolls the rest, unless something is in the way.
     let roll = Math.min(reach * f.rollShare, f.maxRoll);
     if (floor > 0 || rayWalls(to.x, to.z, -sx, -sz, this.boxes, 0.15, roll) < roll) roll = 0;
-    this.frags.push({
-      ownerId: u.id, from: { x: u.x, z: u.z }, land: { x: to.x - sx * roll, z: to.z - sz * roll }, to, floor,
-      x: u.x, y: f.releaseHeight, z: u.z, px: u.x, py: f.releaseHeight, pz: u.z, age: 0, flight: Math.max(f.minFlight, reach / f.speed),
-    });
+    return { to, land: { x: to.x - sx * roll, z: to.z - sz * roll }, floor, flight: Math.max(f.minFlight, reach / f.speed) };
+  }
+
+  private release(u: Unit): void {
+    const f = this.tuning.units.throwing, kind = u.throwing!.kind, { to, land, floor, flight } = this.throwTarget(u);
+    if (!this.cheats.unlimitedAmmo) u.pouch[kind]--;
+    this.frags.push({ kind, ownerId: u.id, from: { x: u.x, z: u.z }, land, to, floor, x: u.x, y: f.releaseHeight, z: u.z, px: u.x, py: f.releaseHeight, pz: u.z, age: 0, flight });
     this.events.push({ type: 'throw', unit: u.id });
   }
 
@@ -528,8 +594,9 @@ export class World {
   }
 
   private stepFrags(): void {
-    const f = this.tuning.units.frag, rest = 0.1;
+    const f = this.tuning.units.throwing, rest = 0.1;
     for (const g of this.frags) {
+      const fuse = this.tuning.units[g.kind].fuse;
       g.px = g.x; g.py = g.y; g.pz = g.z;
       const before = g.age;
       g.age += STEP;
@@ -538,16 +605,42 @@ export class World {
         g.x = lerp(g.from.x, g.land.x, k); g.z = lerp(g.from.z, g.land.z, k);
         g.y = lerp(f.releaseHeight, g.floor + rest, k) + f.arcHeight * 4 * k * (1 - k);
       } else {
-        const k = Math.min(1, (g.age - g.flight) / f.fuse), slide = 1 - (1 - k) ** 2;
+        const k = Math.min(1, (g.age - g.flight) / fuse), slide = 1 - (1 - k) ** 2;
         g.x = lerp(g.land.x, g.to.x, slide); g.z = lerp(g.land.z, g.to.z, slide);
         // Two hops, the second a third as high, then it lies still.
         const hop = (from: number, to: number, high: number) => { const q = (k - from) / (to - from); return q > 0 && q < 1 ? high * 4 * q * (1 - q) : 0; };
         g.y = g.floor + rest + hop(0, 0.42, f.bounceHeight) + hop(0.42, 0.68, f.bounceHeight / 3);
-        for (const at of [0, 0.42, 0.68]) if (before < g.flight + at * f.fuse && g.age >= g.flight + at * f.fuse) this.events.push({ type: 'bounce', x: g.x, y: g.floor, z: g.z, force: 1 - at });
+        for (const at of [0, 0.42, 0.68]) if (before < g.flight + at * fuse && g.age >= g.flight + at * fuse) this.events.push({ type: 'bounce', x: g.x, y: g.floor, z: g.z, force: 1 - at });
       }
-      if (g.age >= g.flight + f.fuse) this.explode(g.to.x, g.to.z);
+      if (g.age >= g.flight + fuse) this.goOff(g);
     }
-    this.frags = this.frags.filter((g) => g.age < g.flight + f.fuse);
+    this.frags = this.frags.filter((g) => g.age < g.flight + this.tuning.units[g.kind].fuse);
+  }
+
+  private goOff(g: Frag): void {
+    if (g.kind === 'frag') this.explode(g.to.x, g.to.z);
+    else if (g.kind === 'flash') this.flashbang(g.to.x, g.to.z);
+    else { this.clouds.push({ x: g.to.x, z: g.to.z, floor: g.floor, age: 0 }); this.events.push({ type: 'smoke', x: g.to.x, z: g.to.z }); }
+  }
+
+  private stepClouds(): void {
+    const s = this.tuning.units.smoke, life = s.growSeconds + s.seconds + s.fadeSeconds;
+    for (const c of this.clouds) c.age += STEP;
+    if (this.clouds.some((c) => c.age >= life)) this.clouds = this.clouds.filter((c) => c.age < life);
+  }
+
+  /** Stuns everyone near who has a line to it, friend or not. Closer lasts longer. */
+  flashbang(x: number, z: number): void {
+    const f = this.tuning.units.flash;
+    this.events.push({ type: 'flash', x, z });
+    for (const u of this.units) {
+      const d = Math.max(0, dist(u, { x, z }) - u.radius);
+      if (u.state !== 'active' || d > f.radius || !this.clear({ x, z }, u)) continue;
+      const full = u.kind === 'wader' ? f.alienSeconds : u === this.player ? f.playerSeconds : f.marineSeconds;
+      u.stun = Math.max(u.stun, full * lerp(1, f.edge, d / f.radius));
+      u.sprinting = u.crouched = false;
+      if (u.throwing && !u.throwing.letGo) u.throwing = null;
+    }
   }
 
   /** Explosions ignore armor and hurt everyone, friendlies included. Tall walls stop them. */
@@ -573,7 +666,8 @@ export class World {
     if (!u.weapon || !this.nearCache(u)) return;
     const s = this.tuning.weapons[u.weapon.id];
     u.weapon.reserve = s.magazine * s.spareMagazines;
-    u.frags = Math.max(u.frags, this.tuning.units.frag.count);
+    // The crate has enough for everyone.
+    for (const o of this.units) if (o === u || o.state === 'active') this.restock(o);
     this.events.push({ type: 'resupply', unit: u.id });
   }
 }

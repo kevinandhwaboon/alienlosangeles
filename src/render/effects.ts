@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-const RING = new T.Color(0xff5a2b);
+const RING = new T.Color(0xff5a2b), CALM = new T.Color(0xf2eadb);
 const MAX = 900, TRACERS = 96, DECALS = 24;
 
 interface Decal { x: number; y: number; z: number; from: number; to: number; age: number; life: number; hold: number; color: T.Color; alpha: number; glow: number; ring: number }
@@ -31,7 +31,7 @@ export class Effects {
   private readonly decals: Decal[] = [];
   private readonly flat = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
   /** Rings drawn for this frame only. */
-  private readonly rings: { x: number; y: number; z: number; size: number; alpha: number }[] = [];
+  private readonly rings: { x: number; y: number; z: number; size: number; alpha: number; color: T.Color }[] = [];
   private readonly streaks: T.InstancedMesh;
   private readonly tracers: Tracer[] = [];
   private readonly m = new T.Matrix4();
@@ -156,7 +156,11 @@ export class Effects {
   /** Shows how far the blast reaches while the fuse burns. Call every frame. */
   dangerRing(x: number, y: number, z: number, radius: number, alpha: number, burned: number): void {
     const beat = 0.5 + 0.5 * Math.cos(burned * burned * 40);
-    this.rings.push({ x, y, z, size: radius * 2, alpha: alpha * (0.35 + 0.4 * beat) });
+    this.rings.push({ x, y, z, size: radius * 2, alpha: alpha * (0.35 + 0.4 * beat), color: RING });
+  }
+  /** A steady outline of something harmless, such as where smoke will spread. */
+  paleRing(x: number, y: number, z: number, radius: number, alpha: number): void {
+    this.rings.push({ x, y, z, size: radius * 2, alpha, color: CALM });
   }
   lever(x: number, y: number, z: number): void {
     this.puff({ x, y, z, color: 0xb9b8a8, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 3, size: 0.09, life: 0.7, gravity: 11 });
@@ -165,6 +169,14 @@ export class Effects {
     for (let i = 0; i < 5; i++) this.puff({ x, y: y + 0.06, z, color: 0xc9b795, vx: (Math.random() - 0.5) * 2 * force, vz: (Math.random() - 0.5) * 2 * force, vy: 0.4, size: 0.2, grow: 0.9, life: 0.4, alpha: 0.32 * force, drag: 3 });
   }
 
+  /** A hard white pop with no debris: this one does not kill. */
+  flashbang(x: number, z: number, radius: number): void {
+    this.puff({ x, y: 0.9, z, color: 0xffffff, size: radius * 1.2, grow: radius * 3, life: 0.16, glow: 1 });
+    this.puff({ x, y: 0.9, z, color: 0xdfe9ff, size: radius * 0.5, grow: radius, life: 0.4, alpha: 0.7, glow: 1 });
+    for (let i = 0; i < 16; i++) this.puff({ x, y: 0.5, z, color: 0xffffff, vx: Math.cos(i * 0.393) * 9, vz: Math.sin(i * 0.393) * 9, vy: 1.5, size: 0.12, life: 0.35, glow: 1, drag: 3 });
+    for (let i = 0; i < 6; i++) this.puff({ x, y: 0.4, z, color: 0xd8d4cb, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 0.8, size: 0.6, grow: 1.4, life: 0.9, alpha: 0.35, drag: 2, delay: 0.1 });
+    this.decal({ x, z, color: 0xffffff, from: 1, to: radius * 2, life: 0.3, alpha: 0.8, glow: 1, ring: 0.08 });
+  }
   explosion(x: number, z: number, radius: number): void {
     const any = (k: number) => (Math.random() - 0.5) * 2 * k;
     this.flash.position.set(x, 2, z);
@@ -227,7 +239,7 @@ export class Effects {
       lay(d.x, d.y, d.z, d.from + (d.to - d.from) * (1 - (1 - k) ** 2), d.color, d.alpha * fade, d.glow, d.ring);
       i++;
     }
-    for (const r of this.rings) lay(r.x, r.y, r.z, r.size, RING, r.alpha, 0, 0.035);
+    for (const r of this.rings) lay(r.x, r.y, r.z, r.size, r.color, r.alpha, 0, 0.035);
     this.rings.length = 0;
     this.flats.count = n;
     this.flats.visible = n > 0;
