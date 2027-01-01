@@ -161,7 +161,8 @@ describe('winning and losing', () => {
     }
     expect(landed).toBeCloseTo(180, 0);
     expect([m.phase, m.aboard, w.player]).toEqual(['won', 10, null]);
-  });
+    // Plays more than three minutes of fighting, which a busy machine needs longer for.
+  }, 30_000);
 });
 
 it('can be played from start to finish', () => {

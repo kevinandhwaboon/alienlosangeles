@@ -130,3 +130,6 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .hud.riding :is(.status, .keys, .pad-hint, .squad) { visibility: hidden; }
 .hud.riding .radio { bottom: calc(130 * var(--u)); }
 .hud.riding .prompt { bottom: calc(50 * var(--u)); }
+.frame-rate { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 6; display: flex; gap: calc(10 * var(--u)); margin: 0; padding: calc(3 * var(--u)) calc(16 * var(--u)); background: var(--panel); pointer-events: none; white-space: nowrap; font-size: calc(24 * var(--u)); font-variant-numeric: tabular-nums; }
+.frame-rate dt { color: var(--dim); }
+.frame-rate dd { margin: 0 calc(10 * var(--u)) 0 0; font-weight: 600; }

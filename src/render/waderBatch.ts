@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { UnitShadows } from './unitShadows';
+import { send } from './upload';
 import { haloTex, poseW, wader, type WaderState } from '../units/wader';
 
 /** Per-alien animation memory. The model itself is shared. */
@@ -49,6 +50,9 @@ export class WaderBatch {
     this.root.add(this.halo);
   }
 
+  /** The parts that cast a shadow. */
+  get casters(): T.BufferGeometry[] { return this.slots.filter((s) => s.shadow).flatMap((s) => s.sources.map((o) => (o as T.Mesh).geometry)); }
+
   static anim(id: number): WaderAnim { return { ph: id * 1.37, y: 1.13, rx: 0, rz: 0, yaw: -0.35, state: 'ready' }; }
 
   update(list: readonly WaderPlacement[], t: number, dt: number, camera: T.Camera, shadows: UnitShadows): void {
@@ -80,8 +84,7 @@ export class WaderBatch {
     for (const s of [...this.slots.map((x) => ({ m: x.mesh, k: x.sources.length })), { m: this.halo, k: 2 }]) {
       s.m.count = n * s.k;
       s.m.visible = n > 0;
-      s.m.instanceMatrix.needsUpdate = true;
-      if (s.m.instanceColor) s.m.instanceColor.needsUpdate = true;
+      send(s.m.count, s.m.instanceMatrix, s.m.instanceColor);
     }
   }
 

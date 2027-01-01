@@ -11,11 +11,14 @@ export class HueyView {
   private lastX = 0;
   private lastZ = 0;
 
+  /** Builds it ahead of time, so nobody waits when it arrives. */
+  prepare(): void { if (!this.model) this.root.add((this.model = huey()).root); }
+
   update(h: Huey | null, dt: number, fx: Effects, rig: CameraRig): void {
     this.root.visible = h !== null && h.phase !== 'away';
     if (!h || !this.root.visible) return;
-    if (!this.model) this.root.add((this.model = huey()).root);
-    const { root, main, tail } = this.model;
+    this.prepare();
+    const { root, main, tail } = this.model!;
     if (dt > 0) {
       // It leans the way it is going.
       const vx = (h.x - this.lastX) / dt, vz = (h.z - this.lastZ) / dt, along = vx * Math.sin(h.yaw) + vz * Math.cos(h.yaw), k = 1 - Math.exp(-2.5 * dt);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { Pacing } from '../core/pacing';
 import type { Tuning } from '../data';
 
 /** Renderer, lights and haze. Knows nothing about the game. */
@@ -8,13 +9,13 @@ export class Stage {
   readonly camera: T.PerspectiveCamera;
   readonly sun = new T.DirectionalLight(0xffe2bd, 3.3);
   autoResolution = true;
-  /** Share of full resolution being drawn, 0.7 to 1. */
+  readonly pacing: Pacing;
+  /** Share of full resolution being drawn. */
   resolution = 1;
   private drawn = false;
-  private slowFor = 0;
-  private fastFor = 0;
 
-  constructor(readonly host: HTMLElement, private readonly tuning: Tuning) {
+  constructor(readonly host: HTMLElement, tuning: Tuning) {
+    this.pacing = new Pacing(tuning.sandbox.pacing);
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
@@ -60,20 +61,18 @@ export class Stage {
     this.sun.position.set(sx - 22, 24, sz + 11);
   }
 
-  /** Drops the 3D resolution when frames run slow. The interface is HTML, so it stays sharp. */
+  /** Call on every screen refresh, before any work. False means skip this one. */
+  due(ms: number): boolean { return !this.autoResolution || this.pacing.tick(ms); }
+
+  /** Draws the 3D picture smaller when frames run late. The interface is HTML, so it stays sharp. */
   adapt(frameSeconds: number): void {
-    const a = this.tuning.sandbox.autoResolution, ms = frameSeconds * 1000;
-    if (!this.autoResolution || ms > 250) return;
-    this.slowFor = ms > a.slowFrameMs ? this.slowFor + frameSeconds : Math.max(0, this.slowFor - frameSeconds * 2);
-    this.fastFor = ms < a.fastFrameMs ? this.fastFor + frameSeconds : 0;
-    if (this.slowFor > a.checkSeconds && this.resolution > a.min) this.setResolution(Math.max(a.min, this.resolution - a.step));
-    // Climb back far more slowly than it dropped, so it does not flicker between two sizes.
-    else if (this.fastFor > a.checkSeconds * 6 && this.resolution < 1) this.setResolution(Math.min(1, this.resolution + a.step));
+    if (!this.autoResolution) return;
+    this.pacing.drew(frameSeconds * 1000);
+    if (this.pacing.resolution !== this.resolution) this.setResolution(this.pacing.resolution);
   }
 
   setResolution(r: number): void {
     this.resolution = r;
-    this.slowFor = this.fastFor = 0;
     this.resize();
   }
 

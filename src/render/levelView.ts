@@ -123,6 +123,9 @@ export class LevelView {
     }
   }
 
+  /** Turns every fading thing see-through or solid at once. Only for getting both looks ready. */
+  setFaded(on: boolean): void { for (const f of this.faders) { const m = f.mesh.material; m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } }
+
   /* ---------- ground ---------- */
 
   private ground(): void {

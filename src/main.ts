@@ -54,11 +54,12 @@ const backdrop = () => {
   world.spawn('wader', 2.6, -7.6, -0.3);
   world.spawn('wader', -3.2, -8.2, 0.4);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let last = performance.now();
+  let last = performance.now(), seen = last;
   view.stage.renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
     pad();
+    if (!view.stage.due(now - seen)) { seen = now; return; }
+    seen = last = now;
     if (!calm) world.time += dt;
     const t = world.time * 0.12;
     view.render(world, { aim: { x: 0, z: 0 }, look: { x: Math.sin(t) * 0.5, z: -0.5 }, heading: 0, focusAim: false, onTarget: false, showAim: false, placing: false }, dt, 1, calm ? 0 : dt);

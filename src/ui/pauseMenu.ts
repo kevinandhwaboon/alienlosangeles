@@ -14,22 +14,22 @@ export class PauseMenu {
   readonly extra = h('div.extra');
 
   constructor(host: HTMLElement, private readonly tuning: Tuning, private readonly hooks: PauseHooks) {
-    const toggle = (label: string, set: (on: boolean) => void) => {
-      let on = true;
-      const b = h('button', { onclick: () => { on = !on; b.textContent = `${label}: ${on ? 'on' : 'off'}`; set(on); } }, `${label}: on`);
-      return b;
-    };
     const assist = this.tuning.input.assist, out = h('output', {}, `${Math.round(assist.strength * 100)}%`);
     this.root = h('div.pause', { hidden: true }, h('div.sheet', {},
       h('h2', {}, 'Paused'),
       h('button', { onclick: () => hooks.resume() }, 'Resume'), this.extra,
       h('button', { onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); } }, 'Toggle full screen'),
-      toggle('Sound', hooks.sound), toggle('Screen shake', hooks.shake), toggle('Bright flashes', hooks.flashes),
+      this.toggle('Sound', hooks.sound), this.toggle('Screen shake', hooks.shake), this.toggle('Bright flashes', hooks.flashes),
       h('label', {}, 'Gamepad aim assist', h('input', { type: 'range', min: '0', max: '1', step: '0.1', value: String(assist.strength), oninput: (e) => { assist.strength = Number((e.target as HTMLInputElement).value); out.textContent = `${Math.round(assist.strength * 100)}%`; } }), out),
       h('button', { onclick: () => { hooks.controls(); hooks.resume(); } }, 'Show controls'),
       h('a', { href: import.meta.env.BASE_URL }, 'Quit to title')));
     host.append(this.root);
     this.nav = new PadNav(this.root);
+  }
+  /** A button that flips something and says which way it is. */
+  toggle(label: string, set: (on: boolean) => void, on = true): HTMLButtonElement {
+    const say = () => `${label}: ${on ? 'on' : 'off'}`, b = h('button', { onclick: () => { on = !on; b.textContent = say(); set(on); } }, say());
+    return b;
   }
   show(on: boolean): void { this.open = on; this.root.hidden = !on; if (on) this.nav.focusFirst(); }
   update(input: Input): void {
