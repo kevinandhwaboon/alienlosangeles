@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
+import { clamp, lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
@@ -78,6 +78,9 @@ export class GameView {
   private readonly bolts: T.InstancedMesh;
   private readonly crouch = new WeakMap<MarineModel, number>();
   private readonly sight = new WeakMap<MarineModel, number>();
+  /** How far each weapon is tucked away from a wall, and each back pressed to one. */
+  private readonly near = new WeakMap<MarineModel, { up: number; down: number; back: number; aid: number; done: number; reach: number; bag: number; item: number; count: number }>();
+  private heading = 0;
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
@@ -138,9 +141,9 @@ export class GameView {
       m = old >= 0 ? this.spare.splice(old, 1)[0]! : marine(role);
       m.ring.visible = false;
       if (!this.casters.has(m)) {
-        const parts: T.Mesh[] = [], { frag, flash, ring } = m;
+        const parts: T.Mesh[] = [], { frag, flash, ring, roll, jab, wrap, mag } = m, bare: T.Object3D[] = [frag, flash, ring, roll, jab, wrap, mag];
         m.root.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = false; parts.push(o); } });
-        const skip = (o: T.Object3D | null): boolean => o !== null && (o === frag || o === flash || o === ring || skip(o.parent));
+        const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
         this.casters.set(m, parts.filter((o) => !skip(o)));
       }
       this.marines.set(u.id, m);
@@ -150,6 +153,7 @@ export class GameView {
   }
 
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
+    this.heading = s.heading;
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
     const riding = p !== null && p.riding !== null;
     // A passenger looks where the road goes.
@@ -205,10 +209,10 @@ export class GameView {
     const p = world.player, { muzzleHeight, throwing: f } = this.tuning.units;
     if (!p || !pos || !s.showAim || p.riding || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; this.arc.hide(); return; }
 
-    const busy = !p.aiming || p.sprinting || p.throwing !== null;
+    const busy = (!p.aiming && !p.hug) || p.sprinting || p.throwing !== null;
     this.cone.update({
       ...pos, yaw: s.heading, spreadDeg: world.spreadDeg(p, s.focusAim), onTarget: s.onTarget,
-      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 ? 0.35 : 1,
+      strength: busy ? 0 : (p.weapon?.reload ?? 0) > 0 || p.tucked ? 0.35 : 1,
     }, world.boxes, muzzleHeight, dt);
 
     const t = p.throwing && !p.throwing.released ? p.throwing : null, land = t && world.throwTarget(p);
@@ -286,7 +290,16 @@ export class GameView {
     this.crouch.set(m, dip);
     const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted || over ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
     this.sight.set(m, sight);
+    const near = this.near.get(m) ?? { up: 0, down: 0, back: 0, aid: 0, done: 0, reach: 1, bag: 0, item: 0, count: 0 }, patient = u.tending === null ? undefined : world.byId(u.tending), q = 1 - Math.exp(-15 * dt), braced = u.hug !== null && !u.aiming;
+    near.up += ((u.tucked === 'up' ? 1 : 0) - near.up) * q; near.down += ((u.tucked === 'down' ? 1 : 0) - near.down) * q; near.back += ((braced ? 1 : 0) - near.back) * q;
+    near.aid += ((patient ? 1 : 0) - near.aid) * (1 - Math.exp(-9 * dt));
+    if (patient) { near.done = patient.revive; near.reach = Math.hypot(patient.x - u.x, patient.z - u.z); }
+    near.bag += ((u.stocking ? 1 : 0) - near.bag) * (1 - Math.exp(-11 * dt));
+    if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' ? 'smoke' : 'frag'); }
+    this.near.set(m, near);
     const a: MarineAnim = {
+      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking?.item === 'frag' || u.stocking?.item === 'smoke', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
+      tuckUp: near.up, tuckDown: near.down, back: near.back, glance: braced ? clamp(wrap(this.heading - yaw), -1.25, 1.25) : 0,
       crouch: dip, sit: u.riding?.sit ?? 0,
       down: u.state !== 'active', aiming: u.aiming, sight, sprinting: u.sprinting,
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,

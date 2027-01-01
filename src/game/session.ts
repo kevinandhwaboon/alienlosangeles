@@ -188,6 +188,7 @@ export class Session {
       case 'smoke': return s.smoke();
       case 'flash': return s.flash();
       case 'throw': return s.throwFrag();
+      case 'stow': return s.stow();
       case 'resupply': case 'revived': return s.resupply();
       case 'launch': return e.blast === 'rocket' ? s.rocket() : s.launch();
       case 'say': return s.radio();

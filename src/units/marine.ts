@@ -72,8 +72,14 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  // The sidearm, drawn only while dragging someone.
  const pistol=new T.Group();box(pistol,M.metal,.045,.055,.24,0,.05,.09);box(pistol,M.rubber,.038,.13,.055,0,-.03,.0,.2);bake(pistol,true);pistol.visible=false;up.add(pistol);
  const frag=fragModel();frag.visible=false;frag.position.set(0,.02,.07);arms[0]!.h.add(frag);
+ // Aid: a bandage roll and an auto-injector for the hands, and the bandage it leaves on whoever is down.
+ const prop=(p: T.Object3D)=>{const g=new T.Group();p.add(g);g.visible=false;return g};
+ const roll=prop(arms[0]!.h);cyl(roll,M.gauze,.07,.07,.11,0,-.01,.07,0,0,Q);bake(roll);
+ const jab=prop(arms[0]!.h);cyl(jab,M.gauze,.032,.032,.15,0,-.07,.05);cyl(jab,M.olive,.037,.037,.05,0,.02,.05);cyl(jab,M.metal,.008,.008,.07,0,-.18,.05);bake(jab);
+ const mag=prop(arms[0]!.h);box(mag,M.metal,.04,.2,.075,0,.03,.05,.12);box(mag,M.olive,.046,.03,.082,0,-.07,.04,.12);bake(mag);
+ const wrap=prop(legs[1]!.a);for(const[i,y]of[-.02,.035,.09].entries())cyl(wrap,M.gauze,.126,.124,.05,0,y,0,0,0,i%2?.12:-.08,14);bake(wrap);
  const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
- return{role,root,body,up,head,legs,arms,w,flash,pistol,frag,ring,big,ph:rnd()*6}}
+ return{role,root,body,up,head,legs,arms,w,flash,pistol,frag,roll,jab,wrap,mag,ring,big,ph:rnd()*6}}
 export type MarineModel=ReturnType<typeof marine>;
 
 
@@ -85,6 +91,16 @@ export interface MarineAnim{
  /** 0 at the shoulder, 1 up at the eye, looking down the sights. */
  sight: number;
  sprinting: boolean;
+ /** 0 to 1: weapon pointed up or down because a wall is in the way. */
+ tuckUp: number;tuckDown: number;
+ /** 0 to 1: bent over a crate, `bagDone` of the way through putting one item away. */
+ bag: number;bagDone: number;bagCount: number;bagGrenade: boolean;
+ /** 0 to 1: kneeling over a casualty `aidReach` metres ahead, `aidDone` of the way through treating them. */
+ aid: number;aidDone: number;aidReach: number;
+ /** How much of the bandage on this Marine is on, 0 to 1. */
+ bandaged: number;
+ /** 0 to 1: back pressed to a wall, looking `glance` radians to the left. */
+ back: number;glance: number;
  /** 0 standing, 1 down behind cover. */
  crouch: number;
  /** 0 on their feet, 1 sitting on a bench with the weapon upright between the knees. */
@@ -115,9 +131,15 @@ const LOOK: [number,number][]=[[0,0],[.4,.35],[1.5,.4],[2,0]];
 const DRIVE: [number,number][]=[[0,0],[2,0],[3,-.13],[4,.16],[4.4,.22],[5,0]];
 const SINK: [number,number][]=[[0,0],[2,0],[3,.1],[4,.02],[4.4,.09],[5,0]];
 const STEP_: [number,number][]=[[0,0],[2,0],[3,.16],[4,.3],[4.6,.26],[5,0]];
+const AID=new T.Matrix4(),LEVEL=new T.Quaternion();
 const smooth=(v: number)=>v*v*(3-2*v);
 function keyed<K>(keys: [number,K][],t: number): [K,K,number]{let i=0;while(i<keys.length-2&&t>keys[i+1]![0])i++;const a=keys[i]!,b=keys[i+1]!;return[a[1],b[1],smooth(Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))))]}
 const curve=(keys: [number,number][],t: number)=>{const[a,b,k]=keyed(keys,t);return a+(b-a)*k};
+// Treating a casualty. First the bandage goes round and round, then an injector comes out of the pouch, loses its cap and goes into the thigh.
+// Hands are in metres from where the knees are: x to the left, y up, z toward the casualty.
+const SHOT=.6;
+const JAB: [number,T.Vector3][]=[[0,V(-.04,.44,.74)],[.2,V(-.27,.62,.2)],[.32,V(-.27,.6,.2)],[.46,V(-.06,.86,.5)],[.56,V(-.1,.95,.5)],[.66,V(-.06,.5,.74)],[.88,V(-.06,.49,.74)],[1,V(-.14,.66,.5)]];
+const HOLD: [number,T.Vector3][]=[[0,V(.16,.4,.74)],[.3,V(.16,.4,.74)],[.44,V(.02,.9,.5)],[.52,V(.26,.84,.42)],[.64,V(.2,.42,.74)],[1,V(.2,.42,.74)]];
 export function pose(m: MarineModel,t: number,a: MarineAnim){
  const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,haul=!down&&a.dragging,carry=haul?1:th===null?0:Math.min(1,th/.4,(5-th)/.5),low=!a.aiming,run=a.sprinting;
  const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
@@ -129,7 +151,14 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  if(a.stunned>0&&!down){const k=a.stunned;m.up.rotation.x+=.28*k;m.up.rotation.z+=Math.sin(t*3.1+m.ph)*.13*k;m.head.rotation.x+=.4*k;m.head.rotation.y+=Math.sin(t*4.3)*.3*k}
  // Down the sights: the head drops onto the stock and the shoulders close up behind it.
  const sg=down||low||run||haul||sit>0?0:smooth(a.sight)*(1-carry)*(1-re);m.head.position.set(-.035*sg,.6-.025*sg,.035*sg);if(sg>0){m.up.rotation.x+=.07*sg;m.head.rotation.x+=(.08-m.up.rotation.x-m.head.rotation.x)*sg;m.head.rotation.z+=.2*sg}
- m.frag.visible=th!==null&&th>.5&&th<4;
+ if(a.back>0&&!down&&th===null){const b=smooth(a.back);m.up.rotation.x+=(-.07+dip*.35-m.up.rotation.x)*b;m.up.rotation.y*=1-b;m.head.rotation.x+=(.02-dip*.2-m.head.rotation.x)*b;m.head.rotation.y+=(a.glance-m.head.rotation.y)*b;m.body.position.z+=.06*b}
+ const aid=down||th!==null||haul?0:smooth(Math.min(1,a.aid)),shot=(a.aidDone-SHOT)/(1-SHOT),spin=t*6.5;
+ m.roll.visible=aid>.6&&shot<.08;m.jab.visible=aid>.6&&shot>.24;m.wrap.visible=down&&a.bandaged>.06;
+ if(aid>0){m.up.rotation.x+=(.58+(shot>0?.05*Math.sin(shot*9):.04*Math.sin(spin))-m.up.rotation.x)*aid;m.up.rotation.y+=(shot>0?0:.07*Math.sin(spin+.6))*aid-m.up.rotation.y*aid;m.head.rotation.x+=(.12-m.head.rotation.x)*aid;m.head.rotation.y*=1-aid;m.body.position.z+=Math.max(0,a.aidReach-.78)*aid}
+ const bag=down||th!==null||haul||aid>.05?0:smooth(Math.min(1,a.bag)),bk=a.bagDone,stoop=bag*(1-smooth(Math.min(1,Math.max(0,(bk-.3)/.3)))+smooth(Math.min(1,Math.max(0,(bk-.85)/.15))));
+ m.mag.visible=bag>.5&&!a.bagGrenade&&bk>.24&&bk<.8;
+ if(bag>0){m.up.rotation.x+=(.3+.5*stoop-m.up.rotation.x)*bag;m.up.rotation.y*=1-bag;m.head.rotation.x+=(.2-m.head.rotation.x)*bag;m.head.rotation.y*=1-bag;m.body.position.y-=(.14+.16*stoop)*bag}
+ m.frag.visible=(th!==null&&th>.5&&th<4)||(bag>.5&&a.bagGrenade&&bk>.24&&bk<.8);
  if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
  m.pistol.visible=haul;if(haul){m.up.rotation.x+=.3;m.body.position.y-=.16;m.pistol.position.set(-.1,.42+br,.56-kick*.05);m.pistol.rotation.set(-.32-kick*.12,-yaw,0)}
  m.flash.visible=!down&&!haul&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
@@ -138,6 +167,10 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
   if(sg>0){m.w.g.position.lerp(V(-.085,.55+a.crouch*.06+br,.33-kick*.03),sg);m.w.g.rotation.x+=(-m.up.rotation.x-kick*.035-m.w.g.rotation.x)*sg}
   // The weapon is carried across the chest and rides the stride a beat behind the shoulders.
   if(run){const lag=speed*Math.sin(ph-.7),hop=speed*Math.cos(ph*2-.9);m.w.g.position.x+=lag*.08;m.w.g.position.y+=.03+hop*.06;m.w.g.position.z+=lag*.03;m.w.g.rotation.x+=hop*.16;m.w.g.rotation.y+=lag*.2;m.w.g.rotation.z+=.12+lag*.28}}
+ if(aid>0||bag>0){const b=Math.max(aid,bag);m.w.g.position.lerp(V(-.3,.12,-.1),b);m.w.g.rotation.x+=(1.2-m.w.g.rotation.x)*b;m.w.g.rotation.y+=(.3-m.w.g.rotation.y)*b;m.up.updateMatrix();AID.copy(m.up.matrix).invert()}
+ if(!down&&!haul&&sit<=0&&aid<.05&&bag<.05){const u1=smooth(Math.min(1,a.tuckUp))*(1-carry),d1=smooth(Math.min(1,a.tuckDown))*(1-carry);
+  if(u1>0){m.w.g.position.lerp(V(-.11,.36+br-re*.06,.16),u1);m.w.g.rotation.x+=(-1.36-m.up.rotation.x+re*.3-m.w.g.rotation.x)*u1;m.w.g.rotation.y+=(.12-m.w.g.rotation.y)*u1;m.w.g.rotation.z+=(-.1-m.w.g.rotation.z)*u1}
+  if(d1>0){m.w.g.position.lerp(V(-.1,.44+br,.16),d1);m.w.g.rotation.x+=(1.46-m.up.rotation.x-m.w.g.rotation.x)*d1;m.w.g.rotation.y+=(.15-m.w.g.rotation.y)*d1}}
  // The weapon hangs on its sling across the body, leaving both hands free.
  if(carry>0){const c=smooth(carry);m.w.g.position.lerp(V(.1,.14,.24),c);m.w.g.rotation.x+=(.75-m.w.g.rotation.x)*c;m.w.g.rotation.y+=(.75-m.w.g.rotation.y)*c}
  if(sit>0){m.w.g.position.lerp(V(-.03,.02,.36),sit);m.w.g.rotation.x+=(-1.42-m.w.g.rotation.x)*sit;m.w.g.rotation.y*=1-sit}
@@ -145,8 +178,14 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
   if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
   const toss=th!==null;if(toss){const[p,q,k]=keyed(r.s<0?THROW:FREE,th);tg.lerp(p.clone().lerp(q,k),smooth(carry))}
+  if(aid>0){const[p,q,k]=shot>0?keyed(r.s<0?JAB:HOLD,shot):[V(0,0,0),V(0,0,0),0],to=shot>0?p.clone().lerp(q,k):r.s<0?V(-.02+.17*Math.cos(spin),.52+.11*Math.sin(spin),.72+.07*Math.sin(spin)):V(.17,.44+.015*Math.sin(spin),.7);
+   to.y-=m.body.position.y;tg.lerp(to.applyMatrix4(AID),aid)}
+  if(bag>0){const crate=V(r.s*.07,.5,.72);crate.y-=m.body.position.y;crate.applyMatrix4(AID);
+   // Each magazine goes into the next pouch along the rack, each grenade into one higher up.
+   const slot=a.bagGrenade?V(a.bagCount%2?.14:-.1,.41,.2):V(-.135+.09*(a.bagCount%4),.27,.19),hand=r.s<0?keyed([[0,slot],[.25,crate],[.55,slot.clone().add(V(0,.17,.05))],[.78,slot],[1,slot]],bk):keyed([[0,V(.1,.3,.34)],[.25,V(.16,.16,.34)],[.5,slot.clone().add(V(.08,.03,.04))],[.85,slot.clone().add(V(.06,.02,.02))],[1,V(.1,.3,.34)]],bk);
+   tg.lerp(hand[0].clone().lerp(hand[1],hand[2]),bag)}
   if(haul)tg=r.s<0?V(-.1,.4+br,.54-kick*.05):V(.3,-.22,-.34);
-  const[e,h]=ik(sh,tg,UA,FA,toss&&r.s<0?V(-.9,th!>2.3?.15:-.6,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion)}
+  const[e,h]=ik(sh,tg,UA,FA,toss&&r.s<0?V(-.9,th!>2.3?.15:-.6,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion).slerp(LEVEL,Math.max(aid,bag))}
  for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft: T.Vector3,tilt=0;
   if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);
   else{const q=ph+(l.s>0?Math.PI:0),stride=(run?.4:.3)*Math.sin(q),stand=1-speed;
