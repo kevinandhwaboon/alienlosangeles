@@ -1,5 +1,7 @@
-import type { WeaponId } from '../data';
+import type { Tuning, WeaponId } from '../data';
+import { Guns, type Place } from './guns';
 
+/** Stand-ins for the recorded shots, for the moment before those have loaded or if they cannot. */
 const SHOTS: Record<WeaponId, { tone: number; tail: number; gain: number }> = {
   rifle: { tone: 1500, tail: 0.13, gain: 0.34 },
   carbine: { tone: 1900, tail: 0.11, gain: 0.3 },
@@ -9,7 +11,7 @@ const SHOTS: Record<WeaponId, { tone: number; tail: number; gain: number }> = {
   shotgun: { tone: 620, tail: 0.34, gain: 0.6 },
 };
 
-/** Every sound is synthesised, so there are no audio files to license. */
+/** The guns are recordings (see `guns.ts` and CREDITS.md). Every other sound is synthesised. */
 export class Sound {
   enabled = true;
   private ctx: AudioContext | null = null;
@@ -18,6 +20,9 @@ export class Sound {
   private blades: GainNode | null = null;
   private motor: { gain: GainNode; pitch: OscillatorNode; half: OscillatorNode; tone: BiquadFilterNode } | null = null;
   private last = new Map<string, number>();
+  private readonly guns: Guns;
+
+  constructor(private readonly tuning: Tuning) { this.guns = new Guns(tuning.sound); }
 
   /** Browsers only allow sound after a press, so call this from one. */
   start(): void {
@@ -26,7 +31,11 @@ export class Sound {
     const squash = c.createDynamicsCompressor();
     this.out = c.createGain();
     this.out.gain.value = 0.7;
-    this.out.connect(squash).connect(c.destination);
+    // Guns skip the squash, which would flatten the punch out of them. Both share a safety limit.
+    const l = this.tuning.sound.limiter, limit = new DynamicsCompressorNode(c, { threshold: l.threshold, ratio: l.ratio, knee: l.knee, attack: l.attack, release: l.release });
+    limit.connect(c.destination);
+    this.out.connect(squash).connect(limit);
+    this.guns.start(c, limit);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -57,8 +66,8 @@ export class Sound {
     o.start(t); o.stop(t + tail + 0.02);
   }
 
-  shot(id: WeaponId): void {
-    if (!this.ready('shot', 0.02)) return;
+  shot(id: WeaponId, unit: number, place: Place): void {
+    if (!this.ready(`shot${unit}`, 0.02) || this.guns.shot(id, unit, place)) return;
     const s = SHOTS[id];
     this.hiss(s.tone * (0.94 + Math.random() * 0.12), 0.6, s.gain, s.tail);
     this.hiss(4200, 0.8, s.gain * 0.5, 0.03, 'highpass');
@@ -72,11 +81,11 @@ export class Sound {
   wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
   death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
   explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }
-  reload(seconds: number): void {
-    if (!this.ready('reload', 0.2)) return;
+  reload(id: WeaponId, seconds: number, unit: number, place: Place): void {
+    if (!this.ready(`reload${unit}`, 0.2) || this.guns.reload(id, seconds, unit, place)) return;
     this.hiss(2600, 4, 0.16, 0.05); this.hiss(1700, 4, 0.2, 0.07, 'bandpass', seconds * 0.55); this.hiss(3100, 4, 0.22, 0.05, 'bandpass', seconds * 0.9);
   }
-  empty(): void { if (this.ready('empty', 0.15)) this.hiss(3400, 6, 0.2, 0.03); }
+  empty(id: WeaponId, place: Place): void { if (this.ready('empty', 0.15) && !this.guns.empty(id, place)) this.hiss(3400, 6, 0.2, 0.03); }
   throwFrag(): void { if (this.ready('throw', 0.1)) this.hiss(900, 1, 0.12, 0.18); }
   smoke(): void { if (this.ready('smoke', 0.2)) { this.tone(180, 70, 0.3, 0.12, 'triangle'); this.hiss(3200, 0.7, 0.22, 2.2); } }
   flash(): void { if (this.ready('flash', 0.1)) { this.tone(260, 40, 0.8, 0.35); this.hiss(4200, 0.5, 0.8, 0.35); this.tone(3400, 3300, 0.05, 1.4, 'sine', 0.1); } }

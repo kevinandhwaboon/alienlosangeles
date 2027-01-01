@@ -323,3 +323,14 @@ for (const preset of ['bounding', 'escort', 'stress']) test(`the ${preset} prese
   await page.screenshot({ path: `test-results/${preset}.png` });
   expect(errors).toEqual([]);
 });
+
+test('guns play their recordings after the first press', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('sandbox/');
+  await ready(page);
+  await page.keyboard.press('KeyC');
+  await page.waitForFunction(() => (window as any).sandbox.session.sound.guns.clips.size === 28);
+  const played = await read(page, (x) => Object.keys(x.session.tuning.weapons).map((id) => x.session.sound.guns.shot(id, 1, { mine: false, dx: 9, dz: 4 })));
+  expect(played).toEqual(Array(6).fill(true));
+  expect(errors).toEqual([]);
+});

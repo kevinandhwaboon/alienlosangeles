@@ -1,0 +1,14 @@
+{
+  "limiter": { "threshold": -3, "ratio": 20, "knee": 0, "attack": 0.001, "release": 0.08 },
+  "guns": {
+    "pitchJitter": 0.035, "gainJitter": 0.1, "cutSeconds": 0.05,
+    "squadGain": 0.45, "farDistance": 18, "nearCutoffHz": 15000, "farCutoffHz": 2600, "panDistance": 26, "maxPan": 0.7,
+    "actionGain": 0.28, "emptyGain": 0.3, "reloadGain": 0.34,
+    "rifle":    { "gain": 0.52, "takes": 3, "kit": "rifle", "kitSpeed": 1, "reload": [["out", 0.02], ["in", 0.42], ["rack", 0.8]] },
+    "carbine":  { "gain": 0.52, "takes": 3, "kit": "rifle", "kitSpeed": 1.08, "reload": [["out", 0.02], ["in", 0.42], ["rack", 0.8]] },
+    "lmg":      { "gain": 0.52, "takes": 3, "kit": "rifle", "kitSpeed": 0.82, "reload": [["out", 0.05], ["in", 0.55], ["rack", 0.85]] },
+    "scoped":   { "gain": 0.85, "takes": 2, "kit": "scoped", "kitSpeed": 1.3, "action": { "clip": "rack", "delay": 0.28 }, "reload": [["out", 0.02], ["in", 0.3], ["rack", 0.66]] },
+    "shotgun":  { "gain": 0.85, "takes": 2, "kit": "shotgun", "kitSpeed": 1.15, "action": { "clip": "rack", "delay": 0.25 }, "reload": [["shell", 0.02], ["shell", 0.27], ["shell", 0.52], ["rack", 0.79]] },
+    "sidearm":  { "gain": 0.48, "takes": 2, "kit": "sidearm", "kitSpeed": 1, "reload": [["out", 0.02], ["in", 0.45], ["rack", 0.8]] }
+  }
+}

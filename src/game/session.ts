@@ -4,6 +4,7 @@ import { WaderAI } from '../ai/wader';
 import { Input } from '../core/input';
 import { FixedClock } from '../core/loop';
 import { createTuning, type Tuning } from '../data';
+import type { Place } from '../audio/guns';
 import { Sound } from '../audio/sound';
 import { levelBoxes } from '../levels/collide';
 import type { Level } from '../levels/types';
@@ -27,7 +28,7 @@ export class Session {
   readonly control: PlayerControl;
   readonly hud: Hud;
   readonly squadHud: SquadHud;
-  readonly sound = new Sound();
+  readonly sound: Sound;
   readonly pause: PauseMenu;
   world: World;
   ai: WaderAI | undefined;
@@ -58,6 +59,7 @@ export class Session {
   private snap = true;
 
   constructor(readonly host: HTMLElement, readonly level: Level, seed: number) {
+    this.sound = new Sound(this.tuning);
     this.view = new GameView(host, level, this.tuning);
     this.input = new Input(this.view.stage.renderer.domElement, this.tuning);
     this.control = new PlayerControl(this.input, this.view.stage.camera);
@@ -146,16 +148,22 @@ export class Session {
     this.onStep?.();
   }
 
+  /** Where a unit is for the ear, measured from what the camera follows. */
+  private place(id: number): Place {
+    const u = this.world.byId(id), f = this.view.rig.focus;
+    return u ? { mine: u === this.world.player, dx: u.x - f.x, dz: u.z - f.z } : { mine: false, dx: 0, dz: 0 };
+  }
+
   private hear(e: SimEvent): void {
     const s = this.sound;
     switch (e.type) {
-      case 'shot': return s.shot(e.weapon);
+      case 'shot': return s.shot(e.weapon, e.unit, this.place(e.unit));
       case 'hit': return e.zone === 'core' ? s.core() : e.zone === 'flank' ? s.flank() : s.armor();
       case 'wall': return s.wall();
       case 'explosion': return s.explosion();
       case 'death': return s.death();
-      case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(this.tuning.weapons[w.id].reloadSeconds) : undefined; }
-      case 'empty': return s.empty();
+      case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(w.id, this.tuning.weapons[w.id].reloadSeconds, e.unit, this.place(e.unit)) : undefined; }
+      case 'empty': { const w = this.world.byId(e.unit)?.weapon; return w ? s.empty(w.id, this.place(e.unit)) : undefined; }
       case 'charge': return s.charge(this.tuning.units.wader.gun.warning);
       case 'bolt': return s.bolt();
       case 'boltHit': return s.boltHit();
