@@ -85,6 +85,8 @@ export interface MarineAnim{
  sprinting: boolean;
  /** 0 standing, 1 down behind cover. */
  crouch: number;
+ /** 0 on their feet, 1 sitting on a bench with the weapon upright between the knees. */
+ sit: number;
  /** Local movement direction (x to the unit's left, z forward), length 0 to 1. */
  moveX: number;moveZ: number;
  /** Distance walked, so the stride matches the ground. */
@@ -120,8 +122,8 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  m.body.rotation.set(down?-Q:0,0,0);m.body.position.set(0,down?.2:-.06+br+speed*(Math.abs(Math.sin(ph))*(run?.075:.035)),down?.85:0);
  // Running, the chest turns against the legs and the weight rolls from foot to foot.
  const sway=run?speed*Math.sin(ph):0,pump=run?speed*Math.cos(ph*2):0;m.body.position.x=sway*.06;
- const dip=down?0:a.crouch*.56;m.body.position.y-=dip;
- const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+(run?-sway*.44:speed*Math.sin(ph)*.05),-sway*.16);m.up.rotation.x+=pump*.07;m.head.rotation.set(down?.1:(run?-.16-pump*.03:-.05)+re*.2,down?.5:-yaw+sway*.36,sway*.11);
+ const sit=down?0:a.sit,dip=down?0:a.crouch*.56+sit*.47;m.body.position.y-=dip;
+ const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+(run?-sway*.44:speed*Math.sin(ph)*.05),-sway*.16);m.up.rotation.x+=pump*.07;if(sit>0){m.up.rotation.x+=(.1-m.up.rotation.x)*sit;m.up.rotation.y*=1-sit;m.head.rotation.y*=1-sit}m.head.rotation.set(down?.1:(run?-.16-pump*.03:-.05)+re*.2,down?.5:-yaw+sway*.36,sway*.11);
  if(a.stunned>0&&!down){const k=a.stunned;m.up.rotation.x+=.28*k;m.up.rotation.z+=Math.sin(t*3.1+m.ph)*.13*k;m.head.rotation.x+=.4*k;m.head.rotation.y+=Math.sin(t*4.3)*.3*k}
  m.frag.visible=th!==null&&th>.5&&th<4;
  if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
@@ -133,6 +135,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
   if(run){const lag=speed*Math.sin(ph-.7),hop=speed*Math.cos(ph*2-.9);m.w.g.position.x+=lag*.08;m.w.g.position.y+=.03+hop*.06;m.w.g.position.z+=lag*.03;m.w.g.rotation.x+=hop*.16;m.w.g.rotation.y+=lag*.2;m.w.g.rotation.z+=.12+lag*.28}}
  // The weapon hangs on its sling across the body, leaving both hands free.
  if(carry>0){const c=smooth(carry);m.w.g.position.lerp(V(.1,.14,.24),c);m.w.g.rotation.x+=(.75-m.w.g.rotation.x)*c;m.w.g.rotation.y+=(.75-m.w.g.rotation.y)*c}
+ if(sit>0){m.w.g.position.lerp(V(-.03,.02,.36),sit);m.w.g.rotation.x+=(-1.42-m.w.g.rotation.x)*sit;m.w.g.rotation.y*=1-sit}
  m.w.g.updateMatrix();
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
   if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
@@ -143,6 +146,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
   if(down)ft=V(l.s*.19,l.s>0?.12:.3,l.s>0?.0:.12);
   else{const q=ph+(l.s>0?Math.PI:0),stride=(run?.4:.3)*Math.sin(q),stand=1-speed;
    ft=V(l.s*(.1+.08*stand)+a.moveX*stride,.145-br+dip+speed*Math.max(0,Math.cos(q))*(run?.28:.15),l.s*(.14+dip*.5)*stand+a.moveZ*stride);tilt=speed*Math.max(0,-Math.sin(q))*(run?.8:.5)*Math.max(0,a.moveZ);
+   if(sit>0)ft.lerp(V(l.s*.15,.145-br+dip,.42),sit);
    // Weight on the back foot in the coil, then a step through with the front one.
    if(th!==null){const st=curve(STEP_,th)*(1-speed);ft.z+=l.s*st;ft.x+=l.s*st*.15}}
   const[kn,an]=ik(hp,ft,TH,SH,V(l.s*.2,0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.18,0)}}

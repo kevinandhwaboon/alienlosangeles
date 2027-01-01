@@ -16,6 +16,7 @@ export class Sound {
   private out: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private blades: GainNode | null = null;
+  private motor: { gain: GainNode; pitch: OscillatorNode; half: OscillatorNode; tone: BiquadFilterNode } | null = null;
   private last = new Map<string, number>();
 
   /** Browsers only allow sound after a press, so call this from one. */
@@ -113,6 +114,28 @@ export class Sound {
       this.blades = g;
     }
     this.blades.gain.setTargetAtTime(on * 1.5, c.currentTime, 0.15);
+  }
+  /** A diesel idling at 0 revs and working at 1, for as long as `level` stays above 0. */
+  engine(level: number, revs: number): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const c = this.ctx, on = this.enabled ? level : 0;
+    if (!this.motor) {
+      if (on <= 0) return;
+      const gain = c.createGain(), pitch = c.createOscillator(), half = c.createOscillator(), tone = c.createBiquadFilter(), rattle = c.createBufferSource(), band = c.createBiquadFilter(), low = c.createGain();
+      pitch.type = 'sawtooth'; half.type = 'square';
+      tone.type = 'lowpass'; tone.Q.value = 1.2;
+      rattle.buffer = this.noise; rattle.loop = true;
+      band.type = 'bandpass'; band.frequency.value = 480; low.gain.value = 0.22;
+      gain.gain.value = 0;
+      pitch.connect(tone); half.connect(tone); rattle.connect(band).connect(low).connect(gain);
+      tone.connect(gain).connect(this.out!);
+      pitch.start(); half.start(); rattle.start();
+      this.motor = { gain, pitch, half, tone };
+    }
+    const m = this.motor, t = c.currentTime, f = 34 + revs * 46;
+    m.pitch.frequency.setTargetAtTime(f, t, 0.12); m.half.frequency.setTargetAtTime(f / 2, t, 0.12);
+    m.tone.frequency.setTargetAtTime(190 + revs * 260, t, 0.12);
+    m.gain.gain.setTargetAtTime(on * (0.16 + revs * 0.12), t, 0.12);
   }
   hurt(): void { if (this.ready('hurt', 0.1)) this.tone(150, 60, 0.4, 0.2, 'triangle'); }
 }

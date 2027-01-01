@@ -42,6 +42,20 @@ test('the sandbox loads the street, survives a refresh, and stays in the draw bu
   expect(errors).toEqual([]);
 });
 
+test('a change of resolution never shows an empty picture', async ({ page }) => {
+  await page.goto('sandbox/');
+  await ready(page);
+  // Right after the change, before the next frame, the street still has to be there. The wiped canvas is see-through.
+  const alpha = await page.evaluate(`{
+    const st = sandbox.session.view.stage, gl = st.renderer.getContext(), px = new Uint8Array(4);
+    st.autoResolution = false;
+    st.setResolution(0.8);
+    gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    px[3];
+  }`);
+  expect(alpha).toBe(255);
+});
+
 test('mouse and keyboard: walk, and shoot the Wader that shows its back', async ({ page }) => {
   const errors = watch(page);
   await page.goto('sandbox/?preset=range&seed=123');
@@ -183,8 +197,14 @@ test('Last Stop: briefing, orders to a specialist on the wheel, checkpoint, defe
   await missionReady(page);
   await page.getByRole('button', { name: 'Service rifle' }).click();
   await page.getByRole('button', { name: 'Start mission' }).click();
-  expect(await mission(page, (m) => [m.run.beat, m.session.world.player.weapon.id, m.session.world.squad.length])).toEqual(['dropoff', 'rifle', 5]);
+  // The Humvee brings them in, and Interact skips the ride.
+  await page.waitForFunction('mission.run !== null');
+  expect(await mission(page, (m) => [m.run.beat, m.session.world.player.weapon.id, m.session.world.squad.length, m.run.ride?.phase])).toEqual(['dropoff', 'rifle', 5, 'in']);
+  await expect(page.locator('.prompt')).toContainText('skip the ride');
+  await expect(page.locator('.objective')).toBeHidden();
+  await page.keyboard.press('KeyE');
   await expect(page.locator('.objective')).toBeVisible();
+  await expect.poll(() => mission(page, (m) => m.session.world.units.some((u: { riding: unknown }) => u.riding))).toBe(false);
 
   // Hold Y, push the stick up, let go: the first specialist on the wheel gets the order.
   await page.evaluate('press(3, true); pad.axes = [0, -1, 0, -1]');
@@ -228,6 +248,15 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
   await page.goto('last-stop/?seed=5');
   await missionReady(page);
   await page.getByRole('button', { name: 'Start mission' }).click();
+  await page.waitForFunction('mission.run !== null');
+  // The ride in, held still halfway through the unloading, where the most is on screen at once.
+  await page.evaluate(`{ const s = mission.session; s.held = true; for (let i = 0; i < 60 * 30 && !(mission.run.ride.phase === 'unload' && mission.run.ride.time > 1.6); i++) s.step(); }`);
+  const rode = await mission(page, (m) => m.session.frames);
+  await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(rode + 1);
+  await page.screenshot({ path: 'test-results/ride.png' });
+  const unloading = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles }; });
+  expect(unloading.calls).toBeLessThan(300);
+  expect(unloading.triangles).toBeLessThan(500_000);
   await mission(page, (m) => {
     const roles = ['corpsman', 'gunner', 'grenadier', 'marksman', 'rifleman'];
     m.begin({ at: 'field', extra: null, lost: [], seconds: 300, kills: 12, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 2, smoke: 2 }, squad: roles.map((role) => ({ role, health: 100, uses: 2 })), civilians: Array(10).fill(60) });

@@ -73,7 +73,7 @@ export class MissionHud {
     this.fresh = Math.max(0, this.fresh - dt);
     this.toastLeft = Math.max(0, this.toastLeft - dt);
     this.toast.hidden = this.toastLeft <= 0;
-    this.top.hidden = m.phase !== 'play';
+    this.top.hidden = m.phase !== 'play' || !m.objective;
     this.top.classList.toggle('fresh', this.fresh > 0);
     set(this.title, m.objective);
     const holding = m.hold !== null && m.huey.phase !== 'down';

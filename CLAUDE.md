@@ -8,6 +8,7 @@ A browser squad shooter. `DESIGN.md` is the source of truth: "must" is a require
 - `npm test`: rule tests (Vitest, no browser)
 - `npm run e2e`: builds, then opens every page in Chromium (Playwright)
 - `npm run build`: type check and production build into `dist/`
+- `python art/humvee.py`: rebuilds the Humvee model (needs `pip install bpy pillow`, about a minute). Change the script, not the `.glb`
 
 A push to `main` runs all of it and deploys to GitHub Pages.
 

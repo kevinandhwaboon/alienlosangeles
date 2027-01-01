@@ -20,6 +20,8 @@ export interface Level {
   name: string;
   /** Playable half-extents in metres. */
   half: Vec2;
+  /** A road that carries on past the south edge, for looks. Nobody can walk out there. */
+  roadIn?: { x: number; w: number; length: number };
   playerSpawn: Vec2 & { yaw: number };
   /** Ground that has to stay free of paths, such as a landing pad. */
   keepClear?: Box[];

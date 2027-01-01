@@ -103,6 +103,10 @@ export interface Unit {
   /** The casualty being pulled along, and the main weapon slung meanwhile. */
   dragging: number | null;
   slung: WeaponState | null;
+  /** In or on a vehicle, which moves them. Height of their boots now and one step ago, and how far down they sit, 0 to 1. */
+  riding: { y: number; py: number; sit: number } | null;
+  /** Being waved out of the way of a vehicle: they stop walking back into its path. */
+  waved: boolean;
 }
 
 export type WaderState = 'ready' | 'advance' | 'fire' | 'pinned' | 'cut';

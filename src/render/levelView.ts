@@ -121,7 +121,7 @@ export class LevelView {
   /* ---------- ground ---------- */
 
   private ground(): void {
-    const { x: hx, z: hz } = this.level.half, tiles = Math.round((hz * 2) / TILE), far = new T.Mesh(new T.PlaneGeometry(200, hz * 2 + 160), new T.MeshStandardMaterial({ color: 0x74777a, roughness: 1 }));
+    const { x: hx, z: hz } = this.level.half, tiles = Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), far = new T.Mesh(new T.PlaneGeometry(200, hz * 2 + 160), new T.MeshStandardMaterial({ color: 0x74777a, roughness: 1 }));
     far.rotation.x = -Math.PI / 2;
     far.position.y = -0.03;
     far.receiveShadow = true;
@@ -360,7 +360,8 @@ export class LevelView {
     const hx = this.level.half.x + 0.3, hz = this.level.half.z + 0.3;
     for (const s of [-1, 1]) {
       const end = this.chunk(s * hz);
-      for (let v = -hx + 1.1; v < hx; v += 2.25) end.box(0xb5ab99, 2.15, 0.28, 0.55, v, 0.14, s * hz).box(0xc0b6a4, 2.15, 0.6, 0.26, v, 0.55, s * hz);
+      const gap = s > 0 ? this.level.roadIn : undefined;
+      for (let v = -hx + 1.1; v < hx; v += 2.25) if (!gap || Math.abs(v - gap.x) > gap.w / 2 + 1) end.box(0xb5ab99, 2.15, 0.28, 0.55, v, 0.14, s * hz).box(0xc0b6a4, 2.15, 0.6, 0.26, v, 0.55, s * hz);
       for (let v = -hz + 1.1; v < hz; v += 2.25) this.chunk(v).box(0xb5ab99, 0.55, 0.28, 2.15, s * hx, 0.14, v).box(0xc0b6a4, 0.26, 0.6, 2.15, s * hx, 0.55, v);
     }
   }

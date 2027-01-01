@@ -75,7 +75,7 @@ export class World {
       weapon: weapon ? this.freshWeapon(weapon) : null,
       pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
       suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
-      bleed: 0, revive: 0, tendedBy: null, skill: null, dragging: null, slung: null,
+      bleed: 0, revive: 0, tendedBy: null, skill: null, dragging: null, slung: null, riding: null, waved: false,
     };
     this.units.push(u);
     this.restock(u);
@@ -150,6 +150,8 @@ export class World {
   }
 
   private stepPlayer(p: Unit, c: PlayerCommand): void {
+    // A passenger can only ask to get on with it.
+    if (p.riding) { this.called = c.interact || c.fire; return; }
     const t = this.tuning.units.marine;
     const load = this.dragLoad(p, c);
     if (p.dragging !== null && !load) this.letGo(p);
@@ -485,10 +487,10 @@ export class World {
   private separate(): void {
     for (let i = 0; i < this.units.length; i++) {
       const a = this.units[i]!;
-      if (a.state !== 'active') continue;
+      if (a.state !== 'active' || a.riding) continue;
       for (let j = i + 1; j < this.units.length; j++) {
         const b = this.units[j]!;
-        if (b.state !== 'active') continue;
+        if (b.state !== 'active' || b.riding) continue;
         const min = a.radius + b.radius, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
         if (d >= min) continue;
         const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = min - d;

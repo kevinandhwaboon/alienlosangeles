@@ -34,9 +34,9 @@ export class SquadAI {
       if (Math.hypot(p.vx, p.vz) > 1) this.heading = lerpAngle(this.heading, yawOf(p.vx, p.vz), 1 - Math.exp(-2 * STEP));
     }
     squad.forEach((u, i) => {
-      if (u.state !== 'active') { u.mate = null; return; }
+      if (u.state !== 'active' || u.riding) { u.mate = null; return; }
       const b = (u.mate ??= freshMate());
-      if (this.frozen || u.frozen) { w.move(u, 0, 0, w.tuning.squad.acceleration); return; }
+      if (this.frozen || u.frozen || u.waved) { w.move(u, 0, 0, w.tuning.squad.acceleration); return; }
       this.one(w, u, b, i);
     });
   }
