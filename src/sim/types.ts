@@ -75,6 +75,10 @@ export interface Unit {
   sinceDamage: number;
   frozen: boolean;
   aiming: boolean;
+  /** Looking down the sights, for a tighter shot. */
+  sighted: boolean;
+  /** Crouched to shoot, which tightens the cone a little. */
+  steady: boolean;
   sprinting: boolean;
   travel: number;
   weapon: WeaponState | null;

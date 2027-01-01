@@ -125,6 +125,19 @@ const toss = (w: World, kind: ThrowKind, held: number, aim = { x: 0, z: -40 }) =
 };
 const READY = (w: World) => { const f = w.tuning.units.throwing; return f.draw + f.pin + f.coil + f.swing; };
 
+describe('crouching to shoot', () => {
+  it('tightens the cone slightly, through the shots too, and not while sprinting', () => {
+    const w = setup(), p = w.spawnPlayer(0, 0, 0, 'rifle'), open = w.spreadDeg(p, false), aimed = w.spreadDeg(p, true), k = w.tuning.units.cover.crouchSpread;
+    run(w, 0.5, { ...idleCommand(), crouch: true });
+    expect(w.spreadDeg(p, false)).toBeCloseTo(open * k);
+    expect(w.spreadDeg(p, true)).toBeCloseTo(aimed * k);
+    run(w, 0.5, { ...idleCommand(), crouch: true, fire: true });
+    expect([p.crouched, p.steady]).toEqual([false, true]);
+    run(w, 0.5, { ...idleCommand(), sprint: true, moveX: 1 });
+    expect(p.steady).toBe(false);
+  });
+});
+
 describe('throwing', () => {
   it('goes further the longer the button is held, up to a limit', () => {
     const reach = (held: number) => { const w = setup(); w.spawnPlayer(0, 0, Math.PI, 'rifle'); return -toss(w, 'frag', held).to.z; };

@@ -227,7 +227,7 @@ test('Last Stop: briefing, orders to a specialist on the wheel, checkpoint, defe
   await page.evaluate('press(3, false)');
   await page.evaluate('pad.axes = [0, 0, 0, 0]');
   expect(pick).toBe('gunner');
-  await expect(page.locator('.bark').filter({ hasText: /Suppressing!|No shot!/ })).toBeVisible();
+  await expect(page.locator('.bark:visible').filter({ hasText: /Suppressing!|No shot!/ })).toBeVisible();
 
   // Skip to the end of the ambush, which is the first checkpoint.
   for (const next of ['store', 'mandown']) {

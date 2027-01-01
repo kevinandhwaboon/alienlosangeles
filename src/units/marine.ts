@@ -82,6 +82,8 @@ export interface MarineAnim{
  down: boolean;
  /** Weapon shouldered rather than at low ready. */
  aiming: boolean;
+ /** 0 at the shoulder, 1 up at the eye, looking down the sights. */
+ sight: number;
  sprinting: boolean;
  /** 0 standing, 1 down behind cover. */
  crouch: number;
@@ -125,12 +127,15 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  const sit=down?0:a.sit,dip=down?0:a.crouch*.56+sit*.47;m.body.position.y-=dip;
  const yaw=down?0:-.32;m.up.rotation.set(down?.1:run?.24:.07+speed*.07+dip*.55,yaw+(run?-sway*.44:speed*Math.sin(ph)*.05),-sway*.16);m.up.rotation.x+=pump*.07;if(sit>0){m.up.rotation.x+=(.1-m.up.rotation.x)*sit;m.up.rotation.y*=1-sit;m.head.rotation.y*=1-sit}m.head.rotation.set(down?.1:(run?-.16-pump*.03:-.05)+re*.2,down?.5:-yaw+sway*.36,sway*.11);
  if(a.stunned>0&&!down){const k=a.stunned;m.up.rotation.x+=.28*k;m.up.rotation.z+=Math.sin(t*3.1+m.ph)*.13*k;m.head.rotation.x+=.4*k;m.head.rotation.y+=Math.sin(t*4.3)*.3*k}
+ // Down the sights: the head drops onto the stock and the shoulders close up behind it.
+ const sg=down||low||run||haul||sit>0?0:smooth(a.sight)*(1-carry)*(1-re);m.head.position.set(-.035*sg,.6-.025*sg,.035*sg);if(sg>0){m.up.rotation.x+=.07*sg;m.head.rotation.x+=(.08-m.up.rotation.x-m.head.rotation.x)*sg;m.head.rotation.z+=.2*sg}
  m.frag.visible=th!==null&&th>.5&&th<4;
  if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
  m.pistol.visible=haul;if(haul){m.up.rotation.x+=.3;m.body.position.y-=.16;m.pistol.position.set(-.1,.42+br,.56-kick*.05);m.pistol.rotation.set(-.32-kick*.12,-yaw,0)}
  m.flash.visible=!down&&!haul&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
  if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
  else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5);
+  if(sg>0){m.w.g.position.lerp(V(-.085,.55+a.crouch*.06+br,.33-kick*.03),sg);m.w.g.rotation.x+=(-m.up.rotation.x-kick*.035-m.w.g.rotation.x)*sg}
   // The weapon is carried across the chest and rides the stride a beat behind the shoulders.
   if(run){const lag=speed*Math.sin(ph-.7),hop=speed*Math.cos(ph*2-.9);m.w.g.position.x+=lag*.08;m.w.g.position.y+=.03+hop*.06;m.w.g.position.z+=lag*.03;m.w.g.rotation.x+=hop*.16;m.w.g.rotation.y+=lag*.2;m.w.g.rotation.z+=.12+lag*.28}}
  // The weapon hangs on its sling across the body, leaving both hands free.

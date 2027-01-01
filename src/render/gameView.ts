@@ -76,6 +76,7 @@ export class GameView {
   private readonly fired = new Map<number, number>();
   private readonly bolts: T.InstancedMesh;
   private readonly crouch = new WeakMap<MarineModel, number>();
+  private readonly sight = new WeakMap<MarineModel, number>();
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
@@ -258,9 +259,11 @@ export class GameView {
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const was = this.crouch.get(m) ?? 0, dip = was + ((u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
     this.crouch.set(m, dip);
+    const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
+    this.sight.set(m, sight);
     const a: MarineAnim = {
       crouch: dip, sit: u.riding?.sit ?? 0,
-      down: u.state !== 'active', aiming: u.aiming, sprinting: u.sprinting,
+      down: u.state !== 'active', aiming: u.aiming, sight, sprinting: u.sprinting,
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
       reload: w && stats && w.reload > 0 ? 1 - w.reload / stats.reloadSeconds : 0,

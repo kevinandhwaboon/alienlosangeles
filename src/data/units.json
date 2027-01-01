@@ -25,7 +25,7 @@
   "smoke": { "count": 2, "fuse": 0.5, "radius": 4, "growSeconds": 0.9, "seconds": 10, "fadeSeconds": 1.6, "seeWithin": 1.5 },
   "flash": { "count": 2, "fuse": 0.5, "radius": 5, "alienSeconds": 3.5, "marineSeconds": 2, "playerSeconds": 1.6, "edge": 0.5, "stunnedSpeed": 1.6, "shake": 0.5 },
   "suppression": { "max": 100, "nearMiss": 1, "holdSeconds": 0.75, "drainPerSecond": 20, "pinAt": 70, "recoverBelow": 30, "pinnedSpread": 4, "playerSpread": 1.9 },
-  "cover": { "minHeight": 0.6, "crouchWithin": 0.45, "shieldWithin": 0.8, "standAfterShot": 0.4 },
+  "cover": { "minHeight": 0.6, "crouchWithin": 0.45, "shieldWithin": 0.8, "standAfterShot": 0.4, "crouchSpread": 0.8 },
   "loadout": { "extraFrags": 2, "extraAmmo": 1.5 },
   "muzzleHeight": 1.35,
   "interactRange": 1.8

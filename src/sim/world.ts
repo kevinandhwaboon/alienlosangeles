@@ -71,7 +71,7 @@ export class World {
       x: p.x, z: p.z, yaw, px: p.x, pz: p.z, pyaw: yaw, vx: 0, vz: 0,
       radius: s.radius, health: s.health, maxHealth: s.health,
       state: 'active', stateTime: 0, sinceDamage: Infinity,
-      frozen: false, aiming: false, sprinting: false, travel: 0,
+      frozen: false, aiming: false, sighted: false, steady: false, sprinting: false, travel: 0,
       weapon: weapon ? this.freshWeapon(weapon) : null,
       pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
       suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
@@ -150,6 +150,7 @@ export class World {
   }
 
   private stepPlayer(p: Unit, c: PlayerCommand): void {
+    p.sighted = p.steady = false;
     // A passenger can only ask to get on with it.
     if (p.riding) { this.called = c.interact || c.fire; return; }
     const t = this.tuning.units.marine;
@@ -188,6 +189,9 @@ export class World {
     const want = p.sprinting ? yawOf(mx, mz) : Math.hypot(ax, az) > 0.2 ? yawOf(ax, az) : p.yaw;
     p.yaw = turnToward(p.yaw, want, rad(t.turnDegPerSecond) * STEP);
     p.aiming = !p.sprinting;
+    p.sighted = c.focus && !p.throwing;
+    // Held through the shots that pop them up, so the cone does not jump open on the first round.
+    p.steady = c.crouch && !p.sprinting && !p.throwing;
 
     if (c.reload) this.startReload(p);
     if (c.putAway && p.throwing && !p.throwing.letGo) p.throwing = null;
@@ -534,7 +538,7 @@ export class World {
     if (!u.weapon) return 0;
     const s = this.tuning.weapons[u.weapon.id];
     const t = this.tuning.units.suppression, rattled = u.pinned ? t.pinnedSpread : 1 + (t.playerSpread - 1) * (u.suppression / t.max);
-    return ((focus ? s.focusSpreadDeg : s.spreadDeg) + u.weapon.bloomDeg * (focus ? 0.5 : 1)) * rattled;
+    return ((focus ? s.focusSpreadDeg : s.spreadDeg) + u.weapon.bloomDeg * (focus ? 0.5 : 1)) * rattled * (u.steady ? this.tuning.units.cover.crouchSpread : 1);
   }
 
   /** Fires once if the weapon is ready. Aims from the body so close targets are never missed by the gun's offset. */
