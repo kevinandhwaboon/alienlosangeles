@@ -66,6 +66,7 @@ export class SquadAI {
 
   private one(w: World, u: Unit, b: MateBrain, index: number): void {
     const t = w.tuning.squad;
+    u.sighted = false;
     b.think -= STEP;
     b.flashWait = Math.max(0, b.flashWait - STEP);
     if (u.stun > 0) { w.move(u, 0, 0, t.acceleration); u.sprinting = u.aiming = u.crouched = false; b.target = null; b.seen = 0; return; }
@@ -295,12 +296,14 @@ export class SquadAI {
       u.yaw = turnToward(u.yaw, look, rad(t.turnDegPerSecond) * 0.4 * STEP);
       return;
     }
+    const still = Math.hypot(u.vx, u.vz) < 0.5;
+    u.sighted = still;
     b.seen = target.id === old ? b.seen + STEP : 0;
     const want = yawOf(target.x - u.x, target.z - u.z);
     u.yaw = turnToward(u.yaw, want, rad(t.turnDegPerSecond) * STEP);
     if (b.seen < t.reactSeconds || b.pause > 0 || wpn.reload > 0 || Math.abs(wrap(want - u.yaw)) > rad(t.fireWithinDeg)) return;
     if (b.burst <= 0) b.burst = Math.max(1, Math.round(gun.burst * w.rng.range(0.7, 1.3)));
-    if (!w.fire(u, Math.hypot(u.vx, u.vz) < 0.5, u.yaw)) return;
+    if (!w.fire(u, still, u.yaw)) return;
     if (--b.burst <= 0) b.pause = gun.pause * w.rng.range(0.7, 1.3) * (w.orders.focus ? 0.5 : 1);
   }
 }

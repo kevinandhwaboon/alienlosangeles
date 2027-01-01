@@ -66,7 +66,7 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
   }
   w.move(u, 0, 0, t.acceleration);
   u.sprinting = u.crouched = false;
-  u.aiming = true;
+  u.aiming = u.sighted = true;
   // The gun sweeps across the width of the spot.
   const sweep = role === 'gunner' ? Math.atan2(a.width * Math.sin(k.time * 2.6), Math.max(2, dist(u, k.at))) : 0;
   const want = yawOf(k.at.x - u.x, k.at.z - u.z) + sweep;
