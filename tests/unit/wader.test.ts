@@ -70,7 +70,7 @@ describe('low cover', () => {
     run(w, 1, { fire: true, focus: true, aim: { x: 0, z: 0 } });
     expect(e.health).toBeLessThan(100);
   });
-  it('protects the player only while they choose to crouch, and stands them up to shoot', () => {
+  it('protects the player only while they choose to crouch, and not while they shoot over it', () => {
     const w = new World({ boxes: [{ ...barrier, z: 0 }], tuning: createTuning(), seed: 1 });
     const p = w.spawnPlayer(0, 0.8, Math.PI, 'rifle'), e = w.spawn('wader', 0, -10, 0);
     w.tuning.units.wader.gun.spreadDeg = 0;
@@ -81,9 +81,9 @@ describe('low cover', () => {
     run(w, 1, { aim, crouch: true });
     expect(p.health).toBe(100);
     run(w, 0.1, { aim, crouch: true, fire: true });
-    expect(p.crouched).toBe(false);
+    expect([p.crouched, w.ducked(p)]).toEqual([true, false]);
     run(w, 0.6, { aim, crouch: true });
-    expect(p.crouched).toBe(true);
+    expect([p.crouched, w.ducked(p)]).toEqual([true, true]);
     run(w, 0.1, { aim });
     expect(p.crouched).toBe(false);
     w.fireBolt(e, 0);

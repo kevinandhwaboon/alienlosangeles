@@ -187,7 +187,7 @@ export class WaderAI {
     if (b.boltsLeft > 0) return;
     b.bursts++;
     // Shooting at cover gets nowhere, so after a while it walks round it.
-    b.blocked = target?.crouched && w.shieldedAt(target, target.radius, u.x, u.z) < Infinity ? b.blocked + 1 : 0;
+    b.blocked = target && w.ducked(target) && w.shieldedAt(target, target.radius, u.x, u.z) < Infinity ? b.blocked + 1 : 0;
     if (target && b.blocked >= a.flankAfter && this.camped > a.squadStillSeconds && this.flank(w, u, b, target)) return;
     const covering = this.teams.role(b) === 'fire';
     const far = b.known && dist(u, b.known) > a.preferred;

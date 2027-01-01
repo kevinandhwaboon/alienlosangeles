@@ -280,9 +280,11 @@ export class GameView {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    const was = this.crouch.get(m) ?? 0, dip = was + ((u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
+    // To shoot from a crouch they rise just enough, weapon at the eye, for the muzzle to clear low cover.
+    const over = u.crouched && (u.sighted || !world.ducked(u));
+    const was = this.crouch.get(m) ?? 0, dip = was + ((over ? 0.7 : u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
     this.crouch.set(m, dip);
-    const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
+    const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted || over ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
     this.sight.set(m, sight);
     const a: MarineAnim = {
       crouch: dip, sit: u.riding?.sit ?? 0,

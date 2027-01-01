@@ -86,7 +86,7 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 - Ability wheel: time slows to a quarter while it is open and the right stick still aims. Letting go sends the order to the aimed spot. Letting go with the left stick centred cancels.
 - Sticks use a radial dead zone (start at 0.15) with an adjustable response curve.
 - Gamepad gets light aim assist: slight slowdown over targets and a small pull within 4° of the aim line. It must be adjustable down to zero.
-- Aim is a line that runs on from the muzzle, not a spot. Show it as a faint cone that covers exactly where the next shots can go, stops at walls, and fades with distance. Focus aim must visibly close it to almost a line, and the Marine brings the weapon up to the eye. Crouching tightens it slightly (×0.8), including for the shots that pop the player up. It turns the hot accent colour when a straight shot would hit an enemy.
+- Aim is a line that runs on from the muzzle, not a spot. Show it as a faint cone that covers exactly where the next shots can go, stops at walls, and fades with distance. Focus aim must visibly close it to almost a line, and the Marine brings the weapon up to the eye. Crouching tightens it slightly (×0.8). It turns the hot accent colour when a straight shot would hit an enemy.
 - Show a small ground marker only for things that need a spot: thrown grenades and squad orders. For an order, that spot is where the aim ray meets the ground or a target.
 - Throwing: the button starts the throw, which must read as pouch, pin, full shoulder coil and swing. The longer the button is held, the further it goes, along the aim direction. An arc and a landing ring must show the path from the press until it leaves the hand, and it must land where they say. A tap is a short toss.
 - **Known risk:** the D-pad takes the left thumb off movement. It holds the squad orders, which are less urgent than abilities. Test it in the sandbox.
@@ -113,7 +113,7 @@ Player loadout: one primary, two frags, two smoke grenades, and one extra (two m
 
 ### Cover
 
-- Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button, stands for as long as they fire or throw, then drops back down. Sprinting stands them up. Aliens and squadmates crouch by themselves.
+- Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button and must stay crouched while shooting. Shooting over cover leaves a unit exposed until 0.4 s after the last round, so cover is for waiting and reloading, not for free shots. Throwing and sprinting stand the player up. Aliens and squadmates crouch by themselves.
 - High cover blocks everything.
 - Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
 
