@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { send } from './upload';
 
 const RING = new T.Color(0xff5a2b), CALM = new T.Color(0xf2eadb);
 const MAX = 900, TRACERS = 96, DECALS = 24;
@@ -255,7 +256,7 @@ export class Effects {
       n++; i++;
     }
     this.quads.count = n;
-    this.quads.instanceMatrix.needsUpdate = this.tints.needsUpdate = this.glows.needsUpdate = true;
+    send(n, this.quads.instanceMatrix, this.tints, this.glows);
 
     n = 0;
     const lay = (x: number, y: number, z: number, size: number, c: T.Color, a: number, glow: number, ring: number) => {
@@ -277,7 +278,7 @@ export class Effects {
     this.rings.length = 0;
     this.flats.count = n;
     this.flats.visible = n > 0;
-    this.flats.instanceMatrix.needsUpdate = this.flatTints.needsUpdate = this.flatGlows.needsUpdate = this.flatRings.needsUpdate = true;
+    send(n, this.flats.instanceMatrix, this.flatTints, this.flatGlows, this.flatRings);
 
     n = 0;
     for (let i = 0; i < this.tracers.length;) {
@@ -291,6 +292,6 @@ export class Effects {
       i++;
     }
     this.streaks.count = n;
-    this.streaks.instanceMatrix.needsUpdate = true;
+    send(n, this.streaks.instanceMatrix);
   }
 }

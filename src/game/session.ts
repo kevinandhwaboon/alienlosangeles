@@ -12,6 +12,7 @@ import type { Huey } from '../sim/lastStop';
 import type { Ride } from '../sim/ride';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
+import { FrameRate } from '../ui/frameRate';
 import { Hud } from '../ui/hud';
 import { SquadHud } from '../ui/squadHud';
 import { AbilityWheel } from '../ui/abilityWheel';
@@ -55,6 +56,10 @@ export class Session {
   onInput: (() => void) | null = null;
   onFrame: ((dt: number) => void) | null = null;
   private last = 0;
+  /** The last screen refresh, drawn or not. */
+  private seen = 0;
+  readonly rate: FrameRate;
+  private readonly rateToggle: HTMLButtonElement;
   private snap = true;
 
   constructor(readonly host: HTMLElement, readonly level: Level, seed: number) {
@@ -67,6 +72,9 @@ export class Session {
       resume: () => this.setPaused(false), controls: () => this.hud.remind(),
       sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; }, flashes: (on) => { this.hud.flashes = on; },
     });
+    this.rate = new FrameRate(host, this.view.stage);
+    this.rateToggle = this.pause.toggle('Frame rate', (on) => this.rate.show(on), this.rate.shown);
+    this.pause.extra.append(this.rateToggle);
     this.wheel = new AbilityWheel(this.hud.root);
     this.world = this.createWorld(seed);
     for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.sound.start());
@@ -100,15 +108,20 @@ export class Session {
     this.input.clearPresses();
   }
 
-  start(): void { this.last = performance.now(); this.view.stage.renderer.setAnimationLoop((t) => this.frame(t)); }
+  start(): void { this.last = this.seen = performance.now(); this.view.stage.renderer.setAnimationLoop((t) => this.frame(t)); }
 
   private frame(now: number): void {
-    const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
+    const due = this.view.stage.due(now - this.seen);
+    this.seen = now;
+    if (!due) return;
+    const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000)), began = performance.now();
     this.last = now;
     this.frameSeconds = dt;
     this.input.poll();
     if (this.input.device === 'gamepad') this.sound.start();
     this.onInput?.();
+    // The sandbox keeps this button for its panel.
+    if (!this.hud.panel && this.input.take('panel')) this.rateToggle.click();
     if (this.input.take('pause')) this.setPaused(!this.pause.open);
     if (this.pause.open) this.pause.update(this.input);
 
@@ -136,6 +149,8 @@ export class Session {
     this.sound.engine(engine, r?.moving ? Math.abs(r.speed) / 10 : 0);
     this.view.stage.adapt(dt);
     this.onFrame?.(dt);
+    if (this.frames === 0) this.view.warm();
+    this.rate.frame(dt, performance.now() - began);
     this.frames++;
   }
 

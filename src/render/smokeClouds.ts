@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { send } from './upload';
 import type { Cloud } from '../sim/types';
 
 const CLOUDS = 6, PUFFS = 34;
@@ -54,6 +55,6 @@ export class SmokeClouds {
     }
     this.mesh.count = n;
     this.mesh.visible = n > 0;
-    this.mesh.instanceMatrix.needsUpdate = this.look.needsUpdate = true;
+    send(n, this.mesh.instanceMatrix, this.look);
   }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { send } from './upload';
 
 const MAX = 24;
 
@@ -43,6 +44,6 @@ export class StatusRings {
   end(): void {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
-    this.mesh.instanceMatrix.needsUpdate = this.colors.needsUpdate = this.fills.needsUpdate = true;
+    send(this.n, this.mesh.instanceMatrix, this.colors, this.fills);
   }
 }

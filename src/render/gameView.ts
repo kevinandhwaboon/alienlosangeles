@@ -21,6 +21,7 @@ import { StatusRings } from './statusRings';
 import { Stage } from './stage';
 import { ThrowArc } from './throwArc';
 import { UnitShadows } from './unitShadows';
+import { send } from './upload';
 import { WaderBatch, type WaderAnim, type WaderPlacement } from './waderBatch';
 
 export interface ViewState {
@@ -95,6 +96,28 @@ export class GameView {
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
     this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+  }
+
+  /**
+   * Draws one of everything, seen or not, so the graphics card has all it needs before play.
+   * Left to the first time something appears, that work freezes the game for a moment.
+   */
+  warm(helicopter = false): void {
+    if (helicopter) this.heli.prepare();
+    this.shadows.prepare([...this.waders.casters, ...this.civilians.casters]);
+    const { scene } = this.stage, back: (() => void)[] = [];
+    scene.traverse((o) => {
+      // Lights stay as they are: a different set of lights would prepare the wrong thing.
+      if (o instanceof T.Light) return;
+      const { visible, frustumCulled } = o, count = o instanceof T.InstancedMesh ? o.count : 0;
+      back.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; if (o instanceof T.InstancedMesh) o.count = count; });
+      o.visible = true; o.frustumCulled = false;
+      if (o instanceof T.InstancedMesh) o.count = Math.max(1, count);
+    });
+    this.level.setFaded(true); this.stage.render();
+    this.level.setFaded(false); this.stage.render();
+    for (const f of back) f();
+    this.stage.render();
   }
 
   /** Drops everything tied to the old world. */
@@ -213,7 +236,7 @@ export class GameView {
     }
     this.bolts.count = n;
     this.bolts.visible = n > 0;
-    this.bolts.instanceMatrix.needsUpdate = true;
+    send(n, this.bolts.instanceMatrix);
   }
 
   private drawFrags(world: World, alpha: number, simDt: number): void {
@@ -248,7 +271,7 @@ export class GameView {
       const m = this.grenades[kind];
       m.count = count[kind];
       m.visible = m.count > 0;
-      m.instanceMatrix.needsUpdate = true;
+      send(m.count, m.instanceMatrix);
     }
   }
 

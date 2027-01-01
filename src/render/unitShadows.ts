@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { send } from './upload';
 
 const MAX = 1400;
 
@@ -35,9 +36,12 @@ export class UnitShadows {
     return f;
   }
 
+  /** Works out the stand-ins ahead of time. It is slow enough to notice when a first alien walks in. */
+  prepare(parts: readonly T.BufferGeometry[]): void { for (const p of parts) this.fit(p); }
+
   begin(): void { this.n = 0; }
   add(world: T.Matrix4, part: T.BufferGeometry): void {
     if (this.n < MAX) this.mesh.setMatrixAt(this.n++, this.m.multiplyMatrices(world, this.fit(part)));
   }
-  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; }
+  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; send(this.n, this.mesh.instanceMatrix); }
 }

@@ -55,6 +55,25 @@ test('the ground is drawn after what stands on it, so the screen is not shaded t
   expect(drawn).toEqual(['solid', 'street', 'beyond']);
 });
 
+test('nothing new has to be prepared for the graphics card once play starts', async ({ page }) => {
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, w = window as unknown as { built: number };
+    w.built = 0;
+    P.linkProgram = function (x) { w.built++; return link.call(this, x); };
+  });
+  await page.goto('survival/?seed=5');
+  await page.waitForFunction(() => (window as unknown as { survival?: { session: { frames: number } } }).survival?.session.frames! > 2, undefined, { timeout: 60_000 });
+  // Every throwable, a blast, the first wave and a building that fades, stepped by hand.
+  const late = await page.evaluate(`{
+    const s = survival.session, w = s.world, before = built;
+    s.view.stage.renderer.setAnimationLoop(null);
+    for (const kind of ['frag', 'smoke', 'flash']) { const u = w.squad[['frag', 'smoke', 'flash'].indexOf(kind)]; u.pouch[kind] = 1; w.throwAt(u, kind, { x: u.x, z: u.z - 8 }); }
+    for (let i = 0; i < 90; i++) { for (let k = 0; k < 6; k++) s.step(); s.last = performance.now() - 16; s.seen = s.last; s.frame(performance.now()); }
+    ({ built: built - before, aliens: w.units.some((u) => u.kind === 'wader') });
+  }`);
+  expect(late).toEqual({ built: 0, aliens: true });
+});
+
 test('a change of resolution never shows an empty picture', async ({ page }) => {
   await page.goto('sandbox/');
   await ready(page);
@@ -115,6 +134,16 @@ test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ pag
   expect(p.device).toBe('gamepad');
   await hold(7, false);
   await page.evaluate('pad.axes = [0, 0, 0, 0]');
+
+  // The Menu button reaches the frame rate and the panel, for anyone whose View button does not get through.
+  await tap(9);
+  await tap(13); await tap(0);
+  await expect(page.getByRole('button', { name: 'Frame rate: on' })).toBeVisible();
+  await expect(page.locator('.frame-rate')).toContainText('fps');
+  await page.screenshot({ path: 'test-results/frame-rate.png' });
+  await tap(13); await tap(0);
+  await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeVisible();
+  await tap(1);
 
   await tap(8);
   await expect(page.getByRole('heading', { name: 'Sandbox' })).toBeVisible();

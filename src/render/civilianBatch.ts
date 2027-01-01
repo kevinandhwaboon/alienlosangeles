@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { Vec2 } from '../core/math';
 import type { Unit } from '../sim/types';
 import { ik, V } from '../units/kit';
+import { send } from './upload';
 import type { UnitShadows } from './unitShadows';
 
 const MAX = 14;
@@ -50,9 +51,10 @@ export class CivilianBatch {
     return m;
   }
 
+  get casters(): T.BufferGeometry[] { return [this.rod, this.ball, this.block].map((m) => m.geometry); }
   reset(): void { this.looks.clear(); this.low.clear(); }
   begin(): void { this.rod.count = this.ball.count = this.block.count = 0; }
-  end(): void { for (const m of [this.rod, this.ball, this.block]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } }
+  end(): void { for (const m of [this.rod, this.ball, this.block]) { m.visible = m.count > 0; send(m.count, m.instanceMatrix, m.instanceColor); } }
 
   private put(mesh: T.InstancedMesh, color: number): void {
     if (mesh.count * 16 >= mesh.instanceMatrix.array.length) return;

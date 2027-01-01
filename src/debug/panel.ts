@@ -22,7 +22,6 @@ export class Panel {
   private readonly tabs: { button: HTMLButtonElement; page: HTMLElement }[] = [];
   private tab = 0;
   private readonly perf = h('dl.perf');
-  private readonly times: number[] = [];
   private sinceStats = 0;
   private spawnTurn = 0;
   private spawnCount = 1;
@@ -48,6 +47,8 @@ export class Panel {
       h('header', {}, h('h2', {}, 'Sandbox'), this.check('Keep running', false, (on) => { this.keepRunning = on; s.held = this.open && !on; })),
       strip, pages, h('footer', {}, 'Click the street to move the aimed point. Gamepad: D-pad to move and adjust, A to press, LB and RB for tabs, B to close.'));
     s.host.append(this.root);
+    // A second way in, for anyone whose button does not reach the browser.
+    s.pause.extra.append(h('button', { onclick: () => { s.setPaused(false); this.toggle(true); } }, 'Open the sandbox panel'));
     this.nav = new PadNav(pages);
     this.show(0);
     s.view.stage.renderer.domElement.addEventListener('pointerdown', () => this.pick());
@@ -255,8 +256,6 @@ export class Panel {
   /* ---------- performance ---------- */
 
   frame(dt: number): void {
-    this.times.push(dt * 1000);
-    if (this.times.length > 300) this.times.shift();
     this.sinceStats += dt;
     if (!this.open || this.tabs[this.tab]!.page !== this.perf.parentElement || this.sinceStats < 0.4) return;
     this.sinceStats = 0;
@@ -268,8 +267,7 @@ export class Panel {
   }
 
   stats() {
-    const sorted = [...this.times].sort((a, b) => b - a), average = sorted.reduce((a, b) => a + b, 0) / Math.max(1, sorted.length);
     const { render } = this.s.view.stage.renderer.info;
-    return { fps: average ? 1000 / average : 0, average, worst: sorted[Math.floor(sorted.length / 100)] ?? 0, calls: render.calls, triangles: render.triangles, units: this.s.world.units.length, resolution: this.s.view.stage.resolution };
+    return { ...this.s.rate.stats(), calls: render.calls, triangles: render.triangles, units: this.s.world.units.length, resolution: this.s.view.stage.resolution };
   }
 }
