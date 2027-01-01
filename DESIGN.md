@@ -437,6 +437,7 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 
 - **Target:** steady 60 frames per second at 1080p. 120 is a bonus. Frame pacing matters more than peaks.
 - **Budgets on screen:** under 300 draw calls and under 500,000 triangles, shadows included. One shadow-casting light.
+- **Pixels count more than triangles on the Ally.** The street is drawn after everything standing on it and the plain ground last, so nothing is shaded twice. The street uses the cheap matte material.
 - **For scale:** the study firefight with six Marines and four Waders reached about 260 draw calls and 380,000 triangles, with almost no scenery. The study models are fine for early milestones but too heavy for the final game.
 - Lower the render resolution automatically when frames run slow (down to 70%), keeping the interface sharp.
 - Quality presets: Low, Medium, High. Pick one at first run from a short measurement.

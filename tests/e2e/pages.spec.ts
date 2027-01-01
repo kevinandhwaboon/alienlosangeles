@@ -42,6 +42,19 @@ test('the sandbox loads the street, survives a refresh, and stays in the draw bu
   expect(errors).toEqual([]);
 });
 
+test('the ground is drawn after what stands on it, so the screen is not shaded twice', async ({ page }) => {
+  await page.goto('sandbox/');
+  await ready(page);
+  const drawn = await page.evaluate(`{
+    const v = sandbox.session.view, st = v.stage, order = [];
+    st.renderer.setAnimationLoop(null);
+    v.level.root.children.forEach((o) => { o.onBeforeRender = () => order.push(o.geometry.type !== 'PlaneGeometry' || !o.rotation.x ? 'solid' : o.material.map ? 'street' : 'beyond'); });
+    st.render();
+    order.filter((k, i) => k !== order[i - 1]);
+  }`);
+  expect(drawn).toEqual(['solid', 'street', 'beyond']);
+});
+
 test('a change of resolution never shows an empty picture', async ({ page }) => {
   await page.goto('sandbox/');
   await ready(page);
