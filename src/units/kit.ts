@@ -19,7 +19,7 @@ export const mat=(color: number,o: T.MeshStandardMaterialParameters={})=>new T.M
 const DIGI=digital(['#c3b396','#a48d6b','#7d654a','#ddd1b8']);
 export const M={camo:mat(0xffffff,{map:DIGI}),vest:mat(0x7a6b4d),pouch:mat(0x887a5b),strap:mat(0x5d523c),olive:mat(0x535a3a),
  skin:mat(0xa8754f),hair:mat(0x33261c),boot:mat(0x9a8158),sole:mat(0x574a38),glove:mat(0x5b5540),rubber:mat(0x25261f),metal:mat(0x303331),
- pad:mat(0x7b6d50),lens:mat(0x2a3034,{roughness:.2,metalness:.15}),pale:mat(0xcfc6ac),brass:mat(0xb58f42),wood:mat(0x6a4a2e)};
+ pad:mat(0x7b6d50),lens:mat(0x2a3034,{roughness:.2,metalness:.15}),pale:mat(0xcfc6ac),gauze:mat(0xf3efe4),brass:mat(0xb58f42),wood:mat(0x6a4a2e)};
 export const CLOTH=new T.MeshStandardMaterial({map:DIGI,vertexColors:true,roughness:.95}),SOLID=new T.MeshStandardMaterial({vertexColors:true,roughness:.85}),GUN=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.25});
 
 /* ---------- mesh helpers ---------- */

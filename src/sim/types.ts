@@ -1,3 +1,4 @@
+import type { Box } from './collision';
 import type { Vec2 } from '../core/math';
 import type { WeaponId } from '../data';
 import type { ArmorZone } from './armor';
@@ -57,6 +58,27 @@ export interface Skill { uses: number; wait: number; task: Task | null }
 /** A smoke screen. Aliens cannot see or aim through it. */
 export interface Cloud { x: number; z: number; floor: number; age: number }
 
+/** One item on its way from an ammo crate to a pouch. */
+export interface Stocking {
+  item: 'magazine' | 'frag' | 'smoke' | 'squad';
+  time: number; seconds: number;
+  /** How many items came before it, so each goes into the next pouch along. */
+  count: number;
+}
+
+/** Back against a wall or an object, sliding along it. */
+export interface Hug {
+  box: Box;
+  /** Out of the wall, toward the unit. */
+  nx: number; nz: number;
+  /** Low enough to shoot over. */
+  low: boolean;
+  /** Stepped out past a corner to shoot, toward -1 or 1 along the wall. */
+  lean: number;
+  /** Seconds spent pulling away, pushing past the end, and left facing the fight. */
+  out: number; past: number; engaged: number;
+}
+
 export interface Unit {
   id: number;
   kind: UnitKind;
@@ -80,6 +102,9 @@ export interface Unit {
   /** Crouched by choice, which tightens the cone a little. */
   steady: boolean;
   sprinting: boolean;
+  /** No room to level the weapon, so it points up or down. It cannot fire like that. */
+  tucked: 'up' | 'down' | null;
+  hug: Hug | null;
   travel: number;
   weapon: WeaponState | null;
   /** Grenades carried, by kind. */
@@ -101,6 +126,10 @@ export interface Unit {
   /** How far along the revive is, 0 to 1, and who is doing it this step. */
   revive: number;
   tendedBy: number | null;
+  /** Taking supplies from a crate, one item at a time. */
+  stocking: Stocking | null;
+  /** The casualty this unit is working on this step. */
+  tending: number | null;
   throwing: Throwing | null;
   /** What this specialist can do on request. Null for everyone else. */
   skill: Skill | null;
@@ -242,6 +271,8 @@ export type SimEvent =
   | { type: 'reload'; unit: number }
   | { type: 'empty'; unit: number }
   | { type: 'resupply'; unit: number }
+  /** One magazine or grenade went into its pouch. */
+  | { type: 'stow'; unit: number }
   | { type: 'down'; unit: number }
   | { type: 'revived'; unit: number }
   | { type: 'lost'; unit: number }

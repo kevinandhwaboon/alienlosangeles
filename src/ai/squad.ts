@@ -93,10 +93,9 @@ export class SquadAI {
     const patient = b.patient === null ? undefined : w.byId(b.patient);
     if (patient && !blast && dist(u, patient) <= t.reviveRange * 0.8) {
       // Work on them, whatever is flying past.
-      w.move(u, 0, 0, t.acceleration);
+      w.kneelBy(u, patient);
       u.sprinting = u.aiming = false;
       u.crouched = true;
-      u.yaw = turnToward(u.yaw, yawOf(patient.x - u.x, patient.z - u.z), rad(t.turnDegPerSecond) * STEP);
       w.tend(u, patient, u.role === 'corpsman' ? t.corpsmanSeconds : t.marineSeconds);
       return;
     }

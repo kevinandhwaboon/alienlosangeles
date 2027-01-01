@@ -300,8 +300,21 @@ describe('player', () => {
     w.step({ ...idleCommand(), interact: true });
     expect(p.weapon!.reserve).toBe(0);
     p.x = 4;
-    w.step({ ...idleCommand(), interact: true });
-    expect(p.weapon!.reserve).toBe(180);
+    w.step({ ...idleCommand(), interact: true, tend: true });
+    expect(p.weapon!.reserve).toBe(0);
+  });
+  it('fills pouches one item at a time while the button is held, magazines first, and keeps what was taken', () => {
+    const w = new World({ boxes: [], caches: [{ x: 5, z: 0 }], tuning: createTuning(), seed: 1 }), t = w.tuning.units.stocking;
+    const p = w.spawnPlayer(4, 0, 0, 'rifle'), held = { ...idleCommand(), tend: true, fire: true, moveX: -1 };
+    p.weapon!.reserve = 0; p.pouch.frag = p.pouch.smoke = 0;
+    run(w, t.magazine * 2 + 0.1, held);
+    expect([p.weapon!.reserve, p.pouch.frag, p.weapon!.shots]).toEqual([60, 0, 0]);
+    run(w, 0.5);
+    expect([p.stocking, p.weapon!.reserve]).toEqual([null, 60]);
+    run(w, t.magazine * 4 + t.frag + 0.1, held);
+    expect([p.weapon!.reserve, p.pouch.frag, p.pouch.smoke]).toEqual([180, 1, 0]);
+    run(w, t.frag + t.smoke * 2 + 0.1, held);
+    expect([p.pouch.frag, p.pouch.smoke, w.missing(p)]).toEqual([2, 2, null]);
   });
 });
 

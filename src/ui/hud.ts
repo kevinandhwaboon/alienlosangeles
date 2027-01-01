@@ -52,7 +52,7 @@ export class Hud {
     const blind = p.stun / this.tuning.units.flash.playerSeconds;
     this.white.style.opacity = String(Math.min(1, blind * 1.3) * (this.flashes ? 0.9 : 0.25));
     const covered = world.besideCover(p);
-    this.text(this.stance, !p.crouched ? '' : covered && world.ducked(p) ? 'In cover' : 'Crouched');
+    this.text(this.stance, p.hug && !p.hug.low ? (p.hug.lean ? 'Leaning out' : 'In cover') : !p.crouched ? '' : covered && world.ducked(p) ? 'In cover' : 'Crouched');
     this.text(this.health, String(Math.ceil(p.health)));
     this.fill.style.transform = `scaleX(${p.health / p.maxHealth})`;
     // Being shot at shows as dust at the edges of the screen, and a hit as a red pulse.
@@ -67,7 +67,8 @@ export class Hud {
     const casualty = p.state === 'active' ? world.casualtyNear(p) : null, helper = world.squad.some((u) => u.state === 'active');
     const msg = p.state !== 'active' ? (p.revive > 0 ? `Hold on. ${Math.round(p.revive * 100)}%` : p.state === 'down' && helper ? (world.orders.revive?.patient === p.id ? `Help is coming. ${Math.ceil(p.bleed)}` : `You're down. ${label('interact')}: call for help. ${Math.ceil(p.bleed)}`) : "You're down") + (standUp ? `. ${label('interact')} also gets you straight up here` : '')
       : casualty ? (casualty.revive > 0 ? `Reviving. ${Math.round(casualty.revive * 100)}%` : p.dragging !== null ? `Let go of ${label('interact')} to stop dragging` : `Hold ${label('interact')}: revive ${casualty.role && casualty.role !== 'sergeant' ? this.tuning.squad.roles[casualty.role].name.toLowerCase() : 'Marine'}. Walk to drag`)
-      : world.nearCache(p) ? `${label('interact')}: refill ammo and grenades`
+      : p.stocking ? { magazine: 'Loading magazines', frag: 'Taking frags', smoke: 'Taking smoke', squad: 'Passing supplies to the squad' }[p.stocking.item]
+      : world.nearCache(p) && world.missing(p) ? `Hold ${label('interact')}: refill ammo and grenades`
       : covered && !p.crouched && p.sinceSuppressed < 2 && w.sinceShot > 1 ? `${label('crouch')}: crouch behind cover`
       : helper && !world.orders.revive && world.units.some((u) => u.state === 'down') ? `${label('sendHelp')}: send help`
       : w.ammo === 0 && w.reserve === 0 ? 'Out of ammo. Refill at the green crate' : extra ?? '';
@@ -83,7 +84,7 @@ export class Hud {
 
   private drawKeys(): void {
     const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
-    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to throw further'], [p.smoke!, 'Smoke, hold to throw further'], [p.reload!, 'Reload, or put a grenade away'], [p.crouch!, 'Crouch behind low cover'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire'], [p.sendHelp!, 'Squad: send help to a casualty'], [p.ability!, pad ? 'Squad: abilities, pick with left stick' : 'Squad: abilities']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to throw further'], [p.smoke!, 'Smoke, hold to throw further'], [p.reload!, 'Reload, or put a grenade away'], [p.crouch!, 'Crouch behind low cover'], [pad ? 'Left stick' : 'WASD', 'Take cover: let go, then push into a wall'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire'], [p.sendHelp!, 'Squad: send help to a casualty'], [p.ability!, pad ? 'Squad: abilities, pick with left stick' : 'Squad: abilities']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
     this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
   }
   /** Shows the control list again. */

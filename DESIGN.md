@@ -109,12 +109,14 @@ Player loadout: one primary, two frags, two smoke grenades, and one extra (two m
 
 - Bullets are fast tracers resolved by raycast. Alien bolts are slow, visible projectiles the player can dodge.
 - **Friendly fire:** bullets never hurt friendlies or civilians. The player's own explosives do. Squadmates must not fire explosives when a friendly or civilian is in the blast area.
-- **Ammo:** limited for the player, with caches placed through each mission. Squadmates have unlimited rifle ammo but limited special uses (section 5). Caches refill both.
+- **Ammo:** limited for the player, with caches placed through each mission. Squadmates have unlimited rifle ammo but limited special uses (section 5). Caches refill both. Refilling must take time: hold Interact and each magazine, then each grenade, goes into its pouch one by one, about 5 s for a full load. Letting go early keeps what was taken.
 
 ### Cover
 
 - Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button and must stay crouched while shooting. Shooting over cover leaves a unit exposed until 0.4 s after the last round, so cover is for waiting and reloading, not for free shots. Throwing and sprinting stand the player up. Aliens and squadmates crouch by themselves.
 - High cover blocks everything.
+- **No room to aim:** when a wall is closer than the muzzle, the weapon must point up (short weapons) or down (long ones) so it never clips, and it cannot fire until there is room.
+- **Taking cover:** let go of the stick, then push into a wall or an object again. The player puts their back to it and slides along it. Behind low cover they crouch and shoot over it. Near the corner of a tall wall, aiming or firing past it leans them out, and letting go brings them back. Pulling away, sprinting, or pushing on past the end leaves cover.
 - Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
 
 ### Suppression
@@ -132,6 +134,7 @@ Suppression makes the squad tactics work, so it must be visible and reliable.
 - The player has 100 health. Health regenerates to 50 after 5 s without damage, and medical supplies restore the rest.
 - At zero health, a Marine goes **down** and bleeds out in 45 s. A visible ring counts down.
 - **Corpsman revive:** 4 s. He picks the safest route, prefers casualties in cover, and asks for smoke when the casualty is exposed.
+- A revive must show its steps: the helper kneels at the casualty's side, wraps a bandage, then gives a painkiller injection.
 - **Nobody starts a revive alone.** Squadmates must only go when the player sends them, or calls for help while down. The corpsman goes if able, otherwise whoever is closest, at 8 s. Hold and follow orders call it off.
 - **If the corpsman is down,** the player can revive anyone, including him. It takes 8 s. In survival, the player can also send another squadmate, at the same 8 s.
 - **Drag:** the player can drag a casualty at 45% speed while firing a sidearm. The bleed-out timer pauses while dragging.
