@@ -10,6 +10,7 @@ export class Stage {
   autoResolution = true;
   /** Share of full resolution being drawn, 0.7 to 1. */
   resolution = 1;
+  private drawn = false;
   private slowFor = 0;
   private fastFor = 0;
 
@@ -48,6 +49,8 @@ export class Stage {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // A new size wipes the canvas. Both callers run after the frame is drawn, so without this the page shows through for a frame.
+    if (this.drawn) this.render();
   }
 
   /** Keeps the shadow box on the action, moved in whole texels so edges do not crawl. */
@@ -74,5 +77,5 @@ export class Stage {
     this.resize();
   }
 
-  render(): void { this.renderer.render(this.scene, this.camera); }
+  render(): void { this.renderer.render(this.scene, this.camera); this.drawn = true; }
 }

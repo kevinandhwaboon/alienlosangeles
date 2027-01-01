@@ -125,3 +125,8 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .briefing :is(button, a):focus-visible { outline: calc(4 * var(--u)) solid #fff; outline-offset: calc(3 * var(--u)); }
 .ended-stats { display: grid; grid-template-columns: 1fr auto; gap: calc(6 * var(--u)) calc(24 * var(--u)); margin: 0; }
 .ended-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* On the drive in there is nothing to do yet but watch and listen. */
+.hud.riding :is(.status, .keys, .pad-hint, .squad) { visibility: hidden; }
+.hud.riding .radio { bottom: calc(130 * var(--u)); }
+.hud.riding .prompt { bottom: calc(50 * var(--u)); }

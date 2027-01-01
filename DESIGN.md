@@ -248,6 +248,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 | Beat | What happens | Teaches |
 |---|---|---|
+| 0. The ride in | A Humvee drives the squad up the road, they unload, and it backs away. About six seconds, and Interact skips it | Who is in the squad |
 | 1. Drop-off | Walk up a quiet street. One Wader at a burned car | Moving, shooting, armor versus core |
 | 2. Corner store | Three Waders hold an intersection | Hold order, suppress, flank through the alley |
 | 3. Man down | A scripted ambush downs the rifleman | Corpsman, smoke, drag. **Checkpoint** |
@@ -263,7 +264,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 **Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted. The last one is kept in the browser, so the briefing can offer to continue after the page is closed.
 
-**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopter does not leave while a Marine is down away from it.
+**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopter does not leave while a Marine is down away from it. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
 
 ### Later missions (concepts)
 
@@ -361,6 +362,8 @@ They are code-built Three.js models. **Use them as placeholder art from day one.
 3. Export `.glb` with compressed textures. Target 6,000 to 8,000 triangles per unit and one or two materials.
 4. Clips per unit: idle, walk, run, strafe, fire, reload, crouch, hit, down, revive, die. Aliens also need pinned and cut off.
 5. Keep `.blend` files in `art/`, outside the deployed site.
+
+**As built.** The Humvee is the first Blender model, made ahead of the milestone at the owner's request. `art/humvee.py` builds all of it, bakes one 1024 texture, and writes `art/humvee.blend` and `src/assets/humvee.glb`. It has about 14,000 triangles because it fills the screen during the ride in. It carries no unit markings.
 
 ---
 

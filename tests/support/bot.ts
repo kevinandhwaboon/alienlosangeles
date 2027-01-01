@@ -9,7 +9,7 @@ import { LastStop, type Loadout, type Save } from '../../src/sim/lastStop';
 import { idleCommand, type MateRole, type PlayerCommand } from '../../src/sim/types';
 import { World } from '../../src/sim/world';
 
-export const mission = (seed = 1, start: Loadout | Save = { weapon: 'carbine', extra: 'ammo' }) => {
+export const mission = (seed = 1, start: Loadout | Save = { weapon: 'carbine', extra: 'ammo', onFoot: true }) => {
   const w = new World({ boxes: levelBoxes(lastStop), caches: lastStop.caches, keepClear: lastStop.keepClear, tuning: createTuning(), seed });
   const ai = new WaderAI(w, lastStop.half), squadAi = new SquadAI(w, lastStop.half), civ = new CivilianAI(w, lastStop.half);
   return { w, ai, squadAi, civ, m: new LastStop(w, ai, civ, start) };

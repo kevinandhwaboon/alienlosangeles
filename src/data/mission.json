@@ -8,5 +8,12 @@
     "shootersLast": 4, "tempoLast": 1.25, "loadingAlive": 4, "loadingEvery": 16
   },
   "huey": { "flySeconds": 13, "from": { "x": 46, "z": 60 }, "height": 20, "landSeconds": 5, "liftSeconds": 5, "washSeconds": 2.5, "washSpeed": 1.6, "doorReach": 1.5, "boardWithin": 4.2, "loadCallWithin": 9 },
+  "ride": {
+    "speed": 10, "brake": 4.6, "reverse": 7, "pull": 3, "size": { "w": 2.3, "d": 4.9, "h": 1.9 },
+    "cab": { "side": -0.55, "fwd": 0.02, "y": 0.4 }, "cabAt": 0.5, "cabExit": 1.75,
+    "bed": [{ "side": 0.72, "fwd": -1.95 }, { "side": -0.72, "fwd": -1.7 }, { "side": 0.72, "fwd": -1.35 }, { "side": -0.72, "fwd": -1.05 }, { "side": 0.72, "fwd": -0.75 }],
+    "bedSeat": 0.93, "bedFloor": 0.93, "bedAt": 0.55, "bedEvery": 0.42, "bedWalk": 3.4, "edge": -2.2, "bedExit": 0.8, "hop": 0.34, "hopLength": 0.95,
+    "doorAt": 0.25, "gateAt": 0.1, "doorSeconds": 0.35, "shutAfter": 0.7, "lookBack": 4, "keepBack": 0.8, "waveAside": 2.2, "berth": 0.15
+  },
   "endSeconds": 1.8
 }

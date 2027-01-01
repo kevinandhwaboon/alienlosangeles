@@ -12,13 +12,16 @@ export class CameraRig {
   /** How far the camera has backed off to fit a long throw, 0 to 1. */
   private back = 0;
   shakeEnabled = true;
+  /** How far it has moved in on a vehicle ride, 0 to 1. */
+  private close = 0;
 
   constructor(private readonly camera: T.PerspectiveCamera, private readonly tuning: Tuning) {}
 
   addShake(amount: number): void { this.shake = Math.min(1, this.shake + amount); }
 
   /** `look` is the aim direction with length 0 to 1. `throwAt` is where a held grenade would land, which has to stay in view. */
-  update(dt: number, target: Vec2 | null, look: Vec2, focusAim: boolean, snap = false, throwAt: Vec2 | null = null): void {
+  update(dt: number, target: Vec2 | null, look: Vec2, focusAim: boolean, snap = false, throwAt: Vec2 | null = null, riding = false): void {
+    this.close += ((riding ? 1 : 0) - this.close) * (snap ? 1 : 1 - Math.exp((-3 * dt) / this.tuning.camera.rideSeconds));
     if (target) this.last = { x: target.x, z: target.z };
     else { target = this.last; look = { x: 0, z: 0 }; }
     const c = this.tuning.camera, reach = focusAim ? c.focusLookAhead : c.lookAhead;
@@ -37,7 +40,7 @@ export class CameraRig {
 
     this.shake *= Math.exp(-c.shakeDecay * dt);
     const s = this.shakeEnabled ? this.shake * this.shake : 0, t = performance.now() / 1000;
-    const pitch = rad(clamp(c.pitchDeg, 20, 89)), cam = this.camera, away = c.distance * (1 + c.throwPullBack * this.back);
+    const pitch = rad(clamp(c.pitchDeg, 20, 89)), cam = this.camera, away = c.distance * (1 + c.throwPullBack * this.back) * (1 - c.rideCloser * this.close);
     cam.position.set(this.focus.x, away * Math.sin(pitch), this.focus.z + away * Math.cos(pitch));
     cam.lookAt(this.focus);
     cam.position.x += Math.sin(t * 71) * s * 0.6;

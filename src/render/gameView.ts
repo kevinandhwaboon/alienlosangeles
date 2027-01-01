@@ -15,6 +15,8 @@ import { LevelView } from './levelView';
 import { SmokeClouds } from './smokeClouds';
 import { CivilianBatch } from './civilianBatch';
 import { HueyView } from './hueyView';
+import { HumveeView } from './humveeView';
+import type { Ride } from '../sim/ride';
 import { StatusRings } from './statusRings';
 import { Stage } from './stage';
 import { ThrowArc } from './throwArc';
@@ -48,6 +50,9 @@ export class GameView {
   private readonly heli = new HueyView();
   /** The helicopter, when the level has one. */
   huey: Huey | null = null;
+  readonly humvee = new HumveeView();
+  /** The vehicle that brings the squad in, when there is one. */
+  ride: Ride | null = null;
   private readonly smolder: Vec2[];
   private readonly marines = new Map<number, MarineModel>();
   private readonly spare: MarineModel[] = [];
@@ -89,7 +94,7 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
   }
 
   /** Drops everything tied to the old world. */
@@ -122,7 +127,9 @@ export class GameView {
 
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
-    this.rig.update(dt, p && at(p), s.look, s.focusAim, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null);
+    const riding = p !== null && p.riding !== null;
+    // A passenger looks where the road goes.
+    this.rig.update(dt, p && at(p), riding ? { x: 0, z: -this.tuning.camera.rideLook } : s.look, s.focusAim && !riding, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null, riding);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -130,7 +137,7 @@ export class GameView {
     this.civilians.begin();
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
-      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt); this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
+      if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt, alpha); if (!u.riding) this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
       if (u.kind === 'civilian') { this.civilians.add(u, pos, yaw, world.time, dt, this.shadows); if (u.state === 'active') { watched.push(pos); this.rings.add(pos.x, pos.z, 0.42, 0xffffff, u.health / u.maxHealth); } continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
@@ -149,6 +156,7 @@ export class GameView {
     this.civilians.end();
     this.shadows.end();
     this.heli.update(this.huey, simDt, this.effects, this.rig);
+    this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 26) this.effects.smolder(s.x, s.z, simDt);
 
     this.drawFrags(world, alpha, simDt);
@@ -171,7 +179,7 @@ export class GameView {
 
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
     const p = world.player, { muzzleHeight, throwing: f } = this.tuning.units;
-    if (!p || !pos || !s.showAim || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; this.arc.hide(); return; }
+    if (!p || !pos || !s.showAim || p.riding || p.state !== 'active') { this.marker.visible = this.cone.mesh.visible = false; this.cone.strength = 0; this.arc.hide(); return; }
 
     const busy = !p.aiming || p.sprinting || p.throwing !== null;
     this.cone.update({
@@ -244,14 +252,14 @@ export class GameView {
     }
   }
 
-  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number): void {
+  private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number, alpha: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const was = this.crouch.get(m) ?? 0, dip = was + ((u.crouched ? 1 : 0) - was) * (1 - Math.exp(-14 * dt));
     this.crouch.set(m, dip);
     const a: MarineAnim = {
-      crouch: dip,
+      crouch: dip, sit: u.riding?.sit ?? 0,
       down: u.state !== 'active', aiming: u.aiming, sprinting: u.sprinting,
       moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k, travel: u.travel,
       sinceShot: w?.sinceShot ?? 9, shotGap: stats ? 1 / stats.roundsPerSecond : 1, shots: w?.shots ?? 0,
@@ -259,7 +267,7 @@ export class GameView {
       throwing: throwPhase(u, this.tuning), dragging: u.dragging !== null, stunned: Math.min(1, u.stun * 2),
     };
     if (u.throwing) m.frag.geometry = grenadeGeometry(u.throwing.kind);
-    m.root.position.set(pos.x, 0, pos.z);
+    m.root.position.set(pos.x, u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, pos.z);
     m.root.rotation.y = yaw;
     pose(m, world.time, a);
     m.root.updateMatrixWorld(true);

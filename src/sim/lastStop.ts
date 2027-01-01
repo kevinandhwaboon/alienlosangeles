@@ -2,6 +2,7 @@ import { STEP } from '../core/loop';
 import { clamp, dist, lerp, yawOf, type Vec2 } from '../core/math';
 import type { WeaponId } from '../data';
 import { places, type Post } from '../levels/lastStop';
+import { Ride } from './ride';
 import type { Horde } from './survival';
 import type { MateRole, Unit } from './types';
 import type { World } from './world';
@@ -21,7 +22,7 @@ export interface Save {
   seconds: number; kills: number;
 }
 
-export interface Loadout { weapon: WeaponId; extra: World['extra'] }
+export interface Loadout { weapon: WeaponId; extra: World['extra']; /** Leaves out the drive in. */ onFoot?: boolean }
 
 /** What the mission needs from whoever moves the civilians. */
 export interface Shepherd { send(w: World, to: Vec2, spacing?: number): void; settled(w: World): boolean }
@@ -49,6 +50,8 @@ export class LastStop {
   /** Seconds left to hold the field. Null outside the last beat. */
   hold: number | null = null;
   readonly huey: Huey = { x: 0, y: 0, z: 0, yaw: 0, phase: 'away', time: 0 };
+  /** The Humvee, from the drive in until it has backed away. */
+  ride: Ride | null = null;
   aboard = 0;
   seconds = 0;
   kills = 0;
@@ -81,6 +84,7 @@ export class LastStop {
       if (start.extra === 'ammo') gun.reserve = Math.round(gun.reserve * w.tuning.units.loadout.extraAmmo);
       w.restock(w.player!);
       w.spawnSquad(places.start, places.start.yaw);
+      if (!start.onFoot) this.ride = new Ride(w);
       this.begin('dropoff');
     }
   }
@@ -171,6 +175,7 @@ export class LastStop {
   step(): void {
     const { w } = this;
     this.radioStep();
+    if (this.ride && this.driveIn(this.ride)) return;
     for (const u of w.units) {
       if (u.state !== 'dead' || this.counted.has(u.id)) continue;
       this.counted.add(u.id);
@@ -212,7 +217,8 @@ export class LastStop {
     switch (beat) {
       case 'dropoff':
         this.group = this.place([places.lone], false);
-        this.aim('Move up the street', places.lone);
+        if (this.ride) this.hint = '{interact}: skip the ride';
+        else this.aim('Move up the street', places.lone);
         this.say(COMMAND, 'A city bus is stranded inside the evacuation line, four blocks north of you. Ten people aboard.');
         this.say(DRIVER, "This is the 9 bus. I've got nine passengers and the doors shut. There are things in the street.");
         return;
@@ -243,6 +249,21 @@ export class LastStop {
         this.call('gunner', 'Get everyone behind something. Ammo is by the shed.');
       }
     }
+  }
+
+  /* 0. The ride in. True while the player is still aboard. */
+  private driveIn(r: Ride): boolean {
+    const was = r.phase, aboard = r.carrying;
+    if (aboard && this.w.called) r.skip();
+    r.step();
+    if (was === 'in' && r.phase !== 'in') {
+      const first = this.w.squad[0];
+      if (first) this.w.emit({ type: 'bark', unit: first.id, text: 'Out! Go, go!' });
+      this.lines.unshift({ who: 'Humvee driver', text: "This is as far as I can take you. I'll be back behind the line." });
+    }
+    if (aboard && !r.carrying) { this.hint = null; this.aim('Move up the street', places.lone); }
+    if (r.phase === 'gone') this.ride = null;
+    return r.carrying;
   }
 
   /* 1. One Wader with its back turned. */

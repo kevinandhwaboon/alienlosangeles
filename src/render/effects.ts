@@ -168,6 +168,13 @@ export class Effects {
   death(x: number, z: number): void {
     for (let i = 0; i < 10; i++) this.puff({ x, y: 0.2, z, color: 0xb7a88c, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, vy: 0.3, size: 0.6, grow: 1.2, life: 0.9, alpha: 0.35, drag: 3 });
   }
+  /** Dust off a tyre. */
+  roadDust(x: number, z: number, pace: number, dt: number): void {
+    for (let n = dt * 26 * pace; n > 0; n--) {
+      if (n < 1 && Math.random() > n) return;
+      this.puff({ x: x + (Math.random() - 0.5) * 0.4, y: 0.15, z, color: 0xc4b08c, vx: (Math.random() - 0.5) * 1.2, vz: (Math.random() - 0.5) * 1.2, vy: 0.35 + Math.random() * 0.5, size: 0.35, grow: 1.5, life: 0.9, alpha: 0.24, drag: 1.6 });
+    }
+  }
   footstep(x: number, z: number): void {
     this.puff({ x, y: 0.08, z, color: 0xc9b795, size: 0.25, grow: 0.8, life: 0.4, alpha: 0.28, vy: 0.2 });
   }

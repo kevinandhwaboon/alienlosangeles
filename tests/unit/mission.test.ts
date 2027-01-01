@@ -31,7 +31,53 @@ describe('the map', () => {
     const { squadAi } = mission(), p = squadAi.nav.path({ x: 0, z: 78 }, { x: -20.5, z: 60 });
     expect(p.every((q) => q.x < 0 && q.z > 56)).toBe(true);
   });
-  it('stays inside its own bounds', () => { for (const p of lastStop.props) expect(Math.abs(p.x) <= 32 && Math.abs(p.z) <= 120, JSON.stringify(p)).toBe(true); });
+  it('stays inside its own bounds', () => { for (const p of lastStop.props) expect(Math.abs(p.x) <= 32 && (Math.abs(p.z) <= 120 || (p.z - p.d / 2 > 120 && p.z < 120 + lastStop.roadIn!.length)), JSON.stringify(p)).toBe(true); });
+});
+
+describe('the drive in', () => {
+  const drive = () => mission(1, { weapon: 'carbine', extra: 'ammo' });
+  const until = (g: Game, done: () => boolean, limit: number, cmd: Partial<PlayerCommand> = {}) => { const t = g.w.time; while (!done() && g.w.time - t < limit) run(g, 1 / 60, cmd); return g.w.time - t; };
+  it('carries all six up the road, and nobody walks, shoots or gives orders on the way', () => {
+    const g = drive(), { w, m } = g, all = w.units.filter((u) => u.kind === 'marine');
+    run(g, 2, { moveX: 1, sprint: true, hold: 'frag', order: { type: 'hold', at: { x: 0, z: 100 } } });
+    expect(all.length).toBe(6);
+    expect(all.every((u) => u.riding !== null && dist(u, m.ride!) < 2.5)).toBe(true);
+    expect([w.player!.throwing, w.orders.type, m.objective]).toEqual([null, 'follow', '']);
+  });
+  it('has the player on their feet within 7 seconds and everyone out within 10', () => {
+    const g = drive(), { w, m } = g, boxes = w.boxes.length;
+    expect(until(g, () => !m.ride!.carrying, 20)).toBeLessThan(7);
+    expect(m.objective).toBe('Move up the street');
+    expect(until(g, () => w.squad.every((u) => !u.riding), 20)).toBeLessThan(3.5);
+    // Nobody lands inside anything.
+    for (const u of w.squad) expect(w.boxes.every((b) => Math.abs(u.x - b.x) > b.w / 2 || Math.abs(u.z - b.z) > b.d / 2)).toBe(true);
+    // Then it backs away, even with the whole squad standing about behind it.
+    expect(until(g, () => m.ride === null, 40)).toBeLessThan(20);
+    expect(w.boxes.length).toBe(boxes);
+  });
+  it('never runs over someone standing behind it', () => {
+    const g = drive(), { w, m } = g;
+    until(g, () => m.ride!.phase === 'out', 20);
+    let closest = Infinity;
+    for (let i = 0; i < 60 * 30 && m.ride; i++) {
+      if (i < 120) put(g, { x: m.ride.x, z: m.ride.z + 3.4 });
+      run(g, 1 / 60);
+      const b = m.ride && w.boxes.at(-1)!;
+      if (b) for (const u of w.units) if (u.kind === 'marine') closest = Math.min(closest, Math.max(Math.abs(u.x - b.x) - b.w / 2, Math.abs(u.z - b.z) - b.d / 2));
+    }
+    expect(m.ride).toBe(null);
+    expect(closest).toBeGreaterThan(0.1);
+  });
+  it('can be skipped', () => {
+    const g = drive();
+    run(g, 0.5);
+    g.w.step({ ...idleCommand(), interact: true }); g.m.step();
+    expect(g.w.units.some((u) => u.riding)).toBe(false);
+    expect(g.w.player!.z).toBeLessThan(110);
+    run(g, 20);
+    expect(g.m.ride).toBe(null);
+  });
+  it('is left out after a checkpoint', () => { expect(mission(1, save('bus')).m.ride).toBe(null); });
 });
 
 describe('beats', () => {
@@ -121,7 +167,7 @@ describe('winning and losing', () => {
 it('can be played from start to finish', () => {
   let start: Save | undefined;
   for (let i = 0; i < 6; i++) {
-    const g = mission(20 + i, start);
+    const g = mission(20 + i, start ?? { weapon: 'carbine', extra: 'ammo' });
     play(g, 700);
     if (g.m.phase === 'won') { expect(g.m.alive).toBeGreaterThanOrEqual(6); return; }
     // Losing is allowed. Getting stuck is not.

@@ -32,7 +32,10 @@ const line = (x: number, z: number, w: number, d: number): Paint => ({ x, z, w, 
 const props: Prop[] = [
   /* ---------- 1. the quiet street, z 118 to 57 ---------- */
   { kind: 'truck', x: 2.8, z: 116.4, w: 2.4, d: 5.6, h: 2.5, color: 0x9a8c6c },
-  barrier(-3.4, 118.4, 3), barrier(6.4, 118.6, 2.6),
+  // The road in is open. What stands south of the map is only ever driven past.
+  barrier(-5, 118.4, 2.2), barrier(6.4, 118.6, 2.6),
+  ...row('w', [[158, 146], [144.5, 133, 'garden'], [133, 121]]), ...row('e', [[158, 148], [148, 136, 'sign:TIRES'], [134.5, 121]]),
+  car(4.8, 139, 0x7c625a), car(-4.9, 127.5, 0x8d8a7c), palm(-6.9, 141), palm(6.9, 130), pole(8.3, 130),
   ...row('w', [[120, 106], [104.5, 92, 'sign:LAUNDRY'], [92, 80], [76.6, 57]]),
   ...row('e', [[120, 108.5], [107, 95, 'sign:BAKERY'], [95, 82], [80.5, 68.5, 'sunrise']]),
   ...back(26, 12, [[120, 100], [100, 84], [84, 68.5]]), ...back(-28.4, 7.2, [[120, 100], [100, 82], [82, 57]]),
@@ -108,14 +111,15 @@ const props: Prop[] = [
 export const lastStop: Level = {
   name: 'Last Stop',
   half: { x: 32, z: 120 },
+  roadIn: { x: 0, w: 14, length: 40 },
   playerSpawn: { x: -1.4, z: 110, yaw: north },
   caches: [{ x: -7.6, z: 8.6 }, { x: -7.5, z: -44 }, { x: -3.2, z: -82.2 }],
   keepClear: [{ x: 4, z: -98, w: 5.6, d: 12, h: 0.5 }],
   slabs: [
-    { x: 0, z: 0, w: 64, d: 240, kind: 'alley' },
-    { x: 0, z: 23, w: 12, d: 194, kind: 'road' },
+    { x: 0, z: 20, w: 64, d: 280, kind: 'alley' },
+    { x: 0, z: 43, w: 12, d: 234, kind: 'road' },
     { x: 0, z: 51, w: 64, d: 12.4, kind: 'road' }, { x: 0, z: -7.8, w: 64, d: 17, kind: 'road' }, { x: 0, z: -57, w: 64, d: 11.8, kind: 'road' },
-    ...([[88.8, 63.2], [22.8, 43.6], [-33.7, 34.4], [-69, 11.6]] as const).flatMap(([z, d]) => [{ x: -7.4, z, w: 2.8, d, kind: 'walk' as const }, { x: 7.4, z, w: 2.8, d, kind: 'walk' as const }]),
+    ...([[108.6, 102.8], [22.8, 43.6], [-33.7, 34.4], [-69, 11.6]] as const).flatMap(([z, d]) => [{ x: -7.4, z, w: 2.8, d, kind: 'walk' as const }, { x: 7.4, z, w: 2.8, d, kind: 'walk' as const }]),
     { x: 14, z: 63.2, w: 10, d: 10.2, kind: 'floor' },
     { x: 20.4, z: 31, w: 22.4, d: 26, kind: 'dirt' }, { x: 12, z: 25.4, w: 6, d: 2.4, kind: 'walk' }, { x: 20, z: 32, w: 4, d: 4, kind: 'walk' },
     { x: -20.4, z: -42.6, w: 22.6, d: 16.6, kind: 'lot' },
@@ -125,7 +129,7 @@ export const lastStop: Level = {
     ...[58.8, 43, 2.2, -17.8, -49.6, -64.4].flatMap(crossing),
     line(0, -88.5, 50, 0.14), line(0, -117.6, 50, 0.14), line(-25, -103, 0.14, 29.2), line(25, -103, 0.14, 29.2), line(0, -103, 50, 0.14),
   ],
-  streetLines: [{ x: 0, z0: 60, z1: 119 }, { x: 0, z0: 4, z1: 42 }, { x: 0, z0: -32, z1: -18 }, { x: 0, z0: -49, z1: -38 }, { x: 0, z0: -74, z1: -65 }],
+  streetLines: [{ x: 0, z0: 60, z1: 159 }, { x: 0, z0: 4, z1: 42 }, { x: 0, z0: -32, z1: -18 }, { x: 0, z0: -49, z1: -38 }, { x: 0, z0: -74, z1: -65 }],
   props,
 };
 
@@ -134,6 +138,8 @@ export type Post = Vec2 & { yaw: number };
 /** Where things happen in the mission. */
 export const places = {
   start: lastStop.playerSpawn as Post,
+  /** Beat 0: where the Humvee starts from and where it lets the squad out. */
+  ride: { from: { x: -1, z: 150 }, stop: { x: -1, z: 108.6 }, yaw: north },
   /** Beat 1: the first Wader, with its back to the squad. */
   lone: { x: 1.4, z: 81.5, yaw: north },
   /** Beat 2: three at the crossroads, facing south. */

@@ -18,13 +18,14 @@ await Promise.race([document.fonts.load('600 40px Saira'), new Promise((r) => se
 try {
   const session = new Session(host, lastStop, defaults.sandbox.seed), t = session.tuning;
   session.standUp = session.hud.panel = false;
-  let run: LastStop | null = null, shown = false, tries = 0;
+  let run: LastStop | null = null, shown = false, tries = 0, wasRiding = false;
 
   const begin = (from: Loadout | Save) => {
     const w = session.restart(Number.isFinite(asked) ? asked : Math.floor(Math.random() * 2 ** 31));
     run = new LastStop(w, session.ai!, session.civilians!, from);
     session.huey = run.huey;
     session.view.huey = run.huey;
+    session.ride = session.view.ride = run.ride;
     session.control.reset(w.player!.yaw);
     session.squadHud.mourn(run.lost, w);
     hud.briefing.hidden = hud.ended.hidden = true;
@@ -34,8 +35,14 @@ try {
     (document.activeElement as HTMLElement | null)?.blur();
     restart.hidden = !run.save;
   };
+  // The drive in needs the vehicle. If it cannot be fetched, the mission starts on foot.
+  const humvee = session.view.humvee.load().then(() => true, (e) => { console.warn('The Humvee could not be loaded', e); return false; });
+  const drive = async (l: Loadout) => {
+    const ready = await Promise.race([humvee, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]);
+    begin({ ...l, onFoot: !ready });
+  };
   const retry = (s: Save) => { tries++; begin(s); };
-  const hud = new MissionHud(host, session.hud.root, t, { start: (l) => { tries = 0; writeSave(null); begin(l); }, resume: retry });
+  const hud = new MissionHud(host, session.hud.root, t, { start: (l) => { tries = 0; writeSave(null); void drive(l); }, resume: retry });
   const restart = h('button', { hidden: true, onclick: () => { if (run?.save) { session.setPaused(false); retry(run.save); } } }, 'Restart from checkpoint');
   session.pause.extra.append(restart, h('button', { onclick: () => hud.showBriefing() }, 'Restart mission'));
 
@@ -53,6 +60,9 @@ try {
   };
   session.onFrame = (dt) => {
     if (!run) return;
+    session.ride = session.view.ride = run.ride;
+    const riding = run.ride?.carrying ?? false;
+    if (session.hud.root.classList.toggle('riding', riding) !== wasRiding) { wasRiding = riding; if (!riding) session.hud.remind(); }
     hud.update(run, dt);
     session.squadHud.mark(run.phase === 'play' ? run.target : null, run.beat === 'field' && run.target === places.pad ? 'Landing spot' : run.canCall ? 'Safe point' : 'Objective');
     session.seekAliens = run.phase === 'play' && run.beat !== 'field';
