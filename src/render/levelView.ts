@@ -6,7 +6,7 @@ import type { Tuning } from '../data';
 import type { Level, Prop } from '../levels/types';
 import { paintMural, paintSign, wireMaterial } from './paint';
 
-/** Collects coloured boxes and cylinders, then merges them into one draw. */
+/** Collects coloured boxes and cylinders, then merges them into one draw. Lambert, because the street fills the screen and nothing on it shines. */
 class Batch {
   private parts: T.BufferGeometry[] = [];
   /** Set while building something in its own space, to put it in the world turned and moved. */
@@ -45,14 +45,14 @@ class Batch {
     return this;
   }
   get empty(): boolean { return this.parts.length === 0; }
-  mesh(o: T.MeshStandardMaterialParameters = {}): T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> {
-    const m = new T.Mesh(mergeGeometries(this.parts), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...o }));
+  mesh(o: T.MeshLambertMaterialParameters = {}): T.Mesh<T.BufferGeometry, T.MeshLambertMaterial> {
+    const m = new T.Mesh(mergeGeometries(this.parts), new T.MeshLambertMaterial({ vertexColors: true, ...o }));
     m.castShadow = m.receiveShadow = true;
     return m;
   }
 }
 
-interface Fader { mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>; bounds: T.Box3; opacity: number }
+interface Fader { mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>; bounds: T.Box3; opacity: number }
 
 const shade = (color: number, k: number) => new T.Color(color).multiplyScalar(k).getHex();
 /** Cosmetic noise that is the same on every load. */
@@ -60,6 +60,11 @@ const noise = (seed: number) => { let s = seed; return () => (s = (s * 16807) % 
 
 /** Metres of street per tile. Tiles off screen cost nothing. */
 const TILE = 40;
+/**
+ * Solid things draw in this order: everything standing, then the street, then the plain ground under it.
+ * The renderer sorts by material before distance, so left alone it can shade the whole screen twice.
+ */
+const STREET = 1, BEYOND = 2;
 
 export class LevelView {
   readonly root = new T.Group();
@@ -121,16 +126,18 @@ export class LevelView {
   /* ---------- ground ---------- */
 
   private ground(): void {
-    const { x: hx, z: hz } = this.level.half, tiles = Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), far = new T.Mesh(new T.PlaneGeometry(200, hz * 2 + 160), new T.MeshStandardMaterial({ color: 0x74777a, roughness: 1 }));
+    const { x: hx, z: hz } = this.level.half, tiles = Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), far = new T.Mesh(new T.PlaneGeometry(200, hz * 2 + 160), new T.MeshLambertMaterial({ color: 0x74777a }));
     far.rotation.x = -Math.PI / 2;
     far.position.y = -0.03;
     far.receiveShadow = true;
+    far.renderOrder = BEYOND;
     this.root.add(far);
     for (let i = 0; i < tiles; i++) {
-      const near = new T.Mesh(new T.PlaneGeometry(hx * 2, TILE), new T.MeshStandardMaterial({ map: this.tile(-hz + i * TILE), roughness: 0.96 }));
+      const near = new T.Mesh(new T.PlaneGeometry(hx * 2, TILE), new T.MeshLambertMaterial({ map: this.tile(-hz + i * TILE) }));
       near.rotation.x = -Math.PI / 2;
       near.position.z = -hz + (i + 0.5) * TILE;
       near.receiveShadow = true;
+      near.renderOrder = STREET;
       this.root.add(near);
     }
   }
@@ -396,7 +403,7 @@ export class LevelView {
     const word = p.art.startsWith('sign:') ? p.art.slice(5) : null, w = word ? Math.min(p.w - 1.6, 1.4 + word.length * 0.62) : p.w - 0.8, h = word ? 1 : p.h - 0.9;
     const tex = new T.CanvasTexture(word ? paintSign(word, w / h) : paintMural(p.art === 'garden' ? 'garden' : 'sunrise', w / h));
     tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: tex }));
     m.position.set(p.x, word ? y : p.h / 2 + 0.2, p.z + p.d / 2 + 0.07);
     m.receiveShadow = true;
     this.fade(m, p, 0, p.h + 0.4);
