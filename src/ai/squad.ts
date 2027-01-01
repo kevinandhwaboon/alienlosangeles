@@ -104,7 +104,7 @@ export class SquadAI {
     if (thought && u.pouch.flash > 0 && b.flashWait <= 0 && !u.pinned && this.flash(w, u, b)) return;
     const moving = this.walk(w, u, b, blast !== null);
     this.shoot(w, u, b);
-    u.crouched = !moving && (u.weapon?.sinceShot ?? 9) > w.tuning.units.cover.standAfterShot && (u.pinned || (w.besideCover(u) && (b.target !== null || u.sinceSuppressed < 3)));
+    u.crouched = !moving && (u.pinned || (w.besideCover(u) && (b.target !== null || u.sinceSuppressed < 3)));
   }
 
   /* ---------- where to stand ---------- */

@@ -132,7 +132,7 @@ describe('crouching to shoot', () => {
     expect(w.spreadDeg(p, false)).toBeCloseTo(open * k);
     expect(w.spreadDeg(p, true)).toBeCloseTo(aimed * k);
     run(w, 0.5, { ...idleCommand(), crouch: true, fire: true });
-    expect([p.crouched, p.steady]).toEqual([false, true]);
+    expect([p.crouched, p.steady]).toEqual([true, true]);
     run(w, 0.5, { ...idleCommand(), sprint: true, moveX: 1 });
     expect(p.steady).toBe(false);
   });

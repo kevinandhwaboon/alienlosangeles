@@ -52,7 +52,7 @@ export class Hud {
     const blind = p.stun / this.tuning.units.flash.playerSeconds;
     this.white.style.opacity = String(Math.min(1, blind * 1.3) * (this.flashes ? 0.9 : 0.25));
     const covered = world.besideCover(p);
-    this.text(this.stance, !p.crouched ? '' : covered ? 'In cover' : 'Crouched');
+    this.text(this.stance, !p.crouched ? '' : covered && world.ducked(p) ? 'In cover' : 'Crouched');
     this.text(this.health, String(Math.ceil(p.health)));
     this.fill.style.transform = `scaleX(${p.health / p.maxHealth})`;
     // Being shot at shows as dust at the edges of the screen, and a hit as a red pulse.

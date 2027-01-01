@@ -190,7 +190,6 @@ export class World {
     p.yaw = turnToward(p.yaw, want, rad(t.turnDegPerSecond) * STEP);
     p.aiming = !p.sprinting;
     p.sighted = c.focus && !p.throwing;
-    // Held through the shots that pop them up, so the cone does not jump open on the first round.
     p.steady = c.crouch && !p.sprinting && !p.throwing;
 
     if (c.reload) this.startReload(p);
@@ -204,8 +203,8 @@ export class World {
     if (c.interact && !this.casualtyNear(p)) { if (this.nearCache(p)) this.resupply(p); else this.called = true; }
     if (c.fire) this.fire(p, c.focus, Math.hypot(ax, az) > 0.2 ? want : p.yaw);
 
-    // The player chooses to crouch. Shooting still means standing up, as it does for everyone else.
-    p.crouched = c.crouch && !p.sprinting && !p.throwing && (p.weapon?.sinceShot ?? 9) > this.tuning.units.cover.standAfterShot;
+    // The player chooses to crouch, and stays down to shoot.
+    p.crouched = p.steady;
   }
 
   /** Pushes a unit toward a velocity and slides it along whatever it touches. */
@@ -414,6 +413,9 @@ export class World {
     return this.boxes.some((b) => this.isLow(b) && Math.hypot(Math.max(0, Math.abs(u.x - b.x) - b.w / 2), Math.max(0, Math.abs(u.z - b.z) - b.d / 2)) <= reach);
   }
 
+  /** Tucked down behind whatever is there. Shooting over it shows enough to be hit, until a moment after the last round. */
+  ducked(u: Unit): boolean { return u.crouched && (u.weapon?.sinceShot ?? 9) > this.tuning.units.cover.exposedAfterShot; }
+
   /** Distance from the shot's origin to the low cover that would save a crouched unit, or Infinity. */
   shieldedAt(at: Vec2, radius: number, ox: number, oz: number): number {
     const d = Math.hypot(at.x - ox, at.z - oz);
@@ -577,7 +579,7 @@ export class World {
       if (u.state !== 'active' || !this.hostile(from, u)) continue;
       const d = rayCircle(from.x, from.z, dx, dz, u, u.radius);
       if (d >= distance) continue;
-      const saved = u.crouched ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
+      const saved = this.ducked(u) ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
       if (saved < d) { distance = saved; target = null; stopped = true; } else { distance = d; target = u; }
     }
     return { distance, target, stopped };
@@ -614,7 +616,7 @@ export class World {
         if (d < best) {
           stopped = true; best = d;
           const from = { x: b.x - b.dx * b.travelled, z: b.z - b.dz * b.travelled };
-          target = u.crouched && this.shieldedAt(u, u.radius, from.x, from.z) < Infinity ? null : u;
+          target = this.ducked(u) && this.shieldedAt(u, u.radius, from.x, from.z) < Infinity ? null : u;
         }
         if (!b.missed.includes(u.id) && this.missDistance(u, b.x, b.z, b.dx, b.dz, best) <= t.suppression.nearMiss) { b.missed.push(u.id); this.suppress(u, g.suppression); }
       }
