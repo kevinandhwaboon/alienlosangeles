@@ -1,5 +1,5 @@
 import type { Vec2 } from '../core/math';
-import { barrier, barrierNS, car, fence, palm, planter } from './pieces';
+import { barrier, barrierNS, car, palm, planter } from './pieces';
 import type { Level, Paint, Post, Prop, Zone } from './types';
 
 /**
@@ -23,7 +23,8 @@ const ROOMS = {
   cageDoor: rect(8, 8.4, 41, 43), cage: rect(8.4, 28, 34.4, 50), cageExit: rect(22.6, 25.4, 34, 34.4),
   tunnel: rect(-6, 30, 27.6, 34),
   lockerDoor: rect(8, 10, 27.2, 27.6), locker: rect(0, 20, 9, 27.2),
-  ramp: rect(15.6, 18.4, 3.4, 9), visitors: rect(10, 26, 0, 3.4), home: rect(-26, -10, 0, 3.4),
+  showerDoor: rect(-0.4, 0, 11.2, 13.6), shower: rect(-10.4, -0.4, 10, 19),
+  ramp: rect(15.6, 18.4, 0, 9),
 };
 
 /** The solid left between the rooms, as few blocks as it takes. */
@@ -53,13 +54,46 @@ const poster = (who: number, x: number, z: number): Prop => scenery('poster', x,
 const sign = (text: string, x: number, z: number, w: number, y = 1.75): Prop => scenery('banner', x, z + 0.06, w, 0.1, 0.62, { text, y });
 
 /* ---------- the field, at four fifths of its real size near the plate and less toward the wall ---------- */
+/** On-deck circle on the first-base side. */
+const DECK: Vec2 = { x: 9.2, z: -5.6 };
 const HOME: Vec2 = { x: 0, z: -8 }, LEG = 15.5, MOUND: Vec2 = { x: 0, z: -22.7 }, HALF = 42;
 /** The outfield wall, corner by corner from the right-field line to centre. The other side mirrors it. */
 const WALL: [number, number][] = [[42, -48], [28, -68], [12, -77], [0, -78.5]];
 const wallAt = (x: number): number => { const a = Math.abs(x); for (let i = 0; i < WALL.length - 1; i++) { const [x1, z1] = WALL[i]!, [x0, z0] = WALL[i + 1]!; if (a <= x1 && a >= x0) return z0 + ((a - x0) / (x1 - x0)) * (z1 - z0); } return WALL[0]![1]; };
 /** Steps that follow the slanted wall, because everything solid lies square to the map. */
 const outfield = (): Prop[] => Array.from({ length: 28 }, (_, i): Prop => { const x = -HALF + 1.5 + i * 3, z = wallAt(x); return thing('block', x, (z - 120) / 2, 3, z + 120, 2.4); });
-const corners = (): Prop[] => [-1, 1].flatMap((s) => Array.from({ length: 5 }, (_, i): Prop => { const a = 28.5 + i * 3, d = 2 + i * 3; return thing('block', s * a, -d / 2, 3, d, 2.4); }));
+
+/**
+ * The seats and both dugouts follow the foul lines. On the first-base side `x + z` says how far out a spot is from the line,
+ * and `x - z` how far along it. The third-base side mirrors it.
+ */
+export const LINE = {
+  /** The front of the seats, the back of the dugout behind it, and its two ends. */
+  front: 8, back: 13.2, from: 19, to: 39,
+  /** Ways through the railing, and how thick it is. */
+  gaps: [[24, 27.5], [33, 36.5]] as const, rail: 0.7,
+};
+/** The bench stands against the back wall, so nobody walks there. */
+const BENCH = 0.8;
+const rails = (): [number, number][] => { const ends = [LINE.from, ...LINE.gaps.flat(), LINE.to]; return [0, 2, 4].map((i) => [ends[i]!, ends[i + 1]!]); };
+const foulSide = (s: 1 | -1): Prop[] => {
+  const out: Prop[] = [], { front, back, from, to, rail } = LINE;
+  const shut = (x: number, z: number) => x + z > front && !(x + z < back - BENCH && x - z > from && x - z < to) && !(s > 0 && x > ROOMS.ramp.x0 && x < ROOMS.ramp.x1 && x + z > back - BENCH - 1 && x - z < to);
+  // Only the dugout itself needs fine steps, and only one of them leads anywhere.
+  const near = s > 0 ? 0.5 : 1, top = -(to - front) / 2 - 1;
+  for (let z = 0; z > -34;) {
+    const d = z > top ? near : 2, mid = z - d / 2;
+    let start: number | null = null;
+    for (let x = 0.125; x < HALF + 0.25; x += 0.25) {
+      const on = x < HALF && shut(x, mid);
+      if (on && start === null) start = x - 0.125;
+      if (!on && start !== null) { const end = x - 0.125; out.push(thing('block', (s * (start + end)) / 2, mid, end - start, d, 2.4)); start = null; }
+    }
+    z -= d;
+  }
+  for (const [a, b] of rails()) { const n = Math.round((b - a) / 2 / near); for (let i = 0; i < n; i++) { const t = a + ((i + 0.5) * (b - a)) / n, o = front + rail / 2; out.push(thing('block', (s * (o + t)) / 2, (o - t) / 2, rail, (b - a) / 2 / n, 0.95)); } }
+  return out;
+};
 
 const turf = 'rgb(122,140,80)', clay = 'rgb(168,112,74)', chalk = 'rgba(244,240,228,.92)', Q = Math.PI / 4;
 const diamond = (): Paint[] => {
@@ -68,12 +102,19 @@ const diamond = (): Paint[] => {
   const out: Paint[] = [disc(0, HOME.z - LEG, 22.5, clay)];
   // Outside the lines it is grass again.
   for (const s of [-1, 1]) { const c = along(s, 30, 16.6); out.push(box(c.x, c.z, 92, 30, turf, -s * Q)); }
+  // The track in front of the seats, the dugout floors, and a circle for whoever bats next.
+  const line = (s: number, o: number, t: number, wide: number, deep: number, color: string) => box((s * (o + t)) / 2, (o - t) / 2, wide, deep, color, -s * Q);
+  for (const s of [-1, 1]) {
+    out.push(line(s, LINE.front - 1.2, 45, 54, 1.7, clay), line(s, (LINE.front + LINE.back) / 2, (LINE.from + LINE.to) / 2, (LINE.to - LINE.from) / Math.SQRT2, (LINE.back - LINE.front) / Math.SQRT2, 'rgb(150,146,136)'));
+    out.push(disc(s * DECK.x, DECK.z, 1.25, chalk), disc(s * DECK.x, DECK.z, 1.1, clay), disc(s * DECK.x, DECK.z, 0.42, 'rgb(47,95,158)'));
+  }
+  out.push(box(17, -2.6, 2.8, 5.2, 'rgb(150,146,136)'));
   const inner = LEG * Math.SQRT2;
-  out.push(box(0, HOME.z - LEG, inner - 2.4, inner - 2.4, turf, Q), disc(HOME.x, HOME.z, 4.2, clay), disc(MOUND.x, MOUND.z, 2.9, clay), box(MOUND.x, MOUND.z, 0.9, 0.24, chalk));
+  out.push(box(0, HOME.z - LEG, inner - 2.4, inner - 2.4, turf, Q), disc(HOME.x, HOME.z, 3.9, clay), disc(MOUND.x, MOUND.z, 2.9, clay), box(MOUND.x, MOUND.z, 0.9, 0.24, chalk));
   for (const [x, z] of [[LEG, HOME.z - LEG], [-LEG, HOME.z - LEG], [0, HOME.z - LEG * 2]] as const) out.push(disc(x, z, 2.7, clay));
   for (const s of [-1, 1]) { const c = along(s, 30); out.push(box(c.x, c.z, 58, 0.16, chalk, -s * Q)); out.push(box(s * 1.25, HOME.z, 0.12, 2.6, chalk), box(s * 2.55, HOME.z, 0.12, 2.6, chalk), box(s * 1.9, HOME.z - 1.3, 1.4, 0.12, chalk), box(s * 1.9, HOME.z + 1.3, 1.4, 0.12, chalk)); }
   for (const [x, z] of [[LEG, HOME.z - LEG], [-LEG, HOME.z - LEG], [0, HOME.z - LEG * 2]] as const) out.push(box(x, z, 0.75, 0.75, '#f6f2e6', Q));
-  out.push(box(0, HOME.z, 0.6, 0.6, '#f6f2e6', Q), { x: 0, z: -52, w: 19, d: 5.7, color: 'rgba(244,240,228,.5)', text: 'AVOIDERS' });
+  out.push(box(0, HOME.z, 0.6, 0.6, '#f6f2e6', Q), { x: 0, z: -2.1, w: 11.8, d: 3.5, color: 'rgba(244,240,228,.5)', text: 'AVOIDERS' });
   return out;
 };
 
@@ -117,7 +158,7 @@ const props: Prop[] = [
   thing('pillar', -25, 43, 1, 1, 2.4), thing('pillar', -20.4, 49, 1, 1, 2.4),
 
   /* 5. breach two: the indoor batting cage */
-  fence(18, 46.6, 13, 0.14), fence(18, 38, 9, 0.14), thing('pitcher', 25.2, 44.2, 1.2, 1.2, 1.3), thing('pitcher', 25.2, 40.2, 1.2, 1.2, 1.3),
+  thing('netting', 18, 46.6, 13, 0.14, 2.3), thing('netting', 19.3, 42.2, 10.2, 0.14, 2.3), thing('netting', 18, 38, 9, 0.14, 2.3), thing('pitcher', 25.2, 44.2, 1.2, 1.2, 1.3), thing('pitcher', 25.2, 40.2, 1.2, 1.2, 1.3),
   { kind: 'crate', x: 15.2, z: 43.6, w: 1, d: 1.6, h: 0.95 }, { kind: 'crate', x: 19.6, z: 40.6, w: 1.6, d: 1, h: 0.95 }, { kind: 'crate', x: 14, z: 36.2, w: 2, d: 1, h: 0.95 }, { kind: 'crate', x: 12.4, z: 48.4, w: 2, d: 1, h: 0.95 }, { kind: 'crate', x: 21.6, z: 48.6, w: 1.4, d: 1, h: 0.95 },
   sign('BATTING CAGE', 15.4, 34.4, 5),
 
@@ -131,16 +172,21 @@ const props: Prop[] = [
   // What it has dragged together to hide behind.
   thing('lockers', 4.6, 15.6, 4.4, 1, 0.95, { text: 'down' }), thing('lockers', 14, 15, 4.4, 1, 0.95, { text: 'down' }), { kind: 'crate', x: 9.4, z: 13.4, w: 1.8, d: 1, h: 0.95 }, { kind: 'crate', x: 17.9, z: 18.6, w: 1, d: 1.4, h: 0.95 }, { kind: 'crate', x: 1.9, z: 18.8, w: 1, d: 1.4, h: 0.95 },
 
+  // The showers, through the west wall.
+  ...[-9.4, -7.6, -5.8, -4].map((x) => scenery('shower', x, 10.04, 1.7, 0.08, 1.9)), ...[-8.5, -6.7, -4.9, -3.1].map((x) => thing('tilewall', x, 10.65, 0.14, 1.3, 1.35)),
+  thing('tilewall', -6.7, 15, 5.2, 0.3, 1.5), ...[-8.4, -6.7, -5].map((x) => scenery('shower', x, 15.2, 1.6, 0.08, 1.5, { text: 'low' })),
+  thing('settle', -6.6, 18, 4, 0.6, 0.5), { kind: 'crate', x: -1.5, z: 17.8, w: 1.2, d: 1, h: 0.95 }, sign('SHOWERS', -1.75, 10, 2.3),
+
   /* 8. the dugouts and the field */
-  ...[[10, 15.2], [19.4, 26], [-26, -19.4], [-15.2, -10]].map(([a, b]) => thing('railing', (a! + b!) / 2, 0.15, b! - a!, 0.24, 0.95)),
-  thing('settle', 12.6, 2.8, 3.8, 0.6, 0.5), thing('settle', 22.4, 2.8, 4, 0.6, 0.5), thing('settle', -18, 2.8, 8, 0.6, 0.5),
-  ...outfield(), ...corners(),
+  ...foulSide(1), ...foulSide(-1), scenery('seating', 0, 0, 1, 1, 1.1),
+  ...[-1, 1].map((s) => scenery('dugout', (s * (LINE.front + (LINE.from + LINE.to) / 2)) / 2, (LINE.front - (LINE.from + LINE.to) / 2) / 2, (LINE.to - LINE.from) / Math.SQRT2, (LINE.back - LINE.front) / Math.SQRT2, 0.95, { turn: s * Q })),
+  ...outfield(),
   { kind: 'rubble', x: -9.4, z: -14, w: 3, d: 2, h: 1 }, { kind: 'rubble', x: 11, z: -17.4, w: 2.6, d: 1.8, h: 0.95 }, { kind: 'rubble', x: -7.6, z: -30.6, w: 2.6, d: 1.8, h: 0.95 }, { kind: 'rubble', x: 8.8, z: -31.4, w: 2.8, d: 1.8, h: 0.95 },
   barrier(-16, -40, 2.8), barrier(16.6, -42, 2.8), barrier(-20, -56, 2.8), barrier(20.4, -57, 2.8), barrier(-4.8, -47.4, 2.8), barrier(6.4, -49, 2.8), { kind: 'crate', x: 0.6, z: -44.2, w: 1.6, d: 1, h: 0.95 }, barrier(3, -71.6, 2.8), barrier(-9, -70.6, 2.8),
   thing('beacon', MOUND.x, MOUND.z, 1.5, 1.5, 3.4),
   // Seats all round, the pavilions past the wall, and the two boards over them.
   ...[-1, 1].flatMap((s): Prop[] => [
-    scenery('stands', s * 41.6, -2.4, 26, 12, 4.6, { turn: s * Q }), scenery('stands', s * 51, -34, 30, 16, 6, { turn: s * (Math.PI / 2) }),
+    scenery('stands', s * 51, -45, 22, 16, 6, { turn: s * (Math.PI / 2) }),
     scenery('pavilion', s * 39.6, -66.6, 24, 11, 4.6, { turn: s * 0.96 }), scenery('pavilion', s * 22.6, -81, 21, 11, 4.6, { turn: s * 0.51 }),
     scenery('board', s * 25, -95, 15, 1, 8, { turn: s * 0.35, y: 6, text: s < 0 ? 'AVOIDERS|0' : 'VISITORS|0' }),
     ...WALL.slice(0, -1).map(([x1, z1], i): Prop => { const [x0, z0] = WALL[i + 1]!; return scenery('outwall', (s * (x0 + x1)) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) + 0.2, 0.4, 2.4, { turn: s * Math.atan2(z1 - z0, x1 - x0), text: i === 0 ? '330' : i === 1 ? '375' : '395' }); }),
@@ -154,7 +200,7 @@ const zones: Zone[] = [
   zone('concourse', ROOMS.concourse, [{ x: 0, z: 81.8 }, { x: -2.5, z: 81.8 }, { x: 2.5, z: 81.8 }]),
   zone('office', ROOMS.office, []), zone('hall', ROOMS.hall, [{ x: -9, z: 50.2 }]),
   zone('cage', ROOMS.cage, []), zone('tunnel', ROOMS.tunnel, [{ x: 24, z: 34.2 }]),
-  zone('locker', ROOMS.locker, []),
+  zone('locker', ROOMS.locker, []), zone('shower', ROOMS.shower, [{ x: -0.1, z: 12.4 }]),
 ];
 
 export const extraInnings: Level = {
@@ -163,7 +209,7 @@ export const extraInnings: Level = {
   roadIn: { x: 2, w: 12, length: 40 },
   open: true,
   playerSpawn: { x: 1, z: 117.4, yaw: north },
-  caches: [{ x: 25.6, z: 79.8 }, { x: -24.4, z: 37.4 }, { x: 28.6, z: 32.6 }, { x: 24.6, z: 1.6 }],
+  caches: [{ x: 25.6, z: 79.8 }, { x: -24.4, z: 37.4 }, { x: 28.6, z: 32.6 }, { x: 23.4, z: -12.2 }],
   keepClear: [{ x: -3.2, z: -60, w: 13.4, d: 3.4, h: 0.5 }],
   doors: [
     { x: -13, z: 63.4, w: 2, into: 'n', zone: 'office' }, { x: 8.2, z: 42, w: 2, into: 'e', zone: 'cage' }, { x: 9, z: 27.4, w: 2, into: 'n', zone: 'locker' },
@@ -173,7 +219,7 @@ export const extraInnings: Level = {
   slabs: [
     { x: 0, z: 121, w: 84, d: 78, kind: 'lot' }, { x: 2, z: 124, w: 12, d: 76, kind: 'road' }, { x: 0, z: 84.6, w: 84, d: 5.4, kind: 'deck' },
     { x: 0, z: 41, w: 84, d: 82, kind: 'alley' }, { x: 0, z: 72.6, w: 54.6, d: 18.8, kind: 'deck' }, { x: -13, z: 56.8, w: 14.4, d: 13.2, kind: 'floor' }, { x: -9, z: 43, w: 34.4, d: 14.4, kind: 'carpet' },
-    { x: 18.2, z: 42.2, w: 20, d: 16, kind: 'grass', bands: 40 }, { x: 10, z: 18, w: 20.4, d: 18.8, kind: 'carpet' },
+    { x: 18.2, z: 42.2, w: 20, d: 16, kind: 'grass', bands: 40 }, { x: 10, z: 18, w: 20.4, d: 18.8, kind: 'carpet' }, { x: -5.4, z: 14.5, w: 10.4, d: 9.4, kind: 'floor' },
     { x: 0, z: -60, w: 84, d: 120, kind: 'grass', bands: 5.25 },
   ],
   paint: [
@@ -181,6 +227,9 @@ export const extraInnings: Level = {
     { x: 0, z: 86, w: 11.5, d: 3, color: 'rgba(47,95,158,.85)', text: 'WELCOME TO AVOIDERS' },
     { x: -9, z: 48.2, w: 9, d: 1.5, color: 'rgba(216,208,189,.5)', text: 'HALL OF NEAR MISSES' },
     { x: 9, z: 20, w: 7, d: 1.7, color: 'rgba(216,208,189,.35)', text: 'VISITORS' },
+    { x: -5.4, z: 14.5, w: 10, d: 9, color: 'rgba(196,216,218,.62)' },
+    // A plate and two lines in every lane of the cage.
+    ...[36.2, 40.1, 44.4, 48.2].flatMap((z): Paint[] => [{ x: 12.2, z, w: 0.5, d: 0.5, color: '#f6f2e6' }, ...[-0.8, 0.8].map((o): Paint => ({ x: 12.2, z: z + o, w: 1.8, d: 0.1, color: 'rgba(244,240,228,.8)' }))]),
     ...diamond(),
   ],
   streetLines: [{ x: 2, z0: 104, z1: 159 }],
@@ -207,14 +256,14 @@ export const places = {
       [at(-13, 56.4, 0), at(-8, 59, west), at(-18.2, 53, 0.6), at(-17.8, 59.6, 1)],
     ],
     cage: [
-      [at(16.6, 43.8, west), at(21, 41.6, west), at(13, 37.6, -0.8), at(23.6, 47.8, west), at(18.4, 37, west)],
-      [at(13.4, 46, -2), at(18.6, 42.2, west), at(26.4, 42.4, west), at(21, 39.4, west), at(12.4, 38, -0.6)],
-      [at(11.2, 37, -0.4), at(11.4, 47.2, -2.6), at(23.4, 42.2, west), at(20, 36, west), at(17.4, 44.6, west)],
+      [at(16.6, 43.8, west), at(21, 40.9, west), at(13, 37.6, -0.8), at(23.6, 47.8, west), at(18.4, 37, west)],
+      [at(13.4, 46, -2), at(18.6, 43.3, west), at(26.4, 42.4, west), at(21, 39.4, west), at(12.4, 38, -0.6)],
+      [at(11.2, 37, -0.4), at(11.4, 47.2, -2.6), at(23.4, 43.3, west), at(20, 36, west), at(17.4, 44.6, west)],
     ],
     /** The guards. The commander stands at `throne`. */
     locker: [
       [at(3, 20.4, 0.6), at(17, 21.6, -0.6), at(13.4, 13.4, 0), at(5.3, 14.5, 0.2)],
-      [at(6.8, 20, 0.2), at(17.6, 24, -1.2), at(4.4, 13.8, 0.3), at(13.7, 13.9, -0.2)],
+      [at(6.8, 20, 0.2), at(17.6, 24, -1.2), at(-5.4, 12.8, east), at(13.7, 13.9, -0.2)],
       [at(2, 24, 1.2), at(12.6, 18.4, -0.3), at(17.6, 16.6, -0.5), at(6, 14.4, 0.2)],
     ],
   } as Record<'office' | 'cage' | 'locker', Post[][]>,
@@ -223,12 +272,12 @@ export const places = {
   doors: [{ x: -13, z: 67 }, { x: 4.4, z: 42 }, { x: 9, z: 30.6 }] as Vec2[],
   /** The far side of each room, as the way on. */
   exits: [{ x: -9, z: 51 }, { x: 24, z: 35.4 }, { x: 17, z: 10 }] as Vec2[],
-  dugout: { x: 17.4, z: 1.4 } as Vec2,
+  dugout: { x: 18.6, z: -8.2 } as Vec2,
   mound: MOUND,
   guards: [at(-4.4, -19.4, 0.5), at(4.6, -20, 0.4), at(8.8, -30, 0.6), at(-7.4, -29, 0.6), at(0.4, -27.6, 0.4), at(5.4, -26.4, 0.5)],
   /** Well away from the mound before it goes up. */
   away: { x: 0, z: -37 } as Vec2,
-  entries: [{ x: -36, z: -46 }, { x: 36, z: -46 }, { x: -26, z: -66 }, { x: 26, z: -66 }, { x: -18, z: 1.6 }, { x: 18, z: 1.6 }] as Vec2[],
+  entries: [{ x: -36, z: -46 }, { x: 36, z: -46 }, { x: -26, z: -66 }, { x: 26, z: -66 }, { x: -21, z: -10.8 }, { x: 21, z: -10.8 }] as Vec2[],
   pad: at(0, -60, east), landing: { x: 0, z: -55 } as Vec2, farewell: { x: 0, z: -66 } as Vec2,
   resume: { concourse: at(0, 84.2, north), hall: at(-9, 52.4, north), tunnel: at(24, 37, north), field: at(17, 6, north) } as Record<'concourse' | 'hall' | 'tunnel' | 'field', Post>,
 };

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { LINE } from '../levels/extraInnings';
 import type { Prop } from '../levels/types';
 import { Batch, noise, shade } from './batch';
 import { paintBanner, paintBoard, paintFacade, paintPosters, paintWallMark, POSTERS } from './ballparkPaint';
@@ -80,6 +81,71 @@ function stands(p: Prop, b: Batch): void {
   });
 }
 
+/** Low seats along both foul lines, with room left for the dugouts and the way down to the clubhouse. */
+function seating(p: Prop, s: Site, b: Batch): void {
+  const { front, back, from, to } = LINE, R = Math.SQRT2, far = 60, deep = 34, ramp = [15.6, 18.4] as const;
+  // By distance out from the foul line and along it, to east and north.
+  const at = (o: number, t: number): [number, number] => [(o + t) / 2, (t - o) / 2];
+  const notch: [number, number][] = [at(front, from), at(back, from), at(back, to), at(front, to)], end: [number, number][] = [[front + deep, deep], [far, deep], [far, 0]];
+  const shape = (e: number, pts: [number, number][]) => new T.Shape(pts.map(([x, n]) => new T.Vector2(e * x, n)));
+  const shapes = [shape(-1, [[front, 0], ...notch, ...end]), shape(1, [[front, 0], at(front, from), [ramp[0], from - ramp[0]], [ramp[0], 0]]), shape(1, [[ramp[1], 0], [ramp[1], ramp[1] - back], at(back, to), at(front, to), ...end])];
+  const base = new T.Mesh(new T.ExtrudeGeometry(shapes, { depth: p.h, bevelEnabled: false }).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: CONCRETE }));
+  base.castShadow = base.receiveShadow = true;
+  s.root.add(base);
+  const rnd = noise(77), step = 1.05, wide = 2.1;
+  for (const e of [-1, 1]) b.within((e * front) / 2, front / 2, (e * Math.PI) / 4, (k) => {
+    // Padding along the front, open where the dugout is.
+    for (const [t0, t1] of [[front, from], [to, front + deep * 2]] as const) k.box(0x35588a, (t1 - t0) / R, p.h + 0.12, 0.16, (e * (t0 + t1)) / 2 / R, (p.h + 0.12) / 2, 0);
+    for (let r = 0; r < 34; r++) for (let i = 0; i < 40; i++) {
+      const out = 0.75 + r * step, u = 3 + i * wide, o = front + out * R, t = u * R, x = (o + t) / 2, z = (o - t) / 2;
+      const y = p.h + r * 0.2;
+      if (z > -0.7 || z < -deep + 0.6 || x > far - 1 || (o < back + 1 && t > from - 1.6 && t < to + 1.6) || (e > 0 && x > ramp[0] - 1.1 && x < ramp[1] + 1.1)) continue;
+      if (r) k.box(CONCRETE, wide, y - p.h, step, e * u, p.h + (y - p.h) / 2, out);
+      if (i % 5 !== 2 && rnd() > 0.04) k.box(shade(SEATS[Math.min(3, Math.floor(r / 5))]!, 0.92 + rnd() * 0.16), wide - 0.1, 0.36, 0.42, e * u, y + 0.18, out + 0.15);
+    }
+  });
+}
+
+/** A bench under the seats, behind a railing. Built along its own front edge. */
+function dugout(p: Prop, b: Batch): void {
+  const side = Math.sign(p.x), mid = (LINE.from + LINE.to) / 2, u = (t: number) => (side * (t - mid)) / Math.SQRT2, rnd = noise(31);
+  // On one side the way from the clubhouse comes in at the end nearest the plate.
+  const a = u(side > 0 ? 24 : LINE.from), e = u(LINE.to), c = (a + e) / 2, long = Math.abs(e - a);
+  b.within(p.x, p.z, p.turn!, (k) => {
+    k.box(BLUE, long, 1.15, 0.12, c, 0.575, p.d - 0.06).box(0xefe6d0, long, 0.1, 0.16, c, 1.17, p.d - 0.06);
+    k.box(0x9c7a52, long - 0.6, 0.09, 0.5, c, 0.5, p.d - 0.42).box(0x59626a, long - 1, 0.46, 0.2, c, 0.23, p.d - 0.4);
+    for (let i = 0; i < 8; i++) { const x = c + (i - 3.5) * (long / 9); if (i % 3 === 0) k.cyl(BLUE, 0.14, 0.16, 0.13, x, 0.62, p.d - 0.42, 0, 0, 0, 9); else if (i % 3 === 1) k.cyl(0xd98a3a, 0.07, 0.07, 0.22, x, 0.66, p.d - 0.42, 0, 0, 0, 7); }
+    for (const t of [LINE.from, LINE.to]) { const d = side > 0 && t === LINE.from ? p.d - 0.8 : p.d; k.box(BLUE, 0.12, 1.15, d, u(t), 0.575, d / 2); }
+    // Bats in their rack at the far end.
+    k.box(0x59626a, 0.3, 0.8, 1.5, u(LINE.to - 0.5), 0.4, 1.5);
+    for (let i = 0; i < 6; i++) k.cyl(rnd() > 0.4 ? 0xb98a55 : 0x2c2c2a, 0.045, 0.025, 0.85, u(LINE.to - 0.5), 1.05, 0.95 + i * 0.22, 0.12, 0, 0, 7);
+    const ends = [LINE.from, ...LINE.gaps.flat(), LINE.to];
+    for (let i = 0; i < ends.length; i += 2) {
+      const x0 = u(ends[i]!), x1 = u(ends[i + 1]!), w = Math.abs(x1 - x0), x = (x0 + x1) / 2, n = Math.round(w / 1.1), z = 0.25;
+      k.box(0x33639f, w, 0.55, 0.3, x, 0.275, z).box(0xd5d8d4, w, 0.07, 0.09, x, p.h, z).box(0xd5d8d4, w, 0.05, 0.07, x, p.h - 0.2, z);
+      for (let j = 0; j <= n; j++) k.box(0xd5d8d4, 0.07, p.h - 0.5, 0.07, Math.min(x0, x1) + (j * w) / n, 0.5 + (p.h - 0.5) / 2, z);
+    }
+  });
+}
+
+/** A net between two lanes: dark cord on posts, heavy enough to read from above. */
+function netting(p: Prop, b: Batch): void {
+  const cord = 0x20262b, n = Math.round(p.w / 0.36), m = 6, posts = Math.round(p.w / 3.2);
+  for (let i = 0; i <= n; i++) b.box(cord, 0.024, p.h, 0.024, p.x - p.w / 2 + (i * p.w) / n, p.h / 2, p.z);
+  for (let i = 1; i < m; i++) b.box(cord, p.w, 0.024, 0.024, p.x, (i * p.h) / m, p.z);
+  b.box(0xe9e4d6, p.w + 0.1, 0.08, 0.08, p.x, p.h, p.z).box(0xe9e4d6, p.w, 0.06, 0.1, p.x, 0.04, p.z);
+  for (let i = 0; i <= posts; i++) b.cyl(0xc9ccc6, 0.05, 0.05, p.h, p.x - p.w / 2 + (i * p.w) / posts, p.h / 2, p.z, 0, 0, 0, 7).box(0x59626a, 0.3, 0.06, 0.5, p.x - p.w / 2 + (i * p.w) / posts, 0.03, p.z);
+}
+
+function shower(p: Prop, b: Batch): void {
+  const chrome = 0xdfe5e6, low = p.text === 'low', y = low ? 1.75 : 1.8, { x, z } = p;
+  if (!low) { b.box(0xa9cbd0, p.w, p.h, 0.06, x, p.h / 2, z); for (let i = 1; i < 5; i++) b.box(0xe4eeee, p.w, 0.03, 0.065, x, (i * p.h) / 5, z + 0.002); }
+  b.cyl(chrome, 0.035, 0.035, y - 0.7, x, 0.7 + (y - 0.7) / 2, z + 0.08, 0, 0, 0, 6).cyl(chrome, 0.03, 0.03, 0.4, x, y, z + 0.26, Math.PI / 2, 0, 0, 6).cyl(chrome, 0.07, 0.14, 0.1, x, y - 0.05, z + 0.46, 0.3, 0, 0, 10);
+  b.cyl(0xb8473a, 0.05, 0.05, 0.05, x - 0.12, 1, z + 0.1, Math.PI / 2, 0, 0, 8).cyl(BLUE, 0.05, 0.05, 0.05, x + 0.12, 1, z + 0.1, Math.PI / 2, 0, 0, 8);
+  // A drain, in a patch that never dries.
+  b.cyl(0x7fa3ab, 0.55, 0.55, 0.012, x, 0.008, z + 0.7, 0, 0, 0, 14).cyl(0x3a4247, 0.11, 0.11, 0.02, x, 0.014, z + 0.7, 0, 0, 0, 8);
+}
+
 /** Bleachers past the wall, under the folded roof. */
 function pavilion(p: Prop, b: Batch): void {
   stands({ ...p, turn: Math.PI - (p.turn ?? 0) }, b);
@@ -148,6 +214,13 @@ function small(p: Prop, b: Batch): boolean {
       b.box(0x3f4a50, 0.9, 0.5, 0.9, x, 0.25, z).cyl(0x2c2c2a, 0.3, 0.3, 0.14, x - 0.1, 1, z - 0.18, Math.PI / 2, 0, 0, 12).cyl(0x2c2c2a, 0.3, 0.3, 0.14, x - 0.1, 1, z + 0.18, Math.PI / 2, 0, 0, 12).box(0xd0a04a, 0.16, 0.7, 0.5, x + 0.25, 0.8, z);
       for (let i = 0; i < 7; i++) b.blob(0xf3efe4, 0.06, x + 0.3 + (i % 3) * 0.13, 0.57, z - 0.35 + Math.floor(i / 3) * 0.12, 1);
       return true;
+    case 'netting': netting(p, b); return true;
+    case 'shower': shower(p, b); return true;
+    case 'tilewall':
+      b.box(0xa9cbd0, w, h, d, x, h / 2, z).box(0xf0f2ec, w + 0.06, 0.07, d + 0.06, x, h, z);
+      for (let i = 1; i < 4; i++) b.box(0xe4eeee, w + 0.006, 0.03, d + 0.006, x, (i * h) / 4, z);
+      return true;
+    case 'dugout': dugout(p, b); return true;
     case 'block': return true;
   }
   return false;
@@ -190,6 +263,7 @@ export const stadium = {
         return true;
       }
       case 'stands': stands(p, b); return true;
+      case 'seating': seating(p, s, b); return true;
       case 'pavilion': pavilion(p, b); return true;
       case 'board': board(p, s, b); return true;
       case 'outwall': outwall(p, s, b); return true;

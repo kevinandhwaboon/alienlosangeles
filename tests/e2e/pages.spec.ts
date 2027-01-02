@@ -533,7 +533,7 @@ test('Extra Innings: the beacon goes up and the helicopter takes everyone home',
     const s = mission.session, w = s.world, m = mission.run; s.held = true; w.cheats.noDamage = true;
     window.ahead = (seconds, done = () => false) => { for (let i = 0; i < seconds * 60 && !done(); i++) { for (const u of [...w.units]) if (u.kind === 'wader' && u.state === 'active') w.hurt(u, 1e6); s.step(); } };
     window.stand = (x, z) => { const p = w.player; p.x = p.px = x; p.z = p.pz = z; };
-    stand(17.4, 1.4); ahead(20, () => m.beat === 'field');
+    stand(18.6, -8.2); ahead(20, () => m.beat === 'field');
     w.site.done = 0.999; stand(w.site.x, w.site.z + 1.7);
   }`);
   await page.keyboard.down('KeyE');
