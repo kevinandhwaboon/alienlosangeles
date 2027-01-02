@@ -117,6 +117,20 @@ export class Effects {
     if (Math.random() > dt * 7) return;
     this.puff({ x: x + (Math.random() - 0.5) * 1.2, y: 1, z: z + (Math.random() - 0.5) * 2, color: 0x4a4743, vx: 0.35, vy: 0.9 + Math.random() * 0.5, vz: -0.15, size: 0.5, grow: 0.8, life: 2.6, alpha: 0.24 });
   }
+  /**
+   * Coloured smoke that marks a landing spot. The wind carries it toward the shed. Thin enough to see and aim through: it hides nobody.
+   * `blown` is how hard a helicopter overhead pushes it flat, 0 to 1.
+   */
+  signal(x: number, z: number, blown: number, dt: number): void {
+    for (let n = dt * (16 + blown * 14); n > 0; n--) {
+      if (n < 1 && Math.random() > n) return;
+      const a = Math.random() * Math.PI * 2, out = 0.25 + blown * (4 + Math.random() * 4), up = (1.5 + Math.random() * 0.6) * (1 - blown * 0.85);
+      this.puff({
+        x: x + Math.sin(a) * 0.15, y: 0.2, z: z + Math.cos(a) * 0.15, color: [0x8d3fc4, 0x9c55cf, 0x7a34ad][Math.floor(Math.random() * 3)]!,
+        vx: Math.sin(a) * out + 0.9 * (1 - blown), vz: Math.cos(a) * out + 1.3 * (1 - blown), vy: up * 0.3, size: 0.5, grow: 0.5 + blown * 0.8, life: 5 - blown * 3.4, alpha: 0.32, drag: 0.06 + blown,
+      });
+    }
+  }
   rocketTrail(x: number, y: number, z: number): void {
     this.puff({ x, y, z, color: 0xffd9a0, size: 0.35, life: 0.07, glow: 1 });
     this.puff({ x, y, z, color: 0xcfc9bd, vy: 0.3, size: 0.28, grow: 1.4, life: 0.8, alpha: 0.5 });

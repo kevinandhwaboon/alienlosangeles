@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dist } from '../../src/core/math';
 import { lastStop, places } from '../../src/levels/lastStop';
+import type { Huey } from '../../src/sim/huey';
 import type { Checkpoint, Save } from '../../src/sim/lastStop';
 import { idleCommand, type PlayerCommand } from '../../src/sim/types';
 import { mission, play, type Game } from '../support/bot';
@@ -200,6 +201,10 @@ describe('winning and losing', () => {
   it('two helicopters land after three minutes and everyone climbs in: civilians, then the squad, then the player', () => {
     const g = mission(1, save('field')), { w, m } = g, seen: string[] = [];
     w.cheats.noDamage = true;
+    // Smoke marks both spots from the first moment, and blocks nobody's view.
+    expect(m.signals).toEqual(places.pads.map((p) => ({ x: p.x, z: p.z, blown: 0 })));
+    expect(w.clouds.length).toBe(0);
+    expect(m.glance).toEqual(places.smoke);
     let landed = 0, shots = 0;
     for (let i = 0; i < 60 * 230 && m.phase === 'play'; i++) {
       if (i % 20 === 0 && !landed) wipe(g);
@@ -213,6 +218,7 @@ describe('winning and losing', () => {
       if (seen.includes('marine')) expect(w.units.filter((u) => u.kind === 'civilian').every((u) => u.riding?.sit === 1)).toBe(true);
     }
     expect(landed).toBeCloseTo(180, 0);
+    expect([m.signals, m.glance]).toEqual([[], null]);
     expect([m.phase, m.aboard, seen]).toEqual(['won', 10, ['civilian', 'marine', 'player']]);
     expect(shots).toBeGreaterThan(20);
     // Five civilians and half the squad to each, every one on a seat of their own.
@@ -220,10 +226,20 @@ describe('winning and losing', () => {
     expect(riders.length).toBe(10 + 1 + w.squad.length);
     for (const h of m.hueys) expect(riders.filter((u) => u.kind === 'civilian' && dist(u, h) < 3).length).toBe(5);
     for (const [i, u] of riders.entries()) for (const o of riders.slice(i + 1)) expect(dist(u, o)).toBeGreaterThan(0.25);
-    const up = m.hueys[0]!.y;
-    run(g, 4);
-    expect(m.hueys[0]!.y).toBeGreaterThan(up + 3);
-    expect(w.player!.riding!.y).toBeGreaterThan(up + 3);
+    // They lift, turn north and fly out side by side. Blades and tails never touch: the blades reach 6.5 m, the tail 9.6 m.
+    const [a, b] = m.hueys as [Huey, Huey], tail = (h: Huey) => h.at(0, -w.tuning.mission.huey.size.tail);
+    for (let i = 0; i < 60 * w.tuning.mission.huey.out.seconds; i++) {
+      run(g, 1 / 60);
+      expect(dist(a, b)).toBeGreaterThan(2 * 6.5 + 2);
+      expect(Math.min(dist(a, tail(b)), dist(b, tail(a)))).toBeGreaterThan(6.5 + 1);
+    }
+    for (const h of m.hueys) {
+      expect(h.y).toBeGreaterThan(8);
+      expect(h.yaw).toBeCloseTo(Math.PI);
+      expect(h.x).toBeCloseTo(h.pad.x);
+      expect(h.z).toBeLessThan(h.pad.z - 35);
+    }
+    expect(w.player!.riding!.y).toBeGreaterThan(8);
     // Plays more than three minutes of fighting, which a busy machine needs longer for.
   }, 30_000);
 });

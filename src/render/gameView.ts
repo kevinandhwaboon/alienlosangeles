@@ -63,6 +63,10 @@ export class GameView {
   private readonly helis = [new HueyView(), new HueyView()];
   /** The helicopters, when the level has any. */
   hueys: readonly Huey[] = [];
+  /** Spots marked with coloured smoke. */
+  signals: readonly (Vec2 & { blown: number })[] = [];
+  /** Somewhere to show the player for a moment. They keep control, and the camera leans far enough to take it in. */
+  glance: Vec2 | null = null;
   /** What to watch once the player has climbed into one. */
   farewell: Vec2 = { x: 0, z: 0 };
   private readonly eye = { x: 0, z: 0 };
@@ -180,7 +184,7 @@ export class GameView {
     if (leaving) { const k = 1 - Math.exp(-1.2 * dt); this.eye.x += (this.farewell.x - this.eye.x) * k; this.eye.z += (this.farewell.z - this.eye.z) * k; }
     else if (p) Object.assign(this.eye, at(p));
     // A passenger looks where the road goes.
-    this.rig.update(dt, p && this.eye, riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null, riding);
+    this.rig.update(dt, p && this.eye, riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : this.glance, riding ? this.tuning.camera.rideZoom : leaving ? this.tuning.camera.leaveZoom : 1);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -208,6 +212,7 @@ export class GameView {
     this.shadows.end();
     this.helis.forEach((o, i) => o.update(this.hueys[i] ?? null, alpha, simDt, this.effects, this.rig));
     this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
+    if (simDt > 0) for (const s of this.signals) this.effects.signal(s.x, s.z, s.blown, simDt);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 26) this.effects.smolder(s.x, s.z, simDt);
 
     this.drawFrags(world, alpha, simDt);
