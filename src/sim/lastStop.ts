@@ -45,8 +45,9 @@ export class LastStop {
   hint: Hint | null = null;
   /** The line on the radio right now. */
   radio: { who: string; text: string; left: number } | null = null;
-  /** Interact would bring the civilians up from here. */
+  /** Interact would bring the civilians up now. */
   canCall = false;
+  callPrompt: Hint = '';
   /** Seconds left to hold the field. Null outside the last beat. */
   hold: number | null = null;
   readonly huey: Huey = { x: 0, y: 0, z: 0, yaw: 0, phase: 'away', time: 0 };
@@ -66,6 +67,10 @@ export class LastStop {
   private people = false;
   private group: Unit[] = [];
   private lateDone = false;
+  /** Seconds the street has been empty of aliens with the civilians still waiting for the call. */
+  private quiet = 0;
+  /** Seconds left of telling the player why the civilians will not come yet. */
+  private refused = 0;
   private nextWave = 0;
   private readonly lines: { who: string; text: string }[] = [];
   private readonly counted = new Set<number>();
@@ -346,7 +351,7 @@ export class LastStop {
   private startLeg(i: number): void {
     const leg = places.walk[i]!;
     this.leg = i;
-    this.stage = 0;
+    this.stage = this.quiet = this.refused = 0;
     this.lateDone = false;
     this.group = this.place(leg.ahead, false);
     this.aim(['Clear the way to the passage on the left', 'Clear the market lot', 'Cross the side street', 'Reach the school field'][i]!, leg.at);
@@ -358,8 +363,24 @@ export class LastStop {
   private walk(): void {
     const { w } = this, t = w.tuning.mission.civilians, leg = places.walk[this.leg]!;
     if (this.stage === 0) {
-      this.canCall = this.near(leg.at, t.callWithin) && w.player!.state === 'active';
+      const before = this.quiet, left = this.foes, here = this.near(leg.at, t.callWithin), up = w.player!.state === 'active';
+      this.quiet = left.length ? 0 : before + STEP;
+      // With the way clear they can be called from anywhere. Before that, only from the safe point itself.
+      this.canCall = up && (here || !left.length);
+      if (!left.length) this.aim('Call the civilians up', leg.at);
+      if (before < t.remindAfter && this.quiet >= t.remindAfter) this.say(DRIVER, "It's gone quiet. We're still waiting for your call.");
+      this.callPrompt = `${this.quiet >= t.remindAfter ? 'The civilians are still waiting. ' : ''}{interact}: call them up to ${here ? 'you' : 'the next safe point'}`;
       if (this.canCall) this.hint = null;
+      else if (w.called) {
+        // Never leave the button without an answer.
+        this.refused = t.refusalSeconds;
+        this.hint = `Not yet. ${left.length === 1 ? 'One alien is' : `${left.length} aliens are`} still on the way. Follow the arrow`;
+      }
+      if (this.refused > 0 && left.length) {
+        this.refused -= STEP;
+        this.target = this.refused > 0 ? left.reduce((a, b) => (dist(a, w.player!) < dist(b, w.player!) ? a : b)) : leg.at;
+        if (this.refused <= 0) this.hint = null;
+      }
       if (!this.canCall || !w.called) return;
       this.stage = 1; this.time = 0;
       this.hint = null;
@@ -369,7 +390,8 @@ export class LastStop {
       if (lead) w.emit({ type: 'bark', unit: lead.id, text: 'Come up! Now!' });
       return;
     }
-    if (!this.lateDone && this.time > 2.5) {
+    // Called from a distance, they run on ahead. The next aliens wait until someone is there to cover them.
+    if (!this.lateDone && this.time > 2.5 && this.near(leg.at, t.escortWithin)) {
       this.lateDone = true;
       if (leg.late.length) { this.group.push(...this.place(leg.late, true)); this.call('grenadier', 'More of them, coming in on the side!'); }
     }
@@ -407,6 +429,7 @@ export class LastStop {
     if (this.stage === 0) {
       this.aim('Call the civilians to the helicopter', places.pad);
       this.canCall = p.state === 'active' && this.near(places.pad, h.loadCallWithin);
+      this.callPrompt = '{interact}: call the civilians to the helicopter';
       if (!this.canCall || !w.called) return;
       this.stage = 1;
       this.say('Pilot', 'Load them up! I am not staying long!');
