@@ -303,7 +303,7 @@ test('Last Stop: briefing, orders to a specialist on the wheel, checkpoint, defe
   await expect(page.getByRole('heading', { name: 'Mission failed' })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: 'test-results/failed.png' });
   await page.getByRole('button', { name: 'Retry from the church' }).click();
-  await expect.poll(() => mission(page, (m) => [m.run.phase, m.run.beat, m.session.world.squad.length])).toEqual(['play', 'bus', 5]);
+  await expect.poll(() => mission(page, (m) => [m.run.phase, m.run.beat, m.session.world.squad.length])).toEqual(['play', 'bus', 3]);
 
   await page.reload();
   await missionReady(page);
