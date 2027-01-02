@@ -246,9 +246,9 @@ export const spots = {
   colorado: {
     start: { x: -67.6, z: 12, yaw: 2.4 } as Post, station: { x: 11, z: 9.8, yaw: 1.4 } as Post,
     teams: [
-      { wake: -99, posts: [{ x: -47, z: -5.6, yaw: west }, { x: -44, z: 3.4, yaw: west }, { x: -56, z: -9.6, yaw: west }] },
-      { wake: -58, posts: [{ x: -26.4, z: -4, yaw: west }, { x: -22, z: 5, yaw: west }, { x: -20, z: -7.4, yaw: west }] },
-      { wake: -28, posts: [{ x: 0, z: -1.4, yaw: west }, { x: 5.6, z: 6, yaw: west }, { x: 9.4, z: -4.6, yaw: west }] },
+      { wake: -99, posts: [{ x: -47, z: -5.6, yaw: west }, { x: -44, z: 3.4, yaw: west }, { x: -56, z: -9.6, yaw: west }, { x: -41, z: -1.4, yaw: west }] },
+      { wake: -58, posts: [{ x: -26.4, z: -4, yaw: west }, { x: -22, z: 5, yaw: west }, { x: -20, z: -7.4, yaw: west }, { x: -17.6, z: 0.6, yaw: west }] },
+      { wake: -28, posts: [{ x: 0, z: -1.4, yaw: west }, { x: 5.6, z: 6, yaw: west }, { x: 9.4, z: -4.6, yaw: west }, { x: 12, z: 2, yaw: west }] },
     ] as { wake: number; posts: Post[] }[],
     /** In Tongva Park, behind the trees. */
     mortar: { x: -36.5, z: 15.8, yaw: west } as Post, mortarAt: -61,
@@ -257,12 +257,12 @@ export const spots = {
     entries: [{ x: 10, z: -16.8 }, { x: 7, z: 17 }, { x: -18, z: -1.4 }, { x: 70, z: 1.6 }] as Vec2[],
   },
   bergamot: {
-    posts: [{ x: 29.6, z: -2, yaw: west }, { x: 24.4, z: 4.2, yaw: west }, { x: -17.6, z: -2.6, yaw: east }, { x: -20, z: 6.2, yaw: 2 }] as Post[],
+    posts: [{ x: 29.6, z: -2, yaw: west }, { x: 24.4, z: 4.2, yaw: west }, { x: -17.6, z: -2.6, yaw: east }, { x: -20, z: 6.2, yaw: 2 }, { x: 31.6, z: 2.4, yaw: west }, { x: -23, z: 2.4, yaw: east }] as Post[],
     entries: [{ x: -40.4, z: 18 }, { x: -14.6, z: 18 }, { x: 5, z: 18 }, { x: 43.8, z: 2 }, { x: -44.6, z: -1.6 }] as Vec2[],
     mortar: { x: 21.6, z: 14.4, yaw: north } as Post, centre: { x: 8, z: 1 } as Vec2, root: { x: 34, z: TRACK } as Vec2,
   },
   culver: {
-    posts: [{ x: -16.8, z: -1.8, yaw: east }, { x: -24, z: 1.8, yaw: east }, { x: 24.4, z: -1, yaw: west }, { x: 28, z: 1.2, yaw: west }] as Post[],
+    posts: [{ x: -16.8, z: -1.8, yaw: east }, { x: -24, z: 1.8, yaw: east }, { x: 24.4, z: -1, yaw: west }, { x: 28, z: 1.2, yaw: west }, { x: -28, z: -1.4, yaw: east }, { x: 26.4, z: 0.4, yaw: west }] as Post[],
     /** The head of each flight of stairs, and its foot. */
     stairs: [{ top: { x: -30.4, z: 0 }, foot: { x: -37.4, z: 0 } }, { top: { x: 30.4, z: 0 }, foot: { x: 37.4, z: 0 } }] as { top: Vec2; foot: Vec2 }[],
     centre: { x: 4, z: 0 } as Vec2, root: { x: 31, z: TRACK } as Vec2,

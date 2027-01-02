@@ -301,6 +301,8 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 - Aliens in the water cannot be hit, and do not shoot, until they are on the sand.
 - Bravo fights with the same squad AI under its own leader. It must ignore the player's orders, movement and aim: it picks its own sandbags and targets, and each Marine watches their own side. Nobody in it can be lost before the Breakwater arrives.
+- Aliens come in groups of three or four. Every anchor gun has its crew of two and one guard, who leaves it to attack the squad.
+- At Bergamot the gun must wait until the group before it has been thinned out.
 - A growth across the rails stops the train at stops 8 and 9. It dies with the aliens around it.
 - The train leaves once everyone is aboard. A Marine who is down when it leaves is carried on and treated on the way.
 - Teo cannot be hurt and aliens ignore him. The power-up does not start until he is at the controls.

@@ -13,14 +13,14 @@ for(const m of[WET,CER])m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShad
 const as=(c: number,set: T.Material)=>{const m=new T.MeshStandardMaterial({color:c});m.userData.set=set;return m};
 const A={flesh:as(0x474d53,WET),deep:as(0x2a2f34,WET),cable:as(0x25292e,WET),cer:as(0x656c71,CER),pale:as(0x959b9e,CER),dark:as(0x3a4045,CER)};
 export const haloTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!,r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,190,80,.9)');r.addColorStop(.35,'rgba(255,140,30,.32)');r.addColorStop(1,'rgba(255,120,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
-function lump(p: T.Object3D,m: T.Material,r: number,x: number,y: number,z: number,sx: number,sy: number,sz: number,f: (a: number,y: number)=>number){const g=new T.SphereGeometry(1,24,14),a=g.attributes.position;for(let i=0;i<a.count;i++){const X=a.getX(i),Y=a.getY(i),Z=a.getZ(i),k=r*f(Math.atan2(X,Z),Y);a.setXYZ(i,X*k*sx,Y*k*sy,Z*k*sz)}g.computeVertexNormals();return add(p,g,m,x,y,z)}
+function lump(p: T.Object3D,m: T.Material,r: number,x: number,y: number,z: number,sx: number,sy: number,sz: number,f: (a: number,y: number)=>number){const g=new T.SphereGeometry(1,16,10),a=g.attributes.position;for(let i=0;i<a.count;i++){const X=a.getX(i),Y=a.getY(i),Z=a.getZ(i),k=r*f(Math.atan2(X,Z),Y);a.setXYZ(i,X*k*sx,Y*k*sy,Z*k*sz)}g.computeVertexNormals();return add(p,g,m,x,y,z)}
 // curved glazed plate: thick in the middle, chipped pale rim, scalloped lower edge
-function plate(p: T.Object3D,r: number,p0: number,p1: number,l0: number,l1: number,c=[0,.36,0]){const g=new T.BoxGeometry(1,1,1,12,6,1),a=g.attributes.position,co=new Float32Array(a.count*3),base=new T.Color(0x60676c),rim=new T.Color(0xa2a8ab),q=new T.Color();
+function plate(p: T.Object3D,r: number,p0: number,p1: number,l0: number,l1: number,c=[0,.36,0]){const g=new T.BoxGeometry(1,1,1,8,4,1),a=g.attributes.position,co=new Float32Array(a.count*3),base=new T.Color(0x60676c),rim=new T.Color(0xa2a8ab),q=new T.Color();
  for(let i=0;i<a.count;i++){const u=a.getX(i)+.5,v=a.getY(i)+.5,w=a.getZ(i)+.5,edge=Math.min(u,1-u,v,1-v),ph=p0+(p1-p0)*u,taper=1-.35*Math.pow(Math.abs(u*2-1),3),mid=(l0+l1)/2,la=mid+(l0+(l1-l0)*v-mid)*taper-(1-v)*.015*Math.abs(Math.sin(u*6.3));
   const R=r+.05*(1-v)+(w?.03+.03*Math.min(1,edge*5)+.004*Math.sin(v*19):0);a.setXYZ(i,c[0]+Math.sin(ph)*Math.cos(la)*R,c[1]+Math.sin(la)*R,c[2]+Math.cos(ph)*Math.cos(la)*R);
   q.copy(base).lerp(rim,edge<.03?.85:edge<.11?.3:.04*Math.sin(v*19+u*7)+.05);co.set([q.r,q.g,q.b],i*3)}
  g.setAttribute('color',new T.BufferAttribute(co,3));g.computeVertexNormals();return add(p,g,A.cer)}
-const tube=(p: T.Object3D,m: T.Material,r: number,...pts: [number,number,number][])=>add(p,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(q=>V(...q))),9,r,5),m);
+const tube=(p: T.Object3D,m: T.Material,r: number,...pts: [number,number,number][])=>add(p,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(q=>V(...q))),7,r,4),m);
 const L1=.55,L2=.55,A1=.4,A2=.4;
 function blade(p: T.Object3D,x: number,h: number,tilt: number){const s=new T.Shape();s.moveTo(-.09,0);s.quadraticCurveTo(.06,-.03,.11,.05);s.quadraticCurveTo(.17,.2,.07,.4);s.quadraticCurveTo(.02,.5,-.06,.52);s.quadraticCurveTo(-.05,.38,-.13,.3);s.quadraticCurveTo(-.19,.14,-.09,0);
  const g=new T.ExtrudeGeometry(s,{depth:.045,bevelEnabled:true,bevelThickness:.016,bevelSize:.016,bevelSegments:1,curveSegments:6});g.translate(0,0,-.022);const o=add(p,g,A.cer,x,0,0);o.scale.y=h;o.rotation.set(0,-Q,0);
@@ -37,7 +37,7 @@ export function wader(id=0){const root=new T.Group(),up=new T.Group(),head=new T
  const P=[.37,.66,-.01];plate(up,.17,.05,3.05,-1.15,-.25,P);plate(up,.19,-.05,3.15,-.5,.35,P);plate(up,.2,-.15,3.25,.15,1.25,P);ball(up,A.flesh,.13,.33,.68,0);
  ball(up,A.flesh,.125,-.33,.69,0);plate(up,.12,-2.7,-.4,-.1,1.2,[-.33,.69,0]);
  // small order lights on the unarmoured right flank
- for(let r=0;r<3;r++)for(let i=0;i<3;i++){const a=-1.15-i*.3;ball(up,glow[(i+r)%3],.014,Math.sin(a)*.335,.38+r*.1,-.02+Math.cos(a)*.24)}
+ for(let r=0;r<3;r++)for(let i=0;i<3;i++){const a=-1.15-i*.3;ball(up,glow[(i+r)%3],.014,Math.sin(a)*.335,.38+r*.1,-.02+Math.cos(a)*.24,1,1,1,5,3)}
  // exposed core between the shoulders
  lump(up,core,.12,0,.55,-.27,1,1.35,.75,(a,y)=>1+.05*Math.sin(a*5+y*6));
  for(const s of[-1,1]){tube(up,A.cable,.026,[s*.1,.82,-.14],[s*.15,.64,-.35],[s*.13,.42,-.33],[s*.07,.24,-.14]);tube(up,A.dark,.017,[s*.03,.82,-.16],[s*.05,.58,-.39],[s*.03,.34,-.3],[0,.2,-.13]);cyl(up,A.dark,.045,.06,.2,s*.2,.84,-.2,-.45,0,-s*.25);cyl(up,A.deep,.034,.034,.205,s*.2,.842,-.2,-.45,0,-s*.25)}
@@ -46,7 +46,7 @@ export function wader(id=0){const root=new T.Group(),up=new T.Group(),head=new T
  head.position.set(0,.86,.03);for(const[x,z]of[[-.05,.04],[.05,.04],[-.04,-.05],[.04,-.05]])tube(head,A.cable,.024,[x*1.7,-.1,z],[x*1.3,-.02,z],[x*.8,.08,z]);
  ball(head,A.deep,.085,0,.05,0,1,.8,1.1);blade(head,-.066,.82,.1);blade(head,.066,1,-.1);box(head,glow[0],.022,.27,.05,0,.19,.045);box(head,A.deep,.05,.25,.1,0,.17,-.03);
  // coil gun: spiral pressure shell for a stock, carried in both hands
- for(let i=0;i<30;i++){const t=i/29,a=.5-t*Math.PI*3.2,R=.13*Math.pow(1-t,1.05)+.01,o=ball(gun,i%4?A.cer:A.pale,.062*(1-t*.72),0,.03+Math.cos(a)*R,-.2+Math.sin(a)*R,1.15,1,.72);o.rotation.x=-a}
+ for(let i=0;i<30;i++){const t=i/29,a=.5-t*Math.PI*3.2,R=.13*Math.pow(1-t,1.05)+.01,o=ball(gun,i%4?A.cer:A.pale,.062*(1-t*.72),0,.03+Math.cos(a)*R,-.2+Math.sin(a)*R,1.15,1,.72,6,4);o.rotation.x=-a}
  box(gun,A.dark,.07,.1,.42,0,.09,.06);box(gun,A.dark,.045,.13,.05,0,-.01,-.0,.25);cyl(gun,A.cer,.045,.062,.3,0,.1,.38,Q);cyl(gun,A.dark,.032,.036,.4,0,.1,.68,Q);for(let i=0;i<4;i++)cyl(gun,A.pale,.044-.002*i,.044-.002*i,.016,0,.1,.56+i*.085,Q);
  for(const s of[-1,1])box(gun,A.cer,.018,.075,.3,s*.05,.12,.72,0,s*.05);ball(gun,glow[2],.026,0,.1,.885);for(let i=0;i<3;i++)box(gun,glow[i],.02,.012,.05,0,.147,.0+i*.09);
  const bolt=new T.Mesh(new T.ConeGeometry(.04,.6,6),new T.MeshBasicMaterial({color:0xffb95c}));bolt.rotation.x=Q;gun.add(bolt);const flare=new T.Sprite(halo.material.clone());flare.position.set(0,.1,.95);gun.add(flare);

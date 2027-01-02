@@ -27,10 +27,10 @@ export function add(p: T.Object3D,geo: T.BufferGeometry,m: T.Material,x=0,y=0,z=
 type N=number;
 export const box=(p: T.Object3D,m: T.Material,w: N,h: N,d: N,x: N,y: N,z: N,rx?: N,ry?: N,rz?: N)=>add(p,new RoundedBoxGeometry(w,h,d,1,Math.min(w,h,d)*.24),m,x,y,z,rx,ry,rz);
 export const cyl=(p: T.Object3D,m: T.Material,r1: N,r2: N,h: N,x: N,y: N,z: N,rx=0,ry=0,rz=0,n=10)=>add(p,new T.CylinderGeometry(r1,r2,h,n),m,x,y,z,rx,ry,rz);
-export const ball=(p: T.Object3D,m: T.Material,r: N,x: N,y: N,z: N,sx=1,sy=1,sz=1)=>{const o=add(p,new T.SphereGeometry(r,r<.07?8:12,r<.07?5:8),m,x,y,z);o.scale.set(sx,sy,sz);return o};
+export const ball=(p: T.Object3D,m: T.Material,r: N,x: N,y: N,z: N,sx=1,sy=1,sz=1,n=r<.07?8:12,k=r<.07?5:8)=>{const o=add(p,new T.SphereGeometry(r,n,k),m,x,y,z);o.scale.set(sx,sy,sz);return o};
 export const Q=Math.PI/2;
 // loose cloth tube: radii from top to bottom, with soft folds
-export function sleeve(p: T.Object3D,m: T.Material,radii: number[],len: number,fold=.006){const g=new T.CylinderGeometry(1,1,len,12,10),a=g.attributes.position,s=rnd()*9;
+export function sleeve(p: T.Object3D,m: T.Material,radii: number[],len: number,fold=.006){const g=new T.CylinderGeometry(1,1,len,10,7),a=g.attributes.position,s=rnd()*9;
  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i),l=Math.hypot(x,z);if(l<.01)continue;const t=.5-y/len,an=Math.atan2(z,x),u=t*(radii.length-1),k=Math.min(u|0,radii.length-2);
   const r=radii[k]+(radii[k+1]-radii[k])*(u-k)+fold*Math.sin(t*22+Math.sin(an*2+s)*2+s);a.setX(i,x/l*r);a.setZ(i,z/l*r)}
  g.computeVertexNormals();return add(p,g,m)}
