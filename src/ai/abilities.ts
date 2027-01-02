@@ -32,11 +32,6 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
   const say = (text: string) => w.emit({ type: 'bark', unit: u.id, text });
   const quit = (text: string) => { say(text); s.task = null; return false; };
   k.time += STEP;
-  const target = k.target === null ? null : w.byId(k.target);
-  if (k.target !== null) {
-    if (target?.state !== 'active') return quit('Target down');
-    k.at = { x: target.x, z: target.z };
-  }
 
   if (role === 'corpsman') {
     u.pouch.smoke = 1;
@@ -51,7 +46,7 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
     if (!path) return quit(dist(u, k.at) < a.minRange ? 'Too close!' : 'No shot!');
     k.path = path;
     k.spot = path[path.length - 1] ?? { x: u.x, z: u.z };
-    say(role === 'gunner' ? 'Suppressing!' : role === 'marksman' ? 'I see it' : role === 'grenadier' ? 'Grenade out!' : 'Rocket, clear!');
+    say(role === 'gunner' ? 'Suppressing!' : 'Rocket, clear!');
   }
 
   let next = k.path[0];
@@ -78,25 +73,15 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
   if (role === 'gunner') {
     const gun = u.weapon!;
     // A fresh belt before a long burst, never a reload in the middle of one.
-    if (k.left === a.seconds) { gun.ammo = w.tuning.weapons[gun.id].magazine; gun.reload = 0; }
+    if (k.left === a.seconds) { const n = Math.min(w.tuning.weapons[gun.id].magazine - gun.ammo, gun.reserve); gun.ammo += n; gun.reserve -= n; gun.reload = 0; }
     k.left -= STEP;
     w.fire(u, true, u.yaw);
     if (k.left <= 0) w.spend(u);
     return true;
   }
-  if (role === 'marksman') {
-    if (!reaches(w, u, k.at, a.minRange, a.maxRange)) {
-      if (k.time > t.abilityTimeout) return quit('Lost it!');
-      k.spot = null; k.lined = 0;
-      return true;
-    }
-    w.priorityShot(u, target!);
-  } else {
-    const blast = role === 'rifleman' ? 'rocket' as const : 'frag' as const;
-    // Someone may have walked in since.
-    if (w.dangerClose(k.at, blast)) return quit('Friendlies too close!');
-    w.launch(u, k.at, blast);
-  }
+  // Someone may have walked in since.
+  if (w.dangerClose(k.at, 'rocket')) return quit('Friendlies too close!');
+  w.launch(u, k.at);
   w.spend(u);
   return true;
 }

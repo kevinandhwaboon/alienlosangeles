@@ -465,8 +465,10 @@ export class LevelView {
   private rubble(p: Prop): void {
     const rnd = noise(Math.round(Math.abs(p.x * 53 + p.z * 97)) + 311), b = new Batch(), tones = [0xb5ab99, 0xa39a8a, 0x8f8a80, 0xc0b6a4];
     b.box(0x857d70, p.w * 0.96, p.h * 0.45, p.d * 0.86, p.x, p.h * 0.22, p.z);
+    // Kept inside the block that stops people, so nobody stands with their weapon in a slab.
+    const within = (v: number, size: number, s: number) => { const most = Math.max(0, size / 2 - s * 0.62); return Math.max(-most, Math.min(most, v)); };
     for (let i = 0, n = Math.round(p.w * p.d * 0.95); i < n; i++) {
-      const x = (rnd() - 0.5) * p.w * 0.92, z = (rnd() - 0.5) * p.d * 0.92, near = 1 - Math.max(Math.abs(x) / p.w, Math.abs(z) / p.d) * 1.3, s = 0.7 + rnd() * 1.3;
+      const x0 = (rnd() - 0.5) * p.w * 0.92, z0 = (rnd() - 0.5) * p.d * 0.92, near = 1 - Math.max(Math.abs(x0) / p.w, Math.abs(z0) / p.d) * 1.3, s = 0.7 + rnd() * 1.3, x = within(x0, p.w, s), z = within(z0, p.d, s);
       b.box(tones[Math.floor(rnd() * 4)]!, s, 0.3 + rnd() * 0.5, s * (0.5 + rnd() * 0.6), p.x + x, 0.3 + near * (p.h - 0.6) * (0.6 + rnd() * 0.4), p.z + z, (rnd() - 0.5) * 0.9, rnd() * 6, (rnd() - 0.5) * 0.9);
     }
     for (let i = 0; i < p.w * p.d * 0.12; i++) b.cyl(0x6d4a38, 0.025, 0.025, 1.6, p.x + (rnd() - 0.5) * p.w * 0.8, p.h * 0.8, p.z + (rnd() - 0.5) * p.d * 0.8, (rnd() - 0.5) * 1.8, 0, (rnd() - 0.5) * 1.8, 5);

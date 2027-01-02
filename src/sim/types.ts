@@ -6,8 +6,8 @@ import type { ArmorZone } from './armor';
 export type Faction = 'marine' | 'alien' | 'civilian';
 export type UnitKind = 'marine' | 'wader' | 'civilian';
 
-export type Role = 'sergeant' | 'corpsman' | 'gunner' | 'grenadier' | 'marksman' | 'rifleman';
-export type MateRole = Exclude<Role, 'sergeant'>;
+export type Role = 'leader' | 'corpsman' | 'gunner' | 'rifleman';
+export type MateRole = Exclude<Role, 'leader'>;
 
 export interface WeaponState {
   id: WeaponId;
@@ -44,7 +44,6 @@ export interface Throwing {
 /** A specialist's job for the player: get to where it can be done, line up, do it. */
 export interface Task {
   at: Vec2;
-  target: number | null;
   /** Where they stand to do it, once worked out. */
   spot: Vec2 | null;
   path: Vec2[];
@@ -60,7 +59,7 @@ export interface Cloud { x: number; z: number; floor: number; age: number }
 
 /** One item on its way from an ammo crate to a pouch. */
 export interface Stocking {
-  item: 'magazine' | 'frag' | 'smoke' | 'squad';
+  item: 'magazine' | 'frag' | 'smoke' | 'flash' | 'charge';
   time: number; seconds: number;
   /** How many items came before it, so each goes into the next pouch along. */
   count: number;
@@ -77,6 +76,8 @@ export interface Hug {
   lean: number;
   /** Seconds spent pulling away, pushing past the end, and left facing the fight. */
   out: number; past: number; engaged: number;
+  /** Seconds leant out so far, and whether the left stick has been let go in that time. */
+  leaned: number; still: boolean;
 }
 
 export interface Unit {
@@ -194,9 +195,13 @@ export interface MateBrain {
   /** The order it last acted on, so a new one is noticed at once. */
   order: number;
   arrived: boolean;
+  /** The ammo crate this one is on the way to, or filling up at. */
+  crate: Vec2 | null;
+  /** Seconds until it looks for a crate again, after finding none it could use. */
+  crateWait: number;
 }
 
-export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 } | { type: 'revive'; at: Vec2 };
+export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 } | { type: 'revive'; at: Vec2 } | { type: 'supply'; at: Vec2 };
 export interface SquadOrders {
   type: 'follow' | 'hold';
   at: Vec2 | null;
@@ -221,6 +226,8 @@ export interface PlayerCommand {
   putAway: boolean;
   /** Stay low. Firing, throwing and sprinting still mean standing. */
   crouch: boolean;
+  /** The player is deliberately aiming: the right stick is pushed, or focus aim is held. */
+  point: boolean;
   /** Interact is held: work on a casualty within reach. */
   tend: boolean;
   order: OrderRequest | null;
@@ -228,7 +235,7 @@ export interface PlayerCommand {
   ability: { role: MateRole; at: Vec2 } | null;
 }
 export const idleCommand = (): PlayerCommand => ({
-  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, tend: false, order: null, ability: null,
+  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, point: false, tend: false, order: null, ability: null,
 });
 
 /** What goes off. A launched grenade is an ordinary frag that got there faster. */
@@ -255,10 +262,12 @@ export type SimEvent =
   | { type: 'shot'; unit: number; weapon: WeaponId }
   | { type: 'tracer'; unit: number; yaw: number; distance: number }
   | { type: 'hit'; unit: number; zone: ArmorZone; damage: number; x: number; z: number; dirX: number; dirZ: number }
+  /** The player's own shot or blast hurt an enemy, at this spot. */
+  | { type: 'mark'; unit: number; zone: ArmorZone; kill: boolean; x: number; z: number }
   | { type: 'wall'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number; blast: Blast }
-  | { type: 'launch'; unit: number; blast: Blast }
+  | { type: 'launch'; unit: number }
   | { type: 'charge'; unit: number }
   | { type: 'bolt'; unit: number }
   | { type: 'boltHit'; x: number; z: number; dirX: number; dirZ: number; unit: number | null }

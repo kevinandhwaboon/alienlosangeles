@@ -2,7 +2,7 @@
 
 *Working title. Rename it freely.*
 
-A single-player, squad-based shooter seen from an angled top-down camera. You are a Marine staff sergeant leading five AI squadmates through an alien landing in Los Angeles. It runs in a web browser from GitHub Pages and is tuned for the ROG Xbox Ally.
+A single-player, squad-based shooter seen from an angled top-down camera. You are the Team Leader of a Marine fire team, leading three AI squadmates through an alien landing in Los Angeles. It runs in a web browser from GitHub Pages and is tuned for the ROG Xbox Ally.
 
 **How to read this doc**
 
@@ -40,8 +40,8 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 
 | Item | Decision |
 |---|---|
-| Player role | Staff sergeant. Always the same role, with a loadout chosen before the mission |
-| Squad | Five: corpsman, machine gunner, grenadier, marksman, rifleman. Missions may change the mix |
+| Player role | Team Leader. Always the same role, with a loadout chosen before the mission |
+| Squad | A fire team of four: the Team Leader, a machine gunner, a rifleman and a corpsman |
 | Mission length | 10 to 15 minutes, with checkpoints |
 | Between missions | Everyone returns. Nothing carries over |
 
@@ -69,11 +69,10 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Order: follow me | D-pad down | F |
 | Order: focus fire on aimed target | Right stick click | Q |
 | Order: send help to the casualty nearest the aimed spot, again to call it off | D-pad right | H |
+| Order: everyone resupply, while aiming at a crate | D-pad left | V |
 | Machine gunner: suppress area | Hold Y, left stick up, let go | 1 |
-| Grenadier: launch grenade | Hold Y, left stick to the grenadier | 2 |
-| Marksman: priority shot | Hold Y, left stick to the marksman | 3 |
-| Rifleman: rocket | Hold Y, left stick to the rifleman | 4 |
-| Corpsman: smoke | Hold Y, left stick to the corpsman | 5 |
+| Rifleman: rocket | Hold Y, left stick to the rifleman | 2 |
+| Corpsman: smoke | Hold Y, left stick to the corpsman | 3 |
 | Throw frag, hold to throw further | Right bumper | G |
 | Throw smoke, hold to throw further | Left bumper | T |
 | Reload, or put a held grenade away | X | R |
@@ -99,24 +98,26 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 
 | Weapon | Used by | Damage | Rounds/s | Magazine | Suppression per shot |
 |---|---|---|---|---|---|
-| Service rifle | Rifleman, grenadier, player option | 20 | 10 | 30 | 2.5 |
+| Service rifle | Rifleman, player option | 20 | 10 | 30 | 2.5 |
 | Carbine | Corpsman, player default | 18 | 11 | 30 | 2.5 |
 | Light machine gun | Machine gunner | 18 | 12 | 100 | 5 |
-| Scoped rifle | Marksman | 90 | 1.1 | 10 | 15 |
+| Scoped rifle | Player option | 90 | 1.1 | 10 | 15 |
 | Shotgun | Player option | 9 × 12 pellets | 1.3 | 7 | 8 |
 
 Player loadout: one primary, two frags, two smoke grenades, and one extra (two more frags or a spare ammo pouch).
 
 - Bullets are fast tracers resolved by raycast. Alien bolts are slow, visible projectiles the player can dodge.
 - **Friendly fire:** bullets never hurt friendlies or civilians. The player's own explosives do. Squadmates must not fire explosives when a friendly or civilian is in the blast area.
-- **Ammo:** limited for the player, with caches placed through each mission. Squadmates have unlimited rifle ammo but limited special uses (section 5). Caches refill both. Refilling must take time: hold Interact and each magazine, then each grenade, goes into its pouch one by one, about 5 s for a full load. Letting go early keeps what was taken.
+- **Ammo:** limited for everyone, with caches placed through each mission. A squadmate whose ammo, or whose grenades and ability uses, fall below 20% must go to the nearest safe crate alone, fill up and come back. With no crate in reach, a squadmate with plenty hands over a magazine. Aiming at a crate lights it up, and an order there sends everyone to fill up to 100%. Refilling must take time: hold Interact and each magazine, then each grenade, goes into its pouch one by one, about 5 s for a full load. Letting go early keeps what was taken.
 
 ### Cover
 
 - Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button and must stay crouched while shooting. Shooting over cover leaves a unit exposed until 0.4 s after the last round, so cover is for waiting and reloading, not for free shots. Throwing and sprinting stand the player up. Aliens and squadmates crouch by themselves.
 - High cover blocks everything.
-- **No room to aim:** when a wall is closer than the muzzle, the weapon must point up (short weapons) or down (long ones) so it never clips, and it cannot fire until there is room.
-- **Taking cover:** let go of the stick, then push into a wall or an object again. The player puts their back to it and slides along it. Behind low cover they crouch and shoot over it. Near the corner of a tall wall, aiming or firing past it leans them out, and letting go brings them back. Pulling away, sprinting, or pushing on past the end leaves cover.
+- **No room to aim:** when a wall is closer than the muzzle, the weapon must point up (short weapons) or down (long ones) so it never clips, and it cannot fire until there is room. The room a weapon needs is its real length, so a carbine still fires about 0.2 m closer to a wall than a service rifle and about 0.4 m closer than a scoped rifle. That is what short weapons are for.
+- **Taking cover:** let go of the stick, then push into a wall or an object again. The player puts their back to it and slides along it. Behind low cover they crouch and shoot over it. Near the corner of a tall wall, aiming past it (right stick, or right click) or firing leans them out, and letting go brings them back. Moving the left stick while leant out ends it: they are out of cover until they take it again. Pulling away, sprinting, or pushing on past the end leaves cover.
+- **Hit mark:** when the player's own shot or blast hurts an enemy, four short strokes around an open middle snap in at the point of impact, with a dry tick. Small on armor, larger on the core, larger and hot orange-red for a kill. Squadmates' hits never show one.
+- **What is left behind:** spent shells and empty magazines fall, bounce and stay where they land for 3 minutes, then shrink away. They are only for looks and come from a fixed pool.
 - Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
 
 ### Suppression
@@ -160,11 +161,9 @@ Orders go to the whole squad. There is no individual selection.
 
 | Role | Job | Ability | Uses | Silhouette from above |
 |---|---|---|---|---|
-| Staff sergeant (player) | Commands and flanks | Orders | n/a | Whip antenna over radio pack |
+| Team Leader (player) | Commands and flanks | Orders | n/a | Whip antenna over radio pack |
 | Corpsman | Revives | Smoke | 3 | Largest pack, pale bedroll |
 | Machine gunner | Pins enemies | Suppress an area for 5 s | 12 s cooldown | Ammo belt, bipod, hip pouches |
-| Grenadier | Breaks cover and clusters | Launched grenade at aimed point | 4 | Launcher under rifle, chest shells |
-| Marksman | Kills signalers and gun crews | Guaranteed priority shot | 10 s cooldown | Long wood-stocked rifle and scope |
 | Rifleman | Joins the player's flank | Rocket against heavy targets | 2 | Green tube across back |
 
 ### Squad AI rules
@@ -194,7 +193,7 @@ About 2.3 m tall, humanoid, charcoal and ash grey. Split head made of two uneven
 |---|---|
 | Health | 100 |
 | Walk / rush speed | 2.2 / 3.8 m/s (player walks 4.5, sprints 6.5) |
-| Coil gun | One bolt about every 1.05 s, 35 damage, 18 m/s |
+| Coil gun | One bolt about every 1.05 s, 25 damage, 18 m/s |
 | Warning before each bolt | Muzzle glow swells for 0.6 s |
 
 **Armor by direction** (angles measured from the way its body faces)
@@ -229,7 +228,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 ### Later enemies (short specs, build after mission 1 works)
 
-**Signaler.** Slim frame, unarmed or lightly armed, stays 12 to 18 m behind its team. One tall single blade for a head and a ribbon of lights down the front. Links up to four Waders with visible light pulses. Linked Waders turn faster and coordinate. Killing it puts them all in the cut off state. It is the marksman's main target.
+**Signaler.** Slim frame, unarmed or lightly armed, stays 12 to 18 m behind its team. One tall single blade for a head and a ribbon of lights down the front. Links up to four Waders with visible light pulses. Linked Waders turn faster and coordinate. Killing it puts them all in the cut off state. It is worth a rocket.
 
 **Anchor gun (heavy weapon crew).** A two-alien weapon, designed from scratch around its counterplay:
 
@@ -267,7 +266,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 **Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted. The last one is kept in the browser, so the briefing can offer to continue after the page is closed.
 
-**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopters do not leave while a Marine is down away from them. Each takes half the civilians and half the squad. The civilians climb in first, then the squad, then the player, and nobody can be hit once they have set off for the door. Each Huey has a gunner at both doors, who shoots at aliens on that side while it is low or on the ground. The field runs across the screen with American football lines and posts, drawn at half size. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
+**As built.** The mission is its own page at `/last-stop/`. The squad does 1.1× its usual damage here, teams are two or three strong and only two Waders fire at once, to suit a squad of four. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopters do not leave while a Marine is down away from them. Each takes half the civilians and half the squad. The civilians climb in first, then the squad, then the player, and nobody can be hit once they have set off for the door. Each Huey has a gunner at both doors, who shoots at aliens on that side while it is low or on the ground. The field runs across the screen with American football lines and posts, drawn at half size. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
 
 ### Later missions (concepts)
 
@@ -372,7 +371,7 @@ They are code-built Three.js models. **Use them as placeholder art from day one.
 
 ## 10. Interface and sound
 
-**Interface.** Keep the center clear. Bottom left: health and ammo. Bottom right: ability icons with uses and cooldowns. Top: objective. Squad status as five small role icons with health. Screen-edge arrows for downed Marines, civilians and the objective. All text must be readable on a 7-inch 1080p screen: at least 24 px at 1080p.
+**Interface.** Keep the center clear. Bottom left: health and ammo. Bottom right: ability icons with uses and cooldowns. Top: objective. Squad status as small role icons with health. Screen-edge arrows for downed Marines, civilians and the objective. All text must be readable on a 7-inch 1080p screen: at least 24 px at 1080p.
 
 **Accessibility.** Remappable controls, aim assist strength, screen shake and flash toggles, hold or toggle for aim and sprint, and icons as well as colors for roles and states.
 
@@ -463,7 +462,7 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 **M2. One real enemy.** Wader AI, bolts, cover, suppression, all six states, overlays.
 *Done when:* fighting one Wader is fun alone, and pinning then flanking is clearly the fastest way to win.
 
-**M3. The squad.** Five squadmates, four orders, abilities, casualties, revives, drag. `flank` and `casualty` presets.
+**M3. The squad.** Three squadmates, five orders, abilities, casualties, revives, drag. `flank` and `casualty` presets.
 *Done when:* a hold order plus a flank beats three Waders without micromanaging, and nobody blocks the player.
 
 **M4. Enemy teamwork.** Fire and maneuver, shooter limit, `bounding` and `stress` presets.

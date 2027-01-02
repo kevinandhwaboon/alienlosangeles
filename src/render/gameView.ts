@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
@@ -7,11 +8,13 @@ import type { Huey } from '../sim/huey';
 import type { Frag, Role, SimEvent, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
-import { marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
+import { armFor, equip, marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
 import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
+import { HitMarks } from './hitMarks';
+import { Litter } from './litter';
 import { SmokeClouds } from './smokeClouds';
 import { CivilianBatch } from './civilianBatch';
 import { HueyView } from './hueyView';
@@ -28,6 +31,15 @@ export interface ViewState {
   aim: Vec2; look: Vec2; heading: number; focusAim: boolean; onTarget: boolean; showAim: boolean;
   /** Show the aimed spot on the ground, for putting something there. */
   placing: boolean;
+  /** An ammo crate to light up. */
+  crate?: Vec2 | null;
+}
+
+/** The twelve edges of a box as thin bars, since lines are only a pixel wide. */
+function outline(w: number, h: number, d: number, thick: number): T.Mesh {
+  const parts: T.BufferGeometry[] = [], bar = (a: number, b: number, c: number, x: number, y: number, z: number) => parts.push(new T.BoxGeometry(a, b, c).translate(x, y, z));
+  for (const i of [-0.5, 0.5]) for (const j of [-0.5, 0.5]) { bar(w + thick, thick, thick, 0, i * h, j * d); bar(thick, h, thick, i * w, 0, j * d); bar(thick, thick, d, i * w, j * h, 0); }
+  return new T.Mesh(mergeGeometries(parts), new T.MeshBasicMaterial({ color: 0xfff6dc, fog: false, depthTest: false, transparent: true, opacity: 0.95 }));
 }
 
 /** Maps the throw clock onto the pose: 0 pouch, 1 pin, 2 coil, 3 waiting fully coiled, 4 release, 5 done. */
@@ -82,8 +94,12 @@ export class GameView {
   private readonly crouch = new WeakMap<MarineModel, number>();
   private readonly sight = new WeakMap<MarineModel, number>();
   /** How far each weapon is tucked away from a wall, and each back pressed to one. */
-  private readonly near = new WeakMap<MarineModel, { up: number; down: number; back: number; aid: number; done: number; reach: number; bag: number; item: number; count: number }>();
+  private readonly near = new WeakMap<MarineModel, { up: number; down: number; back: number; aid: number; done: number; reach: number; bag: number; item: number; count: number; reload: number }>();
   private heading = 0;
+  readonly litter: Litter;
+  readonly marks: HitMarks;
+  /** Bright edges round the crate the player points at. */
+  readonly crate = outline(1.3, 0.62, 0.82, 0.045);
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
@@ -91,6 +107,8 @@ export class GameView {
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
     this.smolder = level.props.filter((q) => q.kind === 'wreck');
+    this.litter = new Litter(tuning);
+    this.marks = new HitMarks(tuning);
     const thrown = (kind: ThrowKind) => { const m = new T.InstancedMesh(grenadeGeometry(kind), FRAG_MATERIAL, 12); m.castShadow = true; m.frustumCulled = false; return m; };
     this.grenades = { frag: thrown('frag'), smoke: thrown('smoke'), flash: thrown('flash') };
     // Bolts glow hard and trail light. Amber belongs to the aliens alone.
@@ -102,7 +120,9 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, ...this.helis.map((o) => o.root), this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, ...this.helis.map((o) => o.root), this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh, this.litter.root, this.marks.mesh, this.crate);
+    this.crate.visible = false;
+    this.crate.renderOrder = 19;
   }
 
   /**
@@ -135,21 +155,17 @@ export class GameView {
     this.anims.clear();
     this.fired.clear();
     this.effects.clear();
+    this.litter.clear();
+    this.marks.clear();
     this.civilians.reset();
   }
 
   private marineFor(u: Unit): MarineModel {
     let m = this.marines.get(u.id);
     if (!m) {
-      const role: Role = u.role ?? 'sergeant', old = this.spare.findIndex((o) => o.role === role);
+      const role: Role = u.role ?? 'leader', old = this.spare.findIndex((o) => o.role === role);
       m = old >= 0 ? this.spare.splice(old, 1)[0]! : marine(role);
       m.ring.visible = false;
-      if (!this.casters.has(m)) {
-        const parts: T.Mesh[] = [], { frag, flash, ring, roll, jab, wrap, mag } = m, bare: T.Object3D[] = [frag, flash, ring, roll, jab, wrap, mag];
-        m.root.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = false; parts.push(o); } });
-        const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
-        this.casters.set(m, parts.filter((o) => !skip(o)));
-      }
       this.marines.set(u.id, m);
       this.stage.scene.add(m.root);
     }
@@ -199,8 +215,12 @@ export class GameView {
 
     this.rings.end();
     this.drawAim(world, s, p && at(p), dt);
+    this.crate.visible = s.crate != null;
+    if (s.crate) { this.crate.position.set(s.crate.x, 0.26, s.crate.z); this.crate.scale.setScalar(1 + 0.05 * Math.sin(performance.now() / 130)); }
     this.smoke.update(world.clouds, (c) => world.cloudRadius(c), this.tuning.units.smoke.radius, world.time, this.stage.camera);
     this.level.updateFades(dt, this.stage.camera.position, watched);
+    this.litter.update(simDt, world.boxes);
+    this.marks.update(dt, this.stage.camera.aspect);
     this.effects.update(simDt, this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
     this.stage.render();
@@ -209,7 +229,7 @@ export class GameView {
   private drawRing(u: Unit, pos: Vec2): void {
     if (u.state === 'dead') return;
     if (u.state === 'down') this.rings.add(pos.x, pos.z, 1.05, 0xff5a2b, u.bleed / this.tuning.squad.bleedSeconds, u.revive);
-    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'sergeant'], u.health / u.maxHealth);
+    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'leader'], u.health / u.maxHealth);
   }
 
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
@@ -287,8 +307,17 @@ export class GameView {
     }
   }
 
+  /** Works out which parts of a Marine cast a shadow. */
+  private sortCasters(m: MarineModel): void {
+    const parts: T.Mesh[] = [], { frag, ring, roll, jab, wrap, mag, w: { flash } } = m, bare: T.Object3D[] = [frag, flash, ring, roll, jab, wrap, mag];
+    m.root.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = false; parts.push(o); } });
+    const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
+    this.casters.set(m, parts.filter((o) => !skip(o)));
+  }
+
   private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number, alpha: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
+    if ((w && equip(m, armFor(w.id))) || !this.casters.has(m)) this.sortCasters(m);
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     // To shoot from a crouch they rise just enough, weapon at the eye, for the muzzle to clear low cover.
@@ -297,15 +326,20 @@ export class GameView {
     this.crouch.set(m, dip);
     const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted || over ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
     this.sight.set(m, sight);
-    const near = this.near.get(m) ?? { up: 0, down: 0, back: 0, aid: 0, done: 0, reach: 1, bag: 0, item: 0, count: 0 }, patient = u.tending === null ? undefined : world.byId(u.tending), q = 1 - Math.exp(-15 * dt), braced = u.hug !== null && !u.aiming;
+    const near = this.near.get(m) ?? { up: 0, down: 0, back: 0, aid: 0, done: 0, reach: 1, bag: 0, item: 0, count: 0, reload: 0 }, patient = u.tending === null ? undefined : world.byId(u.tending), q = 1 - Math.exp(-15 * dt), braced = u.hug !== null && !u.aiming;
     near.up += ((u.tucked === 'up' ? 1 : 0) - near.up) * q; near.down += ((u.tucked === 'down' ? 1 : 0) - near.down) * q; near.back += ((braced ? 1 : 0) - near.back) * q;
+    // However fast they turn or run at a wall, the weapon is out of the way before the muzzle gets there.
+    if (w && stats && u.state === 'active' && !u.throwing && !u.riding && !u.hug && u.dragging === null && !(u.tucked === null && w.sinceShot < 0.3)) {
+      const room = world.muzzleRoom(u, yaw, stats.length), need = room < stats.length ? clamp((stats.length - room) / (stats.length - 0.45), 0, 1) ** 0.6 : 0, way = world.tuckWay(u);
+      near[way] = Math.max(near[way], need - near[way === 'up' ? 'down' : 'up']);
+    }
     near.aid += ((patient ? 1 : 0) - near.aid) * (1 - Math.exp(-9 * dt));
     if (patient) { near.done = patient.revive; near.reach = Math.hypot(patient.x - u.x, patient.z - u.z); }
     near.bag += ((u.stocking ? 1 : 0) - near.bag) * (1 - Math.exp(-11 * dt));
-    if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' ? 'smoke' : 'frag'); }
+    if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' || u.stocking.item === 'flash' ? u.stocking.item : 'frag'); }
     this.near.set(m, near);
     const a: MarineAnim = {
-      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking?.item === 'frag' || u.stocking?.item === 'smoke', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
+      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking != null && u.stocking.item !== 'magazine', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
       tuckUp: near.up, tuckDown: near.down, back: near.back, glance: braced ? clamp(wrap(this.heading - yaw), -1.25, 1.25) : 0,
       crouch: dip, sit: u.riding?.sit ?? 0,
       down: u.state !== 'active', aiming: u.aiming, sight, sprinting: u.sprinting,
@@ -319,6 +353,8 @@ export class GameView {
     m.root.rotation.y = yaw;
     pose(m, world.time, a);
     m.root.updateMatrixWorld(true);
+    if (a.reload >= 0.18 && near.reload < 0.18 && near.reload > 0 && m.w.kind !== 'shotgun') this.litter.magazine(m.w.kind === 'lmg' ? 'belt' : 'box', m.w.kind === 'scoped' ? 0.7 : 1, m.w.mag, u.vx, u.vz);
+    near.reload = a.reload;
     for (const part of this.casters.get(m)!) this.shadows.add(part.matrixWorld, part.geometry);
     if (u !== world.player) return;
     if (u.sprinting && u.travel - this.lastStep > 1.1) { this.lastStep = u.travel; this.effects.footstep(pos.x, pos.z); }
@@ -331,6 +367,10 @@ export class GameView {
     switch (e.type) {
       case 'shot':
         if (e.unit === world.player?.id) this.rig.addShake(this.tuning.weapons[e.weapon].shake);
+        {
+          const u = world.byId(e.unit), m = u && this.marines.get(u.id);
+          if (u && m) this.litter.shell(e.weapon === 'shotgun' ? 'hull' : 'brass', e.weapon === 'scoped' ? 1.3 : e.weapon === 'sidearm' ? 0.7 : 1, u.dragging === null ? m.w.port : m.pistol, u.yaw);
+        }
         return;
       case 'tracer': {
         const u = world.byId(e.unit), m = u && this.marines.get(u.id);
@@ -340,7 +380,7 @@ export class GameView {
           this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
           return fx.tracer(this.from, this.to);
         }
-        (u.dragging === null ? m.flash : m.pistol).getWorldPosition(this.from);
+        (u.dragging === null ? m.w.flash : m.pistol).getWorldPosition(this.from);
         this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
         // At arm's length the muzzle is already past the target.
         if (Math.abs(wrap(Math.atan2(this.to.x - this.from.x, this.to.z - this.from.z) - e.yaw)) < 1) fx.tracer(this.from, this.to);
@@ -351,10 +391,11 @@ export class GameView {
         else if (e.zone === 'flank') fx.flankHit(e.x, e.z, e.dirX, e.dirZ);
         else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
         return;
+      case 'mark': return this.marks.add(e.unit, e.x, e.z, e.zone, e.kill);
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
       case 'launch': {
         const u = world.byId(e.unit), m = this.marines.get(e.unit);
-        if (u && m) { m.flash.getWorldPosition(this.from); fx.backblast(this.from.x, this.from.y, this.from.z, u.yaw, e.blast === 'rocket'); }
+        if (u && m) { m.w.flash.getWorldPosition(this.from); fx.backblast(this.from.x, this.from.y, this.from.z, u.yaw); }
         return;
       }
       case 'throw': {

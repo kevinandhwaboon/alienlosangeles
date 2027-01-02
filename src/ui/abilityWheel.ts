@@ -3,7 +3,7 @@ import type { MateRole } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';
 
-/** Five specialists in a ring, shown while the ability button is held. */
+/** The specialists in a ring, shown while the ability button is held. */
 export class AbilityWheel {
   private readonly root = h('div.wheel', { hidden: true });
   private readonly slots = new Map<MateRole, { box: HTMLElement; name: HTMLElement; note: HTMLElement }>();

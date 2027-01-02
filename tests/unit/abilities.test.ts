@@ -35,25 +35,6 @@ describe('specialists', () => {
     ask(w, 'gunner', e);
     expect(barks(w.takeEvents())[0]).toMatch(/seconds!/);
   });
-  it('the marksman kills what the player points at, plates or not', () => {
-    const { w } = make(), e = target(w, 0, -8), other = target(w, 5, -8);
-    w.spawnMate('marksman', 1.5, 9, Math.PI);
-    e.health = e.maxHealth = 180;
-    ask(w, 'marksman', e);
-    run(w, 1.2);
-    expect([e.state, other.state]).toEqual(['dead', 'active']);
-  });
-  it('the grenadier has four, clears a group, and refuses when a friendly is in the blast', () => {
-    const { w } = make(), a = target(w, -1, -8), b = target(w, 1, -8), g = w.spawnMate('grenadier', 1.5, 9, Math.PI);
-    g.weapon!.ammo = g.weapon!.reserve = 0;
-    ask(w, 'grenadier', { x: 0, z: -8 });
-    run(w, 2.5);
-    expect([a.state, b.state, g.skill!.uses]).toEqual(['dead', 'dead', 3]);
-    w.spawnCivilian(1, -8, 0);
-    ask(w, 'grenadier', { x: 0, z: -8 });
-    expect(barks(w.takeEvents())).toContain('Friendlies too close!');
-    expect(g.skill!.uses).toBe(3);
-  });
   it('the rifleman fires a rocket that stops at the first alien in its way', () => {
     const { w } = make(), e = target(w, 0, -2), r = w.spawnMate('rifleman', 0, 10, Math.PI);
     w.player!.x = 6;
@@ -61,6 +42,11 @@ describe('specialists', () => {
     const boom = run(w, 3).find((x) => x.type === 'explosion');
     expect(boom && Math.abs(boom.z - e.z)).toBeLessThan(1);
     expect([e.state, r.skill!.uses]).toEqual(['dead', 1]);
+    r.skill!.wait = 0;
+    w.spawnCivilian(1, -8, 0);
+    ask(w, 'rifleman', { x: 0, z: -8 });
+    expect(barks(w.takeEvents())).toContain('Friendlies too close!');
+    expect(r.skill!.uses).toBe(1);
   });
   it('the corpsman throws smoke where asked', () => {
     const { w } = make(), c = w.spawnMate('corpsman', 0, 9, Math.PI);
@@ -73,8 +59,8 @@ describe('specialists', () => {
   it('step out from behind a wall to take the shot, or say there is none', () => {
     const shot = (width: number) => {
       const { w } = make([{ x: 0, z: 5, w: width, d: 0.5, h: 3 }]), e = target(w, 0, -8);
-      w.spawnMate('marksman', 0, 9, Math.PI);
-      w.step({ ...idleCommand(), ability: { role: 'marksman', at: e } });
+      w.spawnMate('rifleman', 0, 9, Math.PI);
+      w.step({ ...idleCommand(), ability: { role: 'rifleman', at: e } });
       const events = run(w, 5);
       return { state: e.state, said: barks(events) };
     };

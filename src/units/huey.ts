@@ -45,7 +45,7 @@ let figure: { parts: [T.Material, T.BufferGeometry][]; muzzle: T.Vector3 } | nul
 /** One of our own Marines, crouched behind the machine gun. Posed once and baked, because only the whole figure turns. */
 function doorGunner() {
   if (!figure) {
-    const m = marine('gunner'), sets = new Map<T.Material, T.BufferGeometry[]>(), bare: T.Object3D[] = [m.flash, m.ring, m.pistol, m.frag, m.roll, m.jab, m.wrap, m.mag];
+    const m = marine('gunner'), sets = new Map<T.Material, T.BufferGeometry[]>(), bare: T.Object3D[] = [m.w.flash, m.ring, m.pistol, m.frag, m.roll, m.jab, m.wrap, m.mag];
     pose(m, 0, { down: false, aiming: true, sight: 0, sprinting: false, tuckUp: 0, tuckDown: 0, bag: 0, bagDone: 0, bagCount: 0, bagGrenade: false, aid: 0, aidDone: 0, aidReach: 1, bandaged: 0, back: 0, glance: 0, crouch: 0.95, sit: 0, moveX: 0, moveZ: 0, travel: 0, sinceShot: 9, shotGap: 1, shots: 0, reload: 0, throwing: null, dragging: false, stunned: 0 });
     m.root.updateMatrixWorld(true);
     const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
@@ -54,7 +54,7 @@ function doorGunner() {
       const k = o.material as T.Material;
       sets.set(k, [...(sets.get(k) ?? []), (o.geometry as T.BufferGeometry).clone().applyMatrix4(o.matrixWorld)]);
     });
-    figure = { parts: [...sets].map(([k, l]) => [k, coarsen(mergeGeometries(l), 0.025)]), muzzle: m.flash.getWorldPosition(new T.Vector3()) };
+    figure = { parts: [...sets].map(([k, l]) => [k, coarsen(mergeGeometries(l), 0.025)]), muzzle: m.w.flash.getWorldPosition(new T.Vector3()) };
   }
   // In the shade of the cabin nobody misses their shadows.
   const root = new T.Group(), flash = new T.Group();

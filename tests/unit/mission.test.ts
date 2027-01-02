@@ -7,7 +7,7 @@ import { mission, play, type Game } from '../support/bot';
 
 const save = (at: Checkpoint, o: Partial<Save> = {}): Save => ({
   at, extra: null, lost: [], seconds: 60, kills: 4, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 1, smoke: 1 },
-  squad: (['corpsman', 'gunner', 'grenadier', 'marksman', 'rifleman'] as const).map((role) => ({ role, health: 100, uses: 1 })),
+  squad: (['corpsman', 'gunner', 'rifleman'] as const).map((role) => ({ role, health: 100, uses: 1 })),
   civilians: at === 'bus' ? [] : Array(10).fill(60), ...o,
 });
 const run = ({ w, m }: Game, seconds: number, cmd: Partial<PlayerCommand> = {}) => { for (let i = 0; i < seconds * 60; i++) { w.step({ ...idleCommand(), ...cmd }); m.step(); w.takeEvents(); } };
@@ -37,10 +37,10 @@ describe('the map', () => {
 describe('the drive in', () => {
   const drive = () => mission(1, { weapon: 'carbine', extra: 'ammo' });
   const until = (g: Game, done: () => boolean, limit: number, cmd: Partial<PlayerCommand> = {}) => { const t = g.w.time; while (!done() && g.w.time - t < limit) run(g, 1 / 60, cmd); return g.w.time - t; };
-  it('carries all six up the road, and nobody walks, shoots or gives orders on the way', () => {
+  it('carries all four up the road, and nobody walks, shoots or gives orders on the way', () => {
     const g = drive(), { w, m } = g, all = w.units.filter((u) => u.kind === 'marine');
     run(g, 2, { moveX: 1, sprint: true, hold: 'frag', order: { type: 'hold', at: { x: 0, z: 100 } } });
-    expect(all.length).toBe(6);
+    expect(all.length).toBe(4);
     expect(all.every((u) => u.riding !== null && dist(u, m.ride!) < 2.5)).toBe(true);
     expect([w.player!.throwing, w.orders.type, m.objective]).toEqual([null, 'follow', '']);
   });
@@ -194,7 +194,7 @@ describe('winning and losing', () => {
     const g = mission(1, JSON.parse(JSON.stringify(s)) as Save), p = g.w.player!;
     expect(p.weapon!.ammo + p.weapon!.reserve).toBeGreaterThanOrEqual(60);
     expect(p.pouch.frag).toBe(1);
-    expect(g.w.squad.map((u) => u.role)).toEqual(['corpsman', 'gunner', 'grenadier', 'marksman']);
+    expect(g.w.squad.map((u) => u.role)).toEqual(['corpsman', 'gunner']);
     expect([g.m.alive, g.m.lost]).toEqual([8, ['rifleman']]);
   });
   it('two helicopters land after three minutes and everyone climbs in: civilians, then the squad, then the player', () => {

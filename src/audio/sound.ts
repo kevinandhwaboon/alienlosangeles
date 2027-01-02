@@ -78,6 +78,8 @@ export class Sound {
   flank(): void { if (this.ready('flank', 0.04)) { this.hiss(1300, 1.2, 0.25, 0.07); this.tone(420, 150, 0.16, 0.09, 'triangle'); } }
   /** A bright crack: this is the spot. */
   core(): void { if (this.ready('core', 0.04)) { this.tone(1900, 520, 0.24, 0.13, 'square'); this.hiss(5200, 1.5, 0.3, 0.09); this.tone(2850, 1900, 0.13, 0.3); } }
+  /** The player's own hit: a small dry tick, lower and longer when it kills. */
+  mark(kill: boolean): void { if (this.ready(kill ? 'markKill' : 'mark', 0.05)) { this.hiss(4200, 7, 0.3, 0.025); if (kill) this.tone(880, 440, 0.13, 0.12, 'triangle', 0.03); } }
   wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
   death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
   explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }
@@ -103,7 +105,6 @@ export class Sound {
   wave(): void { if (this.ready('wave', 1)) for (const [d, f] of [[0, 62], [0.35, 58], [0.8, 49]] as const) this.tone(f, f * 0.8, 0.5, 1.1, 'sawtooth', d); }
   waveClear(): void { if (this.ready('clear', 1)) for (const [d, f] of [[0, 392], [0.16, 494], [0.32, 587]] as const) this.tone(f, f, 0.14, 0.3, 'triangle', d); }
   down(): void { if (this.ready('down', 0.3)) for (const d of [0, 0.22]) this.tone(740, 520, 0.2, 0.16, 'triangle', d); }
-  launch(): void { if (this.ready('launch', 0.1)) { this.tone(240, 70, 0.5, 0.16, 'triangle'); this.hiss(700, 1, 0.35, 0.14); } }
   rocket(): void { if (this.ready('rocket', 0.1)) { this.hiss(900, 0.5, 0.8, 0.7); this.tone(160, 40, 0.6, 0.4); this.hiss(3000, 0.7, 0.3, 0.5); } }
   /** The click before someone speaks. */
   radio(): void { if (this.ready('radio', 0.3)) { this.hiss(2400, 3, 0.14, 0.05); this.tone(1250, 1250, 0.05, 0.05, 'square', 0.05); } }

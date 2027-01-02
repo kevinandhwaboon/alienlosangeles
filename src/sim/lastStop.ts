@@ -16,7 +16,7 @@ export interface Save {
   at: Checkpoint;
   player: { health: number; weapon: WeaponId; ammo: number; reserve: number; frag: number; smoke: number };
   extra: World['extra'];
-  squad: { role: MateRole; health: number; uses: number }[];
+  squad: { role: MateRole; health: number; uses: number; /** Missing from older saves. */ ammo?: number }[];
   lost: MateRole[];
   /** Health of each civilian still alive. Empty before they are off the bus. */
   civilians: number[];
@@ -112,12 +112,15 @@ export class LastStop {
     gun.reserve = Math.max(s.player.reserve, mag * (t.magazines - 1));
     p.pouch.frag = Math.max(s.player.frag, t.frags);
     p.pouch.smoke = s.player.smoke;
-    for (const u of w.spawnSquad(at, at.yaw, s.squad.map((m) => m.role))) {
+    for (const u of w.spawnSquad(at, at.yaw, s.squad.map((m) => m.role).filter((role) => role in w.tuning.squad.roles))) {
       const m = s.squad.find((o) => o.role === u.role)!;
       u.health = Math.max(t.health, m.health);
       if (Number.isFinite(u.skill!.uses)) u.skill!.uses = m.uses;
+      const own = u.weapon!, clip = w.tuning.weapons[own.id].magazine;
+      if (m.ammo !== undefined) own.reserve = Math.min(own.reserve, Math.max(m.ammo - clip, clip * (t.magazines - 1)));
     }
-    this.lost = [...s.lost];
+    // A save from when the squad was larger may name others.
+    this.lost = s.lost.filter((role) => role in w.tuning.squad.roles);
     this.seconds = s.seconds; this.kills = s.kills;
     this.save = s;
     if (s.civilians.length) {
@@ -135,7 +138,7 @@ export class LastStop {
       at, extra: w.extra, lost: [...this.lost], seconds: this.seconds, kills: this.kills,
       player: { health: p.health, weapon: gun.id, ammo: gun.ammo, reserve: gun.reserve, frag: p.pouch.frag, smoke: p.pouch.smoke },
       // JSON has no infinity. Jobs without a limit do not read this back.
-      squad: w.squad.filter((u) => u.state !== 'dead' && u.role && u.role !== 'sergeant').map((u) => ({ role: u.role as MateRole, health: u.health, uses: Number.isFinite(u.skill!.uses) ? u.skill!.uses : 0 })),
+      squad: w.squad.filter((u) => u.state !== 'dead' && u.role && u.role !== 'leader').map((u) => ({ role: u.role as MateRole, health: u.health, uses: Number.isFinite(u.skill!.uses) ? u.skill!.uses : 0, ammo: u.weapon!.ammo + u.weapon!.reserve })),
       civilians: this.civilians.map((u) => u.health),
     };
     w.emit({ type: 'checkpoint' });
@@ -188,7 +191,7 @@ export class LastStop {
       if (u.state !== 'dead' || this.counted.has(u.id)) continue;
       this.counted.add(u.id);
       if (u.kind === 'wader') this.kills++;
-      else if (u.role && u.role !== 'sergeant' && !this.lost.includes(u.role)) this.lost.push(u.role);
+      else if (u.role && u.role !== 'leader' && !this.lost.includes(u.role)) this.lost.push(u.role);
       else if (u.kind === 'civilian' && this.phase === 'play') this.say(COMMAND, `We just lost a civilian. ${this.alive} left.`);
     }
     if (this.phase !== 'play') { this.since += STEP; for (const h of this.hueys) h.step(); return; }
@@ -241,7 +244,7 @@ export class LastStop {
       case 'bus':
         this.group = this.place(places.bus, false);
         this.aim('Clear the bus stop', places.busStop);
-        this.call('marksman', 'Bus ahead. Two teams of them around it. Ammo crate on the left.');
+        this.call('rifleman', 'Bus ahead. Two teams of them around it. Ammo crate on the left.');
         return;
       case 'walk':
         this.say(DRIVER, "You came. Okay. Everybody, stay together and do what they say.");
@@ -279,7 +282,7 @@ export class LastStop {
     const e = this.group[0]!, p = this.w.player!;
     if (this.stage === 0 && dist(p, e) < 21) {
       this.stage = 1;
-      this.call('marksman', "One by the burned car. It hasn't seen us. Shoot the light on its back.");
+      this.call('rifleman', "One by the burned car. It hasn't seen us. Shoot the light on its back.");
       this.hint = 'Plates stop most rounds from the front. The glowing core on its back does not';
     }
     if (e.state !== 'active' || p.z < e.z - 8) this.begin('store');
@@ -335,7 +338,7 @@ export class LastStop {
     if (!this.lateDone && this.group.filter((u) => u.state === 'active').length <= 2) {
       this.lateDone = true;
       this.group.push(...this.place(places.busLate, true));
-      this.call('marksman', 'Another team, coming up the side street!');
+      this.call('rifleman', 'Another team, coming up the side street!');
     }
     if (!this.cleared(this.group)) return;
     if (this.stage < 2) {
@@ -396,7 +399,7 @@ export class LastStop {
     // Called from a distance, they run on ahead. The next aliens wait until someone is there to cover them.
     if (!this.lateDone && this.time > 2.5 && this.near(leg.at, t.escortWithin)) {
       this.lateDone = true;
-      if (leg.late.length) { this.group.push(...this.place(leg.late, true)); this.call('grenadier', 'More of them, coming in on the side!'); }
+      if (leg.late.length) { this.group.push(...this.place(leg.late, true)); this.call('gunner', 'More of them, coming in on the side!'); }
     }
     if (this.time < 1 || !this.lateDone || !this.civ.settled(w)) return;
     // Nobody moves on with aliens at their backs.

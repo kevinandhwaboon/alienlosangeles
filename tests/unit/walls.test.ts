@@ -28,6 +28,29 @@ describe('a weapon with no room', () => {
       expect(p.weapon!.shots).toBeGreaterThan(0);
     }
   });
+  it('leaves short weapons usable closer to a wall than long ones', () => {
+    // How near each can be brought to a wall before it has to be tucked away.
+    const nearest = (weapon: WeaponId) => {
+      const { w, p } = make([WALL], weapon);
+      let gap = 3;
+      for (; gap > 0.4; gap -= 0.01) { p.z = WALL.z + WALL.d / 2 + gap; if (w.muzzleRoom(p, Math.PI, w.tuning.weapons[weapon].length) < w.tuning.weapons[weapon].length) break; }
+      return gap;
+    };
+    const order = (['sidearm', 'carbine', 'shotgun', 'rifle', 'lmg', 'scoped'] as const).map(nearest);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[3]! - order[1]!).toBeGreaterThan(0.15);
+    // At the same spot, the carbine fires and the rifle cannot.
+    const shots = (weapon: WeaponId) => { const { p, go } = make([WALL], weapon, 0, WALL.z + WALL.d / 2 + 1.07); go(0.4, { fire: true }); return p.weapon!.shots; };
+    expect(shots('carbine')).toBeGreaterThan(0);
+    expect(shots('rifle')).toBe(0);
+  });
+  it('counts the barrel, which sits to the right of the body', () => {
+    // Facing north past the end of a wall: the body is clear of it, the right shoulder is not.
+    const end: Box = { x: 2.55, z: -1, w: 5, d: 0.5, h: 3 }, { p, go } = make([end], 'rifle');
+    p.x = -0.05;
+    go(0.1);
+    expect(p.tucked).toBe('up');
+  });
   it('still fires at an alien standing between it and the wall, and over low cover', () => {
     const near = make([WALL], 'carbine', 0, -0.9);
     near.w.spawn('wader', 0, -1.3, 0).frozen = true;
@@ -93,5 +116,37 @@ describe('taking cover', () => {
     go(0.6, { fire: true });
     expect(p.weapon!.shots).toBeGreaterThan(0);
     expect([p.crouched, w.ducked(p)]).toEqual([true, false]);
+  });
+
+  // Wall from x -2.5 to 2.5, seen from the south. Its right-hand end is at 2.5.
+  const atCorner = (side: 1 | -1) => { const g = make([WALL], 'carbine', side * 2); g.cover(); g.go(0.6, { moveX: side }); g.go(0.2); return g; };
+  const past = (side: number) => ({ point: true, aim: { x: side * 8, z: -12 } });
+  it('peeks out of either corner when aiming past it, without a shot, and comes back when the aim is let go', () => {
+    for (const side of [1, -1] as const) {
+      const { p, go } = atCorner(side), home = p.x;
+      go(0.6, past(side));
+      expect([p.hug?.lean, p.aiming, Math.abs(p.x) > 2.7]).toEqual([side, true, true]);
+      go(1);
+      expect([p.hug?.lean, p.aiming]).toEqual([0, false]);
+      expect(Math.abs(p.x - home)).toBeLessThan(0.1);
+    }
+  });
+  it('does not peek when aiming back along the wall, or away from a corner', () => {
+    const { p, go } = atCorner(1);
+    go(0.5, { point: true, aim: { x: -12, z: -4 } });
+    expect(p.hug?.lean).toBe(0);
+    const mid = make([WALL]); mid.cover();
+    mid.go(0.5, past(1));
+    expect(mid.p.hug?.lean).toBe(0);
+  });
+  it('is out of cover for good once the left stick moves during a peek', () => {
+    const { p, go } = atCorner(1);
+    go(0.6, past(1));
+    go(0.1, { ...past(1), moveX: 1 });
+    expect(p.hug).toBeNull();
+    go(0.3, past(1));
+    const x = p.x;
+    go(1);
+    expect([p.hug, Math.abs(p.x - x) < 0.1]).toEqual([null, true]);
   });
 });

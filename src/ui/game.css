@@ -27,6 +27,9 @@
 .hud .squad .order { font-weight: 600; }
 .hud .mate { display: grid; grid-template-columns: 1fr calc(100 * var(--u)) calc(100 * var(--u)); align-items: center; gap: calc(10 * var(--u)); }
 .hud .mate .bar { height: calc(10 * var(--u)); }
+.hud .mate .bar.ammo { height: calc(5 * var(--u)); margin-top: calc(3 * var(--u)); }
+.hud .mate:not(.down, .lost) .bar.ammo i { background: var(--pale); }
+.hud .mate.short:not(.down, .lost) .bar.ammo i { background: var(--hot); }
 .hud .mate b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hud .mate.down { color: #ff8a66; }
 .hud .mate.down .bar i { background: var(--hot); }
@@ -88,6 +91,7 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .unit-label { white-space: pre; text-align: center; font-size: max(12px, calc(22 * var(--u))); line-height: 1.15; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .overlay :is(.bark, .casualty, .alien) { font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .overlay .casualty { color: #ff8a66; }
+.overlay .supply { padding: calc(6 * var(--u)) calc(16 * var(--u)); background: var(--panel); font-weight: 600; white-space: nowrap; }
 
 .pause .extra { display: contents; }
 
@@ -100,8 +104,6 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .wheel > span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: calc(6 * var(--u)) calc(14 * var(--u)); background: var(--panel); white-space: nowrap; text-shadow: none; }
 [data-role='corpsman'] { --role: #55c4b4; }
 [data-role='gunner'] { --role: #f0c33c; }
-[data-role='grenadier'] { --role: #b8d050; }
-[data-role='marksman'] { --role: #7fb0e8; }
 [data-role='rifleman'] { --role: #f4f0e4; }
 
 .hud .objective { position: absolute; left: 50%; top: calc(36 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; max-width: calc(900 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); background: var(--panel); text-shadow: none; line-height: 1.25; text-align: center; font-variant-numeric: tabular-nums; }

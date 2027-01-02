@@ -49,8 +49,8 @@ export class Survival {
     if (this.left > 0) return;
     this.phase = 'break';
     this.timer = t.breakSeconds;
-    // Everyone standing patches up. The rifleman gets new flashbangs, and the player goes to the crate.
-    for (const u of w.squad) if (u.state === 'active') { u.health = u.maxHealth; w.restock(u); }
+    // Everyone standing patches up. Ammo and grenades only come from the crate, for the squad too.
+    for (const u of w.squad) if (u.state === 'active') u.health = u.maxHealth;
     if (p.state === 'active') p.health = p.maxHealth;
     w.emit({ type: 'waveClear', wave: this.wave });
   }

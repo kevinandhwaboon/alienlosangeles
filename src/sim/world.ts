@@ -4,7 +4,7 @@ import { STEP } from '../core/loop';
 import type { Tuning, WeaponId } from '../data';
 import { armorZone, incomingAngleDeg, type ArmorZone } from './armor';
 import { rayBox, rayCircle, rayWalls, resolveCircle, type Box } from './collision';
-import { leantOut, slide, takeCover } from './hug';
+import { calledOff, leantOut, slide, takeCover } from './hug';
 import type { Blast, Bolt, Cloud, Frag, MateRole, OrderRequest, PlayerCommand, Role, SimEvent, SquadOrders, Stocking, ThrowKind, Unit, UnitKind, WeaponState } from './types';
 
 export interface WorldOptions {
@@ -88,15 +88,13 @@ export class World {
   }
 
   spawnPlayer(x: number, z: number, yaw: number, weapon: WeaponId): Unit {
-    this.player = this.spawn('marine', x, z, yaw, weapon, 'sergeant');
+    this.player = this.spawn('marine', x, z, yaw, weapon, 'leader');
     this.player.aiming = true;
     return this.player;
   }
 
   spawnMate(role: MateRole, x: number, z: number, yaw: number): Unit {
     const u = this.spawn('marine', x, z, yaw, this.tuning.squad.roles[role].weapon as WeaponId, role);
-    // Squadmates never run dry of rifle ammunition.
-    u.weapon!.reserve = Infinity;
     u.aiming = true;
     u.skill = { uses: 0, wait: 0, task: null };
     this.restock(u);
@@ -206,11 +204,13 @@ export class World {
     // Letting go, then pushing into a wall again, takes cover against it.
     this.rested = len < 0.15 || (rested && len < 0.5);
     p.hug = hug ?? (rested && len >= 0.5 && !p.stun ? takeCover(p, mx, mz, this.boxes, this.tuning) : null);
+    if (p.hug && calledOff(p.hug, len, this.tuning)) { p.hug = null; this.rested = false; }
     if (p.hug) {
       const h = p.hug, aim = pointing ? yawOf(ax, az) : p.yaw, busy = c.fire || c.focus || p.throwing !== null;
       h.engaged = busy ? this.tuning.units.cover.engageSeconds : Math.max(0, h.engaged - STEP);
       const into = -(Math.sin(aim) * h.nx + Math.cos(aim) * h.nz) > 0.1;
-      const v = slide(p, h, mx, mz, c.sprint && !busy, h.engaged > 0 && into, this.boxes, this.tuning);
+      const v = slide(p, h, mx, mz, c.sprint && !busy, { past: h.engaged > 0 && into, peek: c.point && into, x: Math.sin(aim), z: Math.cos(aim) }, this.boxes, this.tuning);
+      if (h.lean && c.point) h.engaged = Math.max(h.engaged, this.tuning.units.cover.peekSeconds);
       if (v) this.move(p, v.x, v.z, t.acceleration); else p.hug = null;
     }
     const h = p.hug;
@@ -312,8 +312,11 @@ export class World {
     if (!first) return;
     let text = 'On you';
     if (o.type === 'revive') return this.sendHelp(p, o.at);
+    if (o.type === 'supply') return this.sendToCrate(o.at);
     // Any other place to be calls off a rescue.
     if (o.type !== 'focus') s.revive = null;
+    // So does it call back anyone on the way to a crate. Those who are low soon go again.
+    if (o.type !== 'focus') for (const u of squad) if (u.mate) u.mate.crate = null;
     if (o.type === 'follow') { s.type = 'follow'; s.at = null; s.focus = null; }
     else if (o.type === 'hold') { s.type = 'hold'; s.at = { x: o.at.x, z: o.at.z }; s.focus = null; text = 'Moving'; }
     else {
@@ -324,6 +327,17 @@ export class World {
     s.number++;
     this.events.push({ type: 'bark', unit: first.id, text });
   }
+
+  /** Everyone who is short of anything goes to the crate and fills up, however much they have left. */
+  private sendToCrate(at: Vec2): void {
+    const crate = this.caches.find((c) => dist(c, at) < 0.5), up = this.squad.filter((u) => u.state === 'active');
+    if (!crate || !up[0]) return;
+    const go = up.filter((u) => u.mate && (this.missing(u) || this.topUp(u)));
+    for (const u of go) { u.mate!.crate = { x: crate.x, z: crate.z }; u.mate!.think = 0; u.mate!.goal = null; }
+    this.events.push({ type: 'bark', unit: (go[0] ?? up[0]).id, text: go.length ? 'Filling up' : 'We are full' });
+  }
+  /** Rounds are missing from the gun itself. */
+  topUp(u: Unit): boolean { return u.weapon !== null && u.weapon.ammo < this.tuning.weapons[u.weapon.id].magazine; }
 
   /** The alien the player means: the one on the aim line, or the closest to the aimed spot. */
   private targetAt(p: Unit, at: Vec2): Unit | null {
@@ -341,11 +355,10 @@ export class World {
     const s = able.skill!;
     if (s.task || able.throwing || able.stun > 0) return say(able, 'Busy!');
     if (s.uses <= 0) return say(able, "I'm out!");
+    if (role === 'gunner' && able.weapon!.ammo + able.weapon!.reserve <= 0) return say(able, "I'm out!");
     if (s.wait > 0) return say(able, `${Math.ceil(s.wait)} seconds!`);
-    const target = role === 'marksman' ? this.targetAt(p, at) : null;
-    if (role === 'marksman' && !target) return say(able, 'No target!');
-    if (a.minRange > 0 && this.dangerClose(at, role === 'rifleman' ? 'rocket' : 'frag')) return say(able, 'Friendlies too close!');
-    s.task = { at: { x: at.x, z: at.z }, target: target?.id ?? null, spot: null, path: [], time: 0, lined: 0, left: a.seconds };
+    if (a.minRange > 0 && this.dangerClose(at, 'rocket')) return say(able, 'Friendlies too close!');
+    s.task = { at: { x: at.x, z: at.z }, spot: null, path: [], time: 0, lined: 0, left: a.seconds };
   }
 
   /** True when a blast here would catch a Marine or a civilian. */
@@ -362,26 +375,17 @@ export class World {
     if (!this.cheats.unlimitedAmmo) s.uses--;
   }
 
-  /** A launched grenade or a rocket, straight to the spot. A rocket stops at the first thing it meets. */
-  launch(u: Unit, at: Vec2, blast: Blast): void {
-    const t = this.tuning, flat = blast === 'rocket', yaw = yawOf(at.x - u.x, at.z - u.z), sx = Math.sin(yaw), sz = Math.cos(yaw);
-    let reach = Math.min(dist(u, at), rayWalls(u.x, u.z, sx, sz, this.boxes, flat ? t.units.muzzleHeight : t.units.throwing.arcHeight, Infinity) - 0.2);
-    if (flat) for (const o of this.units) if (o.state === 'active' && this.hostile(u, o)) reach = Math.min(reach, rayCircle(u.x, u.z, sx, sz, o, o.radius));
-    const to = { x: u.x + sx * reach, z: u.z + sz * reach }, y = flat ? t.units.muzzleHeight : t.units.throwing.releaseHeight;
+  /** A rocket, straight to the spot or to the first thing it meets. */
+  launch(u: Unit, at: Vec2): void {
+    const t = this.tuning.units, yaw = yawOf(at.x - u.x, at.z - u.z), sx = Math.sin(yaw), sz = Math.cos(yaw), y = t.muzzleHeight;
+    let reach = Math.min(dist(u, at), rayWalls(u.x, u.z, sx, sz, this.boxes, y, Infinity) - 0.2);
+    for (const o of this.units) if (o.state === 'active' && this.hostile(u, o)) reach = Math.min(reach, rayCircle(u.x, u.z, sx, sz, o, o.radius));
+    const to = { x: u.x + sx * reach, z: u.z + sz * reach };
     this.frags.push({
-      kind: 'frag', blast, flat, fuse: flat ? 0 : t.squad.launchFuse, ownerId: u.id, from: { x: u.x, z: u.z }, land: to, to, floor: flat ? 0 : this.floorAt(to),
-      x: u.x, y, z: u.z, px: u.x, py: y, pz: u.z, age: 0, flight: flat ? Math.max(STEP, reach / t.units.rocket.speed) : Math.max(t.squad.launchMinFlight, reach / t.squad.launchSpeed),
+      kind: 'frag', blast: 'rocket', flat: true, fuse: 0, ownerId: u.id, from: { x: u.x, z: u.z }, land: to, to, floor: 0,
+      x: u.x, y, z: u.z, px: u.x, py: y, pz: u.z, age: 0, flight: Math.max(STEP, reach / t.rocket.speed),
     });
-    this.events.push({ type: 'launch', unit: u.id, blast });
-  }
-
-  /** The marksman's priority shot. It finds the gap in the plates. */
-  priorityShot(u: Unit, target: Unit): void {
-    const d = dist(u, target), yaw = yawOf(target.x - u.x, target.z - u.z), w = u.weapon!;
-    w.shots++; w.sinceShot = 0; w.cooldown = 1 / this.tuning.weapons[w.id].roundsPerSecond;
-    this.events.push({ type: 'shot', unit: u.id, weapon: w.id }, { type: 'tracer', unit: u.id, yaw, distance: d });
-    this.events.push({ type: 'hit', unit: target.id, zone: 'core', damage: this.tuning.squad.priorityDamage, x: target.x, z: target.z, dirX: Math.sin(yaw), dirZ: Math.cos(yaw) });
-    this.hurt(target, this.tuning.squad.priorityDamage);
+    this.events.push({ type: 'launch', unit: u.id });
   }
 
   /* ---------- dragging ---------- */
@@ -467,22 +471,37 @@ export class World {
   /** Tucked down behind whatever is there. Shooting over it shows enough to be hit, until a moment after the last round. */
   ducked(u: Unit): boolean { return u.crouched && (u.weapon?.sinceShot ?? 9) > this.tuning.units.cover.exposedAfterShot; }
 
+  /** How far the line of the weapon runs before it meets something it cannot be held over, up to `length`. It sits at the right shoulder, so it is not quite the line of the shot. */
+  muzzleRoom(u: Unit, yaw: number, length: number): number {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw), c = this.tuning.units.cover, high = this.tuning.units.muzzleHeight, low = this.ducked(u) && !u.sighted;
+    let room = length;
+    for (const off of [0, c.weaponSide]) {
+      const x = u.x - dz * off, z = u.z + dx * off;
+      // Down behind low cover, the weapon would poke into that too.
+      for (const b of this.boxes) if (b.h > high || (low && this.isLow(b))) room = Math.min(room, rayBox(x, z, dx, dz, b));
+    }
+    return room;
+  }
+
   /** A wall stands closer than the muzzle would reach, and nobody hostile is in front of it. */
   private cramped(u: Unit, yaw: number, length: number): boolean {
     const dx = Math.sin(yaw), dz = Math.cos(yaw), d = rayWalls(u.x, u.z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, length);
-    return d < length && !this.units.some((o) => o.state === 'active' && this.hostile(u, o) && rayCircle(u.x, u.z, dx, dz, o, o.radius) < d);
+    return d < length && !this.facing(u, yaw, d);
+  }
+  private facing(u: Unit, yaw: number, within: number): boolean {
+    return this.units.some((o) => o.state === 'active' && this.hostile(u, o) && rayCircle(u.x, u.z, Math.sin(yaw), Math.cos(yaw), o, o.radius) < within);
   }
 
-  /** Which way a Marine points the weapon when it does not fit in front of them: short ones up, long ones down. */
+  /** Short weapons point up when there is no room, long ones down. */
+  tuckWay(u: Unit): 'up' | 'down' { return u.weapon && this.tuning.weapons[u.weapon.id].tuck === 'down' && !u.crouched ? 'down' : 'up'; }
+
+  /** Which way a Marine points the weapon when it does not fit in front of them. */
   private tuck(u: Unit): 'up' | 'down' | null {
     const w = u.weapon;
     if (!w || u.state !== 'active' || u.throwing || u.riding || u.dragging !== null) return null;
     if (u.hug && !u.aiming) return 'up';
-    const s = this.tuning.weapons[w.id], reach = s.length + (u.tucked ? this.tuning.units.cover.tuckSlack : 0), dx = Math.sin(u.yaw), dz = Math.cos(u.yaw);
-    // Down behind low cover, the weapon would poke into that too.
-    const low = this.ducked(u) && !u.sighted && this.boxes.some((b) => this.isLow(b) && rayBox(u.x, u.z, dx, dz, b) < reach);
-    if (!low && !this.cramped(u, u.yaw, reach)) return null;
-    return s.tuck === 'down' && !u.crouched ? 'down' : 'up';
+    const reach = this.tuning.weapons[w.id].length + (u.tucked && w.sinceShot > 0.2 ? this.tuning.units.cover.tuckSlack : 0), room = this.muzzleRoom(u, u.yaw, reach);
+    return room < reach && !this.facing(u, u.yaw, room) && !(w.sinceShot < 0.2 && !this.cramped(u, u.yaw, reach)) ? this.tuckWay(u) : null;
   }
 
   /** Distance from the shot's origin to the low cover that would save a crouched unit, or Infinity. */
@@ -662,7 +681,7 @@ export class World {
     for (const u of this.units) if (u.state === 'active' && this.hostile(from, u) && this.missDistance(u, from.x, from.z, dx, dz, best) <= near) shaken.add(u);
     this.events.push({ type: 'tracer', unit: from.id, yaw, distance: best });
     const x = from.x + dx * best, z = from.z + dz * best;
-    if (target) this.hitByBullet(target, damage, dx, dz, x, z);
+    if (target) this.credit(from, target, x, z, () => this.hitByBullet(target, damage, dx, dz, x, z));
     else if (stopped) this.events.push({ type: 'wall', x, z, dirX: dx, dirZ: dz });
   }
 
@@ -717,6 +736,12 @@ export class World {
     return zone;
   }
 
+  /** Does the harm, and tells the player when it was theirs and landed on an enemy. */
+  private credit(by: Unit | undefined, u: Unit, x: number, z: number, harm: () => ArmorZone): void {
+    const before = u.state, zone = harm();
+    if (by && by === this.player && before === 'active' && this.hostile(by, u)) this.events.push({ type: 'mark', unit: u.id, x, z, zone, kill: u.state === 'dead' });
+  }
+
   hurt(u: Unit, amount: number): void {
     if (u.state !== 'active' || u.riding || (u === this.player && this.cheats.noDamage)) return;
     u.health -= amount;
@@ -749,7 +774,7 @@ export class World {
   /** Fills the pouches with what this Marine carries. */
   restock(u: Unit): void {
     if (u.kind !== 'marine') return;
-    const own = u.skill && u.role && u.role !== 'sergeant' ? this.tuning.squad.abilities[u.role].uses : null;
+    const own = u.skill && u.role && u.role !== 'leader' ? this.tuning.squad.abilities[u.role].uses : null;
     if (u.skill) u.skill.uses = own ?? Infinity;
     const full = this.load(u);
     for (const k of ['frag', 'smoke', 'flash'] as const) u.pouch[k] = Math.max(u.pouch[k], full[k]);
@@ -757,9 +782,9 @@ export class World {
 
   /** The grenades a Marine sets out with. */
   private load(u: Unit): Record<ThrowKind, number> {
-    const t = this.tuning.units, lead = u.role === null || u.role === 'sergeant';
+    const t = this.tuning.units, lead = u.role === null || u.role === 'leader';
     return {
-      frag: lead ? t.frag.count + (this.extra === 'frags' && u.role === 'sergeant' ? t.loadout.extraFrags : 0) : 0,
+      frag: lead ? t.frag.count + (this.extra === 'frags' && u.role === 'leader' ? t.loadout.extraFrags : 0) : 0,
       smoke: lead ? t.smoke.count : 0, flash: u.role === 'rifleman' ? t.flash.count : 0,
     };
   }
@@ -840,7 +865,7 @@ export class World {
   }
 
   private goOff(g: Frag): void {
-    if (g.kind === 'frag') this.explode(g.to.x, g.to.z, g.blast);
+    if (g.kind === 'frag') this.explode(g.to.x, g.to.z, g.blast, this.byId(g.ownerId));
     else if (g.kind === 'flash') this.flashbang(g.to.x, g.to.z);
     else { this.clouds.push({ x: g.to.x, z: g.to.z, floor: g.floor, age: 0 }); this.events.push({ type: 'smoke', x: g.to.x, z: g.to.z }); }
   }
@@ -866,7 +891,7 @@ export class World {
   }
 
   /** Explosions ignore armor and hurt everyone, friendlies included. Tall walls stop them. */
-  explode(x: number, z: number, blast: Blast = 'frag'): void {
+  explode(x: number, z: number, blast: Blast = 'frag', by?: Unit): void {
     const f = this.tuning.units[blast];
     this.events.push({ type: 'explosion', x, z, blast });
     for (const u of [...this.units]) {
@@ -877,7 +902,7 @@ export class World {
         if (rayWalls(x, z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, d) < d) continue;
       }
       const k = Math.max(0, (d - f.fullDamageRadius) / (f.radius - f.fullDamageRadius));
-      this.hurt(u, f.damage * lerp(1, f.edgeDamage, k));
+      this.credit(by, u, u.x, u.z, () => { this.hurt(u, f.damage * lerp(1, f.edgeDamage, k)); return 'flank'; });
       if (u !== this.player) this.suppress(u, f.suppression);
     }
   }
@@ -889,19 +914,28 @@ export class World {
     return Math.round(s.magazine * s.spareMagazines * (this.extra === 'ammo' ? this.tuning.units.loadout.extraAmmo : 1));
   }
 
-  /** What the player would take from a crate next: magazines, then grenades, then whatever the squad has used. */
+  /** Uses of their own ability a specialist sets out with, when it is counted at all. */
+  private charges(u: Unit): number { return (u.skill && u.role && u.role !== 'leader' && this.tuning.squad.abilities[u.role].uses) || 0; }
+
+  /** What a Marine would take from a crate next: magazines, then grenades, then what their ability uses. */
   missing(u: Unit): Stocking['item'] | null {
     if (!u.weapon) return null;
-    const full = this.load(u);
     if (u.weapon.reserve < this.maxReserve(u)) return 'magazine';
-    if (u.pouch.frag < full.frag) return 'frag';
-    if (u.pouch.smoke < full.smoke) return 'smoke';
-    const short = (o: Unit) => o.pouch.flash < this.load(o).flash || (o.skill !== null && o.role !== null && o.role !== 'sergeant' && o.skill.uses < (this.tuning.squad.abilities[o.role].uses ?? 0));
-    return this.squad.some((o) => o.state === 'active' && short(o)) ? 'squad' : null;
+    const full = this.load(u);
+    for (const k of ['frag', 'smoke', 'flash'] as const) if (u.pouch[k] < full[k]) return k;
+    return u.skill && u.skill.uses < this.charges(u) ? 'charge' : null;
   }
 
+  /** How full a Marine is, 0 to 1. Grenades and ability uses are counted together. */
+  supplies(u: Unit): { ammo: number; grenades: number } {
+    const w = u.weapon, full = this.load(u), most = full.frag + full.smoke + full.flash + this.charges(u);
+    const held = u.pouch.frag + (full.smoke ? u.pouch.smoke : 0) + u.pouch.flash + (this.charges(u) ? u.skill!.uses : 0);
+    return { ammo: w ? (w.ammo + w.reserve) / (this.maxReserve(u) + this.tuning.weapons[w.id].magazine) : 1, grenades: most ? held / most : 1 };
+  }
+  runningLow(u: Unit): boolean { const s = this.supplies(u); return Math.min(s.ammo, s.grenades) < this.tuning.squad.resupplyBelow; }
+
   /** One step of filling pouches at a crate. False when there is no crate, or nothing left to take. */
-  private stock(u: Unit, was: Stocking | null): boolean {
+  stock(u: Unit, was: Stocking | null): boolean {
     const t = this.tuning.units.stocking, crate = this.caches.filter((c) => dist(c, u) <= this.tuning.units.interactRange).sort((a, b) => dist(a, u) - dist(b, u))[0], item = this.missing(u);
     if (!crate || !item) return false;
     const d = Math.max(0.01, dist(u, crate)), k = Math.min(1, t.standOff / d);
@@ -912,7 +946,7 @@ export class World {
     now.time += STEP;
     if (now.time < now.seconds) return true;
     if (item === 'magazine') u.weapon!.reserve = Math.min(this.maxReserve(u), u.weapon!.reserve + this.tuning.weapons[u.weapon!.id].magazine);
-    else if (item === 'squad') { for (const o of this.squad) if (o.state === 'active') this.restock(o); }
+    else if (item === 'charge') u.skill!.uses++;
     else u.pouch[item]++;
     now.time = 0; now.count++;
     this.events.push({ type: this.missing(u) ? 'stow' : 'resupply', unit: u.id });
