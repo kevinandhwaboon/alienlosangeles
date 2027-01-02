@@ -109,7 +109,7 @@ export class Litter {
 
   constructor(private readonly tuning: Tuning) {
     const t = tuning.units.litter;
-    this.shells = new Pile(new T.CylinderGeometry(0.5, 0.5, 1, 5, 1).rotateX(Math.PI / 2), t.shells);
+    this.shells = new Pile(new T.BoxGeometry(1, 1, 1), t.shells);
     this.magazines = new Pile(new T.BoxGeometry(1, 1, 1), t.magazines);
     this.root.add(this.shells.mesh, this.magazines.mesh);
   }
