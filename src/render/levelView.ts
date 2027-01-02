@@ -1,3 +1,4 @@
+import { letter } from './avoiders';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec2 } from '../core/math';
@@ -238,6 +239,7 @@ export class LevelView {
       g.save();
       g.translate(X(p.x), Z(p.z));
       if (turned) g.rotate((-Math.sign(p.x) || 1) * Math.PI / 2);
+      if (p.text.includes('AVOIDERS')) { g.globalAlpha = 0.85; g.font = `600 ${px * tall * 0.5}px Saira, sans-serif`; letter(g, p.text, 0, 0, long * px, tall * px); g.restore(); continue; }
       g.font = `600 ${px * tall * 1.35}px Saira, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       const fit = Math.min(1, (long * px * 0.92) / g.measureText(p.text).width);
       g.scale(fit, 1);

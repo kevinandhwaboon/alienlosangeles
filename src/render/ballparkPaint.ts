@@ -1,15 +1,17 @@
 /** Signs, boards and posters for the ballpark. The team, its letters and every player are made up, and all of it is drawn here. */
 
+import { letter, ON_SIGN } from './avoiders';
+
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return { c, g: c.getContext('2d')! }; };
 const BLUE = '#2f5f9e', CREAM = '#efe6d0', RED = '#b8473a', INK = '#1f2a38';
 const font = (px: number, w = 600) => `${w} ${px}px Saira, sans-serif`;
 
 export function paintFacade(text: string, aspect: number): HTMLCanvasElement {
   const h = 190, w = h * aspect, { c, g } = canvas(w, h);
-  g.fillStyle = BLUE; g.fillRect(0, 0, w, h);
-  g.strokeStyle = CREAM; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24);
-  g.fillStyle = CREAM; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(122);
-  g.fillText(text, w / 2, h / 2 + 8, w - 90);
+  g.fillStyle = CREAM; g.fillRect(0, 0, w, h);
+  g.strokeStyle = BLUE; g.lineWidth = 7; g.strokeRect(9, 9, w - 18, h - 18);
+  g.fillStyle = BLUE; g.font = font(104);
+  letter(g, text, w / 2, h / 2, w - 50, h * 0.84);
   return c;
 }
 export function paintBanner(text: string, aspect: number): HTMLCanvasElement {
@@ -30,9 +32,12 @@ export function paintBoard(text: string, aspect: number): HTMLCanvasElement {
   const h = 320, w = h * aspect, { c, g } = canvas(w, h), [name, score] = text.split('|') as [string, string];
   g.fillStyle = '#10161d'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#ffcf6a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = font(74); g.fillText(name, w / 2, 56, w - 40);
-  g.font = font(150); g.fillText(score, w / 2, 168);
-  g.fillStyle = '#ff7a54'; g.font = font(40); g.fillText('GAME SUSPENDED', w / 2, 278, w - 40);
+  const ours = name === 'AVOIDERS';
+  if (ours) { g.fillStyle = CREAM; g.fillRect(0, 0, w, 132); }
+  g.font = font(74); letter(g, name, w / 2, ours ? 66 : 60, w - 30, 122);
+  g.fillStyle = '#ffcf6a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = font(130); g.fillText(score, w / 2, 205);
+  g.fillStyle = '#ff7a54'; g.font = font(40); g.fillText('GAME SUSPENDED', w / 2, 284, w - 40);
   return c;
 }
 
@@ -98,7 +103,7 @@ function player(g: CanvasRenderingContext2D, p: Player, W: number, H: number): v
   // Letters the right way round, whichever hand they use.
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = CREAM; g.font = font(30, 600); g.fillText('A', W / 2, 59);
-  g.fillStyle = BLUE; g.font = font(21); g.fillText('AVOIDERS', W / 2, 180); g.fillStyle = RED; g.font = font(40); g.fillText(p.number, W / 2, 214);
+  letter(g, 'AVOIDERS', W / 2, 176, 124, 40, { ...ON_SIGN, edge: '#f4f0e4' }); g.fillStyle = RED; g.font = font(40); g.fillText(p.number, W / 2, 214);
   g.strokeStyle = BLUE; g.lineWidth = 6; g.strokeRect(10, 10, W - 20, 226);
   g.fillStyle = BLUE; g.fillRect(10, 240, W - 20, 42);
   g.fillStyle = CREAM; g.font = font(32); g.fillText(p.name, W / 2, 263, W - 36);

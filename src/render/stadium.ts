@@ -31,8 +31,8 @@ function facade(p: Prop, s: Site): void {
   }
   b.box(c, gate * 2, 0.9, 1.1, 0, p.h - 0.1, p.z + 0.2).box(BLUE, gate * 2 + 1, 0.16, 1.4, 0, p.h + 0.42, p.z + 0.2);
   s.fade(b.mesh(), { ...p, w: p.w }, 0, p.h + 0.4);
-  const m = panel(13, 1.9, paintFacade(p.text!, 13 / 1.9));
-  m.position.set(0, p.h + 1, p.z + 0.9);
+  const m = panel(13, 2.4, paintFacade(p.text!, 13 / 2.4));
+  m.position.set(0, p.h + 1.2, p.z + 0.9);
   m.rotation.x = -0.6;
   s.fade(m, { ...p, w: 13, d: 1.6 }, p.h, p.h + 2);
 }
