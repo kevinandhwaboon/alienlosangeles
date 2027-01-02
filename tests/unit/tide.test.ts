@@ -123,6 +123,13 @@ describe('the train', () => {
     until(g, () => w.squad.every((u) => !u.riding), 6);
     expect(all.every((u) => !u.riding && u.z > m.train!.z + 1.4)).toBe(true);
   });
+  it('has six waiting at both stations, and sends a guard along with the gun', () => {
+    for (const at of ['bergamot', 'culver'] as const) expect(foes(tide(1, save(at))).length, at).toBe(6);
+    const g = tide(1, save('bergamot'));
+    until(g, () => g.m.beat === 'clear', 30);
+    until(g, () => { for (const u of foes(g)) if (!g.m.mortars.length) g.w.kill(u); return g.m.mortars.length > 0; }, 90);
+    expect([foes(g).filter((u) => u.serving).length, foes(g).filter((u) => !u.serving).length]).toEqual([2, 1]);
+  });
   it('can be hurried along', () => { const g = tide(2, save('culver')); run(g, 0.5); run(g, 1 / 60, { interact: true }); expect(until(g, () => g.m.beat === 'clear', 10)).toBeLessThan(5); });
   it('brings more up the stairs at Culver City', () => {
     const g = tide(2, save('culver')), { m } = g;

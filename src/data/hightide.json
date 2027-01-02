@@ -7,25 +7,25 @@
   "hold": {
     "firstWait": 7, "breather": 9, "groupEvery": 9,
     "waves": [
-      { "groups": [2, 3], "alive": 5, "mortars": [], "shooters": 2, "tempo": 0.85 },
-      { "groups": [2, 2, 3], "alive": 5, "mortars": [0], "shooters": 2, "tempo": 0.95 },
-      { "groups": [3, 2, 3], "alive": 6, "mortars": [1, 2], "shooters": 3, "tempo": 1 }
+      { "groups": [3, 4], "alive": 6, "mortars": [], "shooters": 2, "tempo": 0.85 },
+      { "groups": [3, 3, 4], "alive": 7, "mortars": [0], "shooters": 2, "tempo": 0.95 },
+      { "groups": [4, 3, 4], "alive": 9, "mortars": [1, 2], "shooters": 3, "tempo": 1 }
     ]
   },
-  "mortarWait": 5, "revealAfter": 28,
+  "mortarWait": 5, "mortarGuard": { "side": -1.4, "fwd": -1.2 }, "revealAfter": 28,
   "breakwater": {
     "length": 10, "width": 6.4, "height": 3.6, "depth": 4.2, "riseSeconds": 5.5, "crawl": 2.2, "creep": 0.75,
     "chargeSeconds": 2.6, "blasts": 5, "spacing": 1.9, "blastGap": 0.11, "lanceEvery": 6.5, "lanceWarning": 2.3, "lanceLead": 0.8, "lanceScatter": 2.5, "emitter": 2.5, "turnDegPerSecond": 16,
     "after": 1.6, "shot": { "distance": 42, "pitchDeg": 36 }
   },
-  "retreat": { "every": 8, "group": 3, "alive": 6, "jamWithin": 7, "gatherWithin": 11 },
-  "power": { "seconds": 50, "groupEvery": 14, "group": 2, "alive": 5, "boardAfter": 12, "shot": { "seconds": 3.2, "distance": 15, "pitchDeg": 44 } },
+  "retreat": { "every": 8, "group": 4, "alive": 7, "jamWithin": 7, "gatherWithin": 11 },
+  "power": { "seconds": 50, "groupEvery": 14, "group": 3, "alive": 6, "boardAfter": 12, "shot": { "seconds": 3.2, "distance": 15, "pitchDeg": 44 } },
   "breach": {
     "cruise": 7.5, "runIn": 52, "startBehind": 9, "spacing": 1.6, "abreast": 0.62, "railDepth": 0.8, "hang": 0.35, "heave": 0.45,
     "chaseSpeed": 6, "firstSlam": 1.7, "slamEvery": 0.5, "slams": 3, "runSpeed": 6.5, "every": 0.3, "outAfter": 1.2, "outEvery": 0.5,
-    "aliens": 6, "doors": [3, 2, 1], "shot": { "from": 0.2, "to": 5, "distance": 25, "pitchDeg": 40, "ahead": 5 }
+    "aliens": 7, "doors": [3, 2, 1], "shot": { "from": 0.2, "to": 5, "distance": 25, "pitchDeg": 40, "ahead": 5 }
   },
-  "base": { "firstWait": 4, "every": 7, "late": [3, 3], "alive": 6, "last": 2, "shooters": 2, "tempo": 0.85 },
+  "base": { "firstWait": 4, "every": 7, "late": [4, 4], "alive": 7, "last": 2, "shooters": 2, "tempo": 0.85 },
   "train": {
     "cruise": 17, "brake": 2.3, "accelerate": 1.7, "runIn": 62, "leaveSeconds": 4, "doorSeconds": 1, "openAfter": 0.5,
     "car": { "length": 27.13, "gap": 0.5, "width": 2.66, "height": 3.55 }, "doors": [-10.2, -4.1, 4.1, 10.2],
@@ -34,8 +34,8 @@
   },
   "stations": {
     "firstWait": 9,
-    "bergamot": { "awake": 2, "late": [2, 2], "under": 1, "alive": 4, "every": 10, "mortarAfter": 2, "shooters": 2, "tempo": 0.9 },
-    "culver": { "awake": 2, "late": [2, 3, 3, 2], "under": 2, "alive": 5, "every": 9, "mortarAfter": null, "shooters": 3, "tempo": 0.95 }
+    "bergamot": { "awake": 3, "late": [3, 3], "under": 1, "alive": 6, "every": 10, "mortarAfter": 2, "shooters": 2, "tempo": 0.9 },
+    "culver": { "awake": 3, "late": [3, 4, 4, 3], "under": 1, "alive": 6, "every": 9, "mortarAfter": null, "shooters": 3, "tempo": 0.95 }
   },
   "operator": { "follow": 5.5, "behind": 3, "thinkSeconds": 0.6, "health": 140 },
   "wither": 2.2,
