@@ -720,7 +720,8 @@ export class World {
       if (u.state !== 'active' || !this.hostile(from, u)) continue;
       const d = rayCircle(from.x, from.z, dx, dz, u, u.radius);
       if (d >= distance) continue;
-      const saved = this.ducked(u) ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
+      // Marines at a fixed post shoot down over the barrier at whoever crouches right against it. They cannot walk round.
+      const over = from.ally && d < this.tuning.units.cover.overWithin, saved = this.ducked(u) && !over ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
       if (saved < d) { distance = saved; target = null; stopped = true; } else { distance = d; target = u; }
     }
     return { distance, target, stopped };
