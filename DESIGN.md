@@ -318,7 +318,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 | 7. Downtown Santa Monica | The end of the line | Teo gets into the cab and works the controls. Hold the platform until the train has power, then board. **Checkpoint** |
 | 8. 26th Street/Bergamot | At street level | Aliens come from both sides, with an anchor gun to find. **Checkpoint** |
 | 9. Culver City | On the viaduct | Clear the platform, then whoever comes up the stairs at both ends. **Checkpoint** |
-| 10. Expo Park/USC | A small fortified base | Aliens break in through the back of the train as it pulls in. Get off and behind the sandbags while the base opens fire, hold with it, then walk inside. Command mentions a stranded bus, which is Last Stop |
+| 10. Expo Park/SCU | A small fortified base | Aliens drop from the sky onto the roof of the second car, then swing in through its windows as the train passes the campus. Get off and behind the sandbags while the base opens fire, hold with it, then walk inside with Teo. Command mentions a stranded bus, which is Last Stop |
 
 **Rules**
 
@@ -328,13 +328,16 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - At Bergamot the gun must wait until the group before it has been thinned out.
 - A growth across the rails stops the train at stops 8 and 9. It dies with the aliens around it.
 - The train leaves once everyone is aboard. A Marine who is down when it leaves is carried on and treated on the way.
+- The opening must show the coast north of the pier: the long pier, the coast road, the bluffs and the mountains.
+- SCU is a university of our own. Its name, banners and buildings must not copy a real school's marks.
+- The roof of the train stays on until every alien is inside, then fades.
 - Teo cannot be hurt and aliens ignore him. The power-up does not start until he is at the controls.
 - The guards at Expo Park fire only from their posts, and can hold the base without the squad.
 - A card with the line's stops covers the change of place. Interact brings the train in sooner.
 
 ### Extra Innings (after Last Stop)
 
-**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room that opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code. The team has its own mark, used wherever its name appears on a sign, a shirt or the grass: blue script with a baseball getting away to the left and its stripes behind it (`src/render/avoiders.ts`).
+**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room with its showers, which opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Both dugouts and the low seats run parallel to the foul lines, with on-deck circles between them and the plate and the team's mark on the grass behind it. Nets part the lanes of the batting cage. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code. The team has its own mark, used wherever its name appears on a sign, a shirt or the grass: blue script with a baseball getting away to the left and its stripes behind it (`src/render/avoiders.ts`).
 
 **Story:** the alien commander for this part of the city has shut itself in the visitors' locker room.
 
@@ -357,7 +360,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - **Kick:** nothing to set up, but the door may hold for one or two tries.
 - **Sledgehammer:** always opens on the second blow. The room hears the first.
 - The squad stacks up on both sides and waits. The player says go, and a count of three starts. The player throws the flashbang: let go as the door opens and it lands a few metres inside, let go early and it bounces off the door.
-- What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts.
+- What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts. The showers stay dark until someone looks in, and a guard may be waiting there. Once one alien is left in a room, the marker points to it.
 - Without the breacher, the others can only kick.
 
 **As built.** Its own page at `/extra-innings/`. The squad for a mission is the `roster` in its data file. The squad does 1.6 times its usual damage and the corpsman brings everyone back to 80 health between fights. Every group has one more alien than first built, at the owner's request: four or five behind each door, three or four to a wave during the hold. The commander has more health, is harder to stun and has its health shown at the top. Setting the C4 takes 4.5 s of holding Interact, and the squad runs for second base by itself once it is live.

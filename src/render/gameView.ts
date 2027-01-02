@@ -238,8 +238,10 @@ export class GameView {
     // A passenger looks where the road goes.
     this.rig.shot = this.tide?.shot ?? null;
     this.rig.update(dt, p && this.eye, onTrain ? { x: this.tuning.camera.trainLook * (this.tide!.train!.moving ? 1 : 0.3), z: 0 } : riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving && !onTrain, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : this.glance, riding ? this.tuning.camera.rideZoom : leaving ? this.tuning.camera.leaveZoom : onTrain ? this.tuning.camera.trainZoom : 1);
-    const haze = this.stage.scene.fog as T.Fog, clear = 1 + this.rig.lean * this.tuning.camera.shotHaze;
+    const haze = this.stage.scene.fog as T.Fog, clear = this.rig.clear;
     haze.near = this.tuning.camera.hazeFrom * clear; haze.far = this.tuning.camera.hazeTo * clear;
+    this.stage.see(haze.far);
+    this.level.see(haze.far, this.stage.camera.position.z);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -257,10 +259,12 @@ export class GameView {
       anim.state = u.state === 'dead' ? 'dead' : u.stun > 0 ? 'cut' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
       const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
       aliens.push({
-        ...pos, y: u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, unarmed: u.serving, scale: u.boss ? this.tuning.units.commander.scale : 1, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
+        ...pos, y: u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, tilt: u.riding?.tilt ?? 0, grip: u.riding?.grip ?? 0, unarmed: u.serving, scale: u.boss ? this.tuning.units.commander.scale : 1, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
         charge: b && u.state === 'active' ? Math.min(1, Math.max(0, (b.cycle - wait) / g.warning)) : 0, since: world.time - (this.fired.get(u.id) ?? -9),
       });
       if (u.state === 'active') watched.push(pos);
+      // Still up in the sky: it burns on the way down.
+      if (u.riding && u.riding.y > 4 && u.riding.y < u.riding.py && simDt > 0) this.effects.shellTrail(pos.x, lerp(u.riding.py, u.riding.y, alpha) + 1, pos.z);
     }
     for (const [id, m] of this.marines) if (!world.byId(id)) { this.spare.push(m); this.marines.delete(id); }
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
@@ -286,7 +290,7 @@ export class GameView {
     this.crate.visible = s.crate != null;
     if (s.crate) { this.crate.position.set(s.crate.x, 0.26, s.crate.z); this.crate.scale.setScalar(1 + 0.05 * Math.sin(performance.now() / 130)); }
     this.smoke.update(world.clouds, (c) => world.cloudRadius(c), this.tuning.units.smoke.radius, world.time, this.stage.camera);
-    this.level.updateFades(dt, this.stage.camera.position, watched);
+    this.level.updateFades(dt, this.stage.camera.position, this.sea && this.rig.lean > 0.5 ? [] : watched);
     this.litter.update(simDt, world.boxes);
     this.marks.update(dt, this.stage.camera.aspect);
     this.effects.update(simDt, this.stage.camera);
@@ -503,8 +507,8 @@ export class GameView {
       case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
       case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
       case 'splash': return fx.splash(e.x, e.z);
-      case 'slam': this.rig.addShake(0.35); return fx.slam(e.x, e.z, false);
-      case 'breach': this.rig.addShake(0.8); return fx.slam(e.x, e.z, true);
+      case 'slam': this.rig.addShake(0.4); return fx.slam(e.x, e.y, e.z, false);
+      case 'breach': this.rig.addShake(0.3); return fx.slam(e.x, e.y, e.z, true);
       case 'lob': return fx.lob(e.x, e.z);
       case 'lance': this.rig.addShake(0.5); return this.tideView?.lance(e.x, e.y, e.z, e.toX, e.toZ);
       case 'flash':

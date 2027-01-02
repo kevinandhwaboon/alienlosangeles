@@ -1,5 +1,5 @@
 {
-  "fovDeg": 30, "pitchDeg": 57, "distance": 32.4, "hazeFrom": 36, "hazeTo": 84, "shadowReach": 23,
+  "fovDeg": 30, "pitchDeg": 57, "distance": 32.4, "hazeFrom": 36, "hazeTo": 84, "distanceFrom": 120, "distanceNear": 38, "shadowReach": 23,
   "lookAhead": 4, "focusLookAhead": 7, "throwLookAhead": 0.44, "throwPullBack": 0.28, "fullLookAheadAt": 10, "smoothSeconds": 0.25,
   "rideLook": 0.1, "rideZoom": 0.583, "rideSeconds": 1.4, "leaveZoom": 1.458, "trainLook": 0.9, "trainZoom": 0.82, "shotSeconds": 1.1, "shotHaze": 1.5,
   "shakeDecay": 5, "fadeOpacity": 0.16, "fadeSeconds": 0.15

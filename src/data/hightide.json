@@ -1,5 +1,5 @@
 {
-  "squadPower": 1.35, "tempo": 0.85, "shooters": 2, "endSeconds": 1.8, "wonSeconds": 7,
+  "squadPower": 1.35, "tempo": 0.85, "shooters": 2, "endSeconds": 1.8, "wonSeconds": 9,
   "card": { "cover": 0.5, "short": 2, "seconds": 4, "clear": 0.7 },
   "emerge": { "depth": 2.5, "speed": 2, "gap": 1.3, "splashEvery": 0.45, "climbSpeed": 2.3, "climbDepth": 3.6 },
   "allies": { "floor": 40, "upAfter": 4, "shiftEvery": 8 },
@@ -21,9 +21,12 @@
   "retreat": { "every": 8, "group": 4, "alive": 7, "jamWithin": 7, "gatherWithin": 11 },
   "power": { "seconds": 50, "groupEvery": 14, "group": 3, "alive": 6, "boardAfter": 12, "shot": { "seconds": 3.2, "distance": 15, "pitchDeg": 44 } },
   "breach": {
-    "cruise": 7.5, "runIn": 52, "startBehind": 9, "spacing": 1.6, "abreast": 0.62, "railDepth": 0.8, "hang": 0.35, "heave": 0.45,
-    "chaseSpeed": 6, "firstSlam": 1.7, "slamEvery": 0.5, "slams": 3, "runSpeed": 6.5, "every": 0.3, "outAfter": 1.2, "outEvery": 0.5,
-    "aliens": 7, "doors": [3, 2, 1], "shot": { "from": 0.2, "to": 5, "distance": 25, "pitchDeg": 40, "ahead": 5 }
+    "cruise": 7.5, "runIn": 74, "aliens": 7, "roof": 2.74, "crouch": 0.45, "walk": 0.4, "turn": 0.5, "roofAfter": 0.25,
+    "fall": { "first": 0.7, "every": 0.38, "seconds": 0.85, "height": 30, "ahead": 5 },
+    "swing": { "seconds": 0.62, "reach": 2.45, "clear": 0.22, "out": 0.55, "in": 0.75, "release": 0.72, "glass": 0.5, "land": 0.35 },
+    "landings": [{ "fwd": 5.7, "side": 0.1, "up": 0.3 }, { "fwd": -2.3, "side": -0.5 }, { "fwd": 11.5, "side": -0.2 }, { "fwd": 2.2, "side": 0.3 }, { "fwd": -5.7, "side": -0.2, "up": 0.3 }, { "fwd": 7.9, "side": -0.6 }, { "fwd": -11.5, "side": 0.1 }],
+    "runSpeed": 5, "outAfter": 1.2, "outEvery": 0.5, "doors": [3, 2, 1], "spacing": 1.2,
+    "shot": { "from": 0, "distance": 30, "pitchDeg": 21, "lead": 3, "above": 4, "ahead": 20, "after": 1.4, "pan": 2.5, "haze": 2.2 }
   },
   "base": { "firstWait": 4, "every": 7, "late": [4, 4], "alive": 7, "last": 2, "shooters": 2, "tempo": 0.85 },
   "train": {
@@ -39,6 +42,7 @@
   },
   "operator": { "follow": 5.5, "behind": 3, "thinkSeconds": 0.6, "health": 140 },
   "wither": 2.2,
-  "opening": { "seconds": 5.5, "from": { "x": -14, "z": -16 }, "to": { "x": 6, "z": -12 }, "distance": 64, "pitchDeg": 21 },
-  "walkIn": 2
+  "opening": { "seconds": 5.5, "from": { "x": -14, "z": -16 }, "to": { "x": 6, "z": -12 }, "distance": 64, "fromPitchDeg": 13, "pitchDeg": 20, "haze": 5 },
+  "walkIn": 2, "operatorWithin": 4, "operatorWait": 6,
+  "farewell": { "after": 1, "x": 5, "z": -5, "distance": 46, "pitchDeg": 27, "haze": 2 }
 }

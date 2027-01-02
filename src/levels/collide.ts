@@ -13,7 +13,7 @@ export function levelBoxes(level: Level): Box[] {
       boxes.push({ ...p, h: 0.95 });
       // The cabin is tall enough to stop bullets. The hood and trunk are not.
       boxes.push(p.d >= p.w ? { x: p.x, z: p.z + 0.2, w: p.w * 0.86, d: 2.1, h: p.h } : { x: p.x + 0.2, z: p.z, w: 2.1, d: p.d * 0.86, h: p.h });
-    } else if (p.kind === 'fence' || p.kind === 'net' || p.kind === 'stairwell') {
+    } else if (p.kind === 'fence' || p.kind === 'net' || p.kind === 'netting' || p.kind === 'stairwell') {
       // Wire stops people, not bullets, and nobody can hide behind it.
       boxes.push({ ...p, h: 0.5 });
     } else if (p.kind === 'goal') {

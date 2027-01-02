@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dist, type Vec2 } from '../../src/core/math';
-import { places } from '../../src/levels/extraInnings';
+import { LINE, places } from '../../src/levels/extraInnings';
 import { begin, from, opener, options } from '../../src/sim/doors';
 import type { Checkpoint, Save } from '../../src/sim/extraInnings';
 import { idleCommand, type Entry, type PlayerCommand } from '../../src/sim/types';
@@ -31,6 +31,23 @@ describe('the stadium', () => {
     const { squadAi, w } = innings(1, save('field')), s = places;
     expect(w.doors.slice(0, 3).every((d) => d.open)).toBe(true);
     for (const p of [s.lotCentre, s.gateCentre, ...s.doors, ...s.exits, s.dugout, s.away, s.landing]) expect(squadAi.nav.path(s.resume.field, p).length, JSON.stringify(p)).toBeGreaterThan(0);
+  });
+  it('has dugouts along the foul lines, with a way out through each railing', () => {
+    const { squadAi, w } = innings(1, save('field')), { front, back, from, to, gaps, rail } = LINE;
+    const spot = (o: number, t: number, s = 1) => ({ x: (s * (o + t)) / 2, z: (o - t) / 2 });
+    for (const s of [1, -1]) for (const [a, b] of gaps) expect(squadAi.nav.straight(spot(front + 2, (a + b) / 2, s), spot(front - 2, (a + b) / 2, s))).toBe(true);
+    // Shut between the gaps, at both ends and behind.
+    expect(squadAi.nav.straight(spot(front + 2, 30), spot(front - 2, 30))).toBe(false);
+    for (const p of [spot(front + 2, from - 1), spot(front + 2, to + 1), spot(back + 0.5, 32)]) expect(squadAi.nav.open(p), JSON.stringify(p)).toBe(false);
+    expect(w.boxes.filter((b) => b.h === 0.95 && Math.abs(b.w - rail) < 1e-9).length).toBeGreaterThan(20);
+  });
+  it('keeps the showers dark until somebody looks in', () => {
+    const g = innings(1, save('field')), h = innings(1, save('tunnel'));
+    expect([g.w.seen.has('shower'), h.w.seen.has('shower')]).toEqual([true, false]);
+    expect(g.squadAi.nav.path(places.exits[2]!, { x: -5, z: 13 }).length).toBeGreaterThan(0);
+    for (const d of h.w.doors.slice(2, 3)) d.sealed = true;
+    put(h, { x: 2.6, z: 12.4 }); run(h, 0.1);
+    expect(h.w.seen.has('shower')).toBe(true);
   });
   it('lets every alien reach the squad from wherever it starts', () => {
     const { ai } = innings(1, save('field')), s = places;
@@ -178,8 +195,8 @@ describe('the commander, the beacon and the way home', () => {
 
 describe('the whole mission', () => {
   it('can be won by a plain player who tries again from the checkpoints', () => {
-    let g = innings(1), tries = 1;
-    for (play(g, 900); g.m.phase !== 'won' && tries < 8; play(g, 900)) g = innings(100 + tries++, g.m.save ?? undefined);
+    let g = innings(7), tries = 1;
+    for (play(g, 900); g.m.phase !== 'won' && tries < 8; play(g, 900)) g = innings(700 + tries++, g.m.save ?? undefined);
     expect([g.m.phase, g.m.breached]).toEqual(['won', 3]);
   }, 120_000);
 });

@@ -7,6 +7,7 @@ import type { Level, Prop } from '../levels/types';
 import { Batch, noise, shade } from './batch';
 import { paintMural, paintSign, wireMaterial } from './paint';
 import { camp } from './camp';
+import { campus } from './campus';
 import { stadium } from './stadium';
 import { westside, type Site } from './westside';
 
@@ -29,11 +30,12 @@ export class LevelView {
   private readonly hit = new T.Vector3();
   private readonly chunks = new Map<number, Batch>();
   private readonly wire: T.BufferGeometry[] = [];
+  private readonly distance: Site['distance'] = [];
 
   constructor(private readonly level: Level, private readonly tuning: Tuning) {
     this.ground();
-    const site: Site = { level, root: this.root, fade: (mesh, p, y0, y1) => this.fade(mesh, p, y0, y1), wire: this.wire };
-    for (const p of level.props) if (!camp.prop(p, this.chunk(p.z, p.x), site) && !stadium.prop(p, this.chunk(p.z, p.x), site) && !westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
+    const site: Site = { level, root: this.root, distance: this.distance, fade: (mesh, p, y0, y1) => this.fade(mesh, p, y0, y1), wire: this.wire };
+    for (const p of level.props) if (!camp.prop(p, this.chunk(p.z, p.x), site) && !stadium.prop(p, this.chunk(p.z, p.x), site) && !campus.prop(p, this.chunk(p.z, p.x), site) && !westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
     for (const c of level.caches) this.cache(c, this.chunk(c.z, c.x));
     this.wires();
     if (!level.open) this.edges();
@@ -78,6 +80,9 @@ export class LevelView {
   }
 
   /** Fades anything standing between the camera and a unit that matters. */
+  /** How far the camera sees, in metres, and how far north it is. */
+  see(far: number, z: number): void { const c = this.tuning.camera; for (const d of this.distance) d.it.visible = far > c.distanceFrom || z - d.edge < c.distanceNear; }
+
   updateFades(dt: number, eye: T.Vector3, watched: readonly Vec2[]): void {
     const c = this.tuning.camera, k = 1 - Math.exp((-3 * dt) / c.fadeSeconds);
     for (const f of this.faders) {
@@ -108,9 +113,10 @@ export class LevelView {
   private ground(): void {
     const { half: { x: hx, z: hz }, apron: a, sea, viaduct } = this.level, rows = a ? Math.ceil((a.z1 - a.z0) / 64) : Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), columns = a ? Math.ceil((a.x1 - a.x0) / 64) : 1;
     const w = a ? (a.x1 - a.x0) / columns : hx * 2, d = a ? (a.z1 - a.z0) / rows : TILE;
-    const far = new T.Mesh(new T.PlaneGeometry(a ? 420 : 200, hz * 2 + (a ? 260 : 160)), new T.MeshLambertMaterial({ color: this.level.beyond ?? (sea ? 0xcdb78f : 0x74777a) }));
+    const far = new T.Mesh(new T.PlaneGeometry(a ? 420 : 200, hz * 2 + (sea ? 640 : a ? 260 : 160)), new T.MeshLambertMaterial({ color: this.level.beyond ?? (sea ? 0xcdb78f : 0x74777a) }));
     far.rotation.x = -Math.PI / 2;
     far.position.y = viaduct ? -viaduct.drop - 0.03 : this.level.tracks ? -1.02 : -0.03;
+    if (sea) far.position.z = -190;
     far.receiveShadow = true;
     far.renderOrder = BEYOND;
     this.root.add(far);
