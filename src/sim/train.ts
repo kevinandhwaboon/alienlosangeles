@@ -6,7 +6,7 @@ import type { World } from './world';
 
 /** Where someone is on the way in or out: along the car and across it, from its middle. */
 interface Key { t: number; fwd: number; side: number }
-interface Rider { unit: Unit; spot: number; keys: Key[]; time: number; out: boolean }
+interface Rider { unit: Unit; spot: number; keys: Key[]; time: number; out: boolean; /** On the way to the platform. */ off: boolean }
 
 /**
  * An E Line train of two cars, always heading east along the map with its doors on the south side.
@@ -24,7 +24,9 @@ export class Train {
   time = 0;
   /** Only this door of the front car opens, by hand, while there is no power. */
   only: number | null = null;
-  /** The back of the second car has been smashed in. */
+  /** The roofs stay on, because the story is happening on top of them. */
+  closed = false;
+  /** There are aliens in the second car. */
   broken = false;
   private wanted = false;
   private gap = 0;
@@ -71,7 +73,7 @@ export class Train {
       const s = this.spot(unit, i);
       unit.riding = { y: 0, py: 0, sit: 0 };
       unit.aiming = false;
-      this.riders.push({ unit, spot: i, keys: [{ t: 0, ...s }], time: 0, out: false });
+      this.riders.push({ unit, spot: i, keys: [{ t: 0, ...s }], time: 0, out: false, off: false });
     });
     this.seat();
     for (const { unit: u } of this.riders) { u.px = u.x; u.pz = u.z; u.yaw = u.pyaw = Math.PI / 2; }
@@ -84,19 +86,18 @@ export class Train {
   /** Skips the rest of the run in. */
   hurry(): void { if (this.phase === 'in') this.settle(); }
 
-  /** Lets the Marines out one after another, each to a spot of their own on the platform. */
-  letOut(): void {
-    const t = this.w.tuning.hightide.train, out = this.riders.filter((r) => !r.out && r.unit.kind === 'marine');
+  /** Lets the Marines out one after another, each to a spot of their own on the platform. At the end of the line the operator gets off too. */
+  letOut(everyone = false): void {
+    const t = this.w.tuning.hightide.train, out = this.riders.filter((r) => !r.out && (everyone || r.unit.kind === 'marine'));
     out.forEach((r, i) => {
-      const a = r.keys.at(-1)!, door = t.doors[i % 2 ? 1 : 2]!, step = t.car.width / 2;
+      const a = r.keys.at(-1)!, door = t.doors[r.unit.kind === 'civilian' ? 3 : i % 2 ? 1 : 2]!, step = t.car.width / 2;
       const turn = 0.25 * (i % 3) - 0.25;
       r.keys = [{ t: 0, fwd: a.fwd, side: a.side }];
       r.time = -i * t.every;
+      r.off = true;
       this.walk(r, door, 0); this.walk(r, door, step + 0.7); this.walk(r, door + turn * 6 + (i % 2 ? -1 : 1), step + 1.5 + (i % 2) * 0.8);
     });
-    this.leaving = true;
   }
-  private leaving = false;
   private walk(r: Rider, fwd: number, side: number): void {
     const a = r.keys.at(-1)!;
     r.keys.push({ t: a.t + Math.max(0.05, Math.hypot(fwd - a.fwd, side - a.side) / this.w.tuning.hightide.train.walk), fwd, side });
@@ -107,14 +108,13 @@ export class Train {
   /** Sends someone in through the nearest door. */
   board(u: Unit): void {
     const t = this.w.tuning.hightide.train, mine = this.riders.filter((r) => !r.out && r.unit.kind === u.kind).length, s = this.spot(u, mine), door = t.doors[this.nearest(u)]!;
-    const r: Rider = { unit: u, spot: mine, time: 0, out: false, keys: [{ t: 0, fwd: u.x - this.x, side: u.z - this.z }] };
+    const r: Rider = { unit: u, spot: mine, time: 0, out: false, off: false, keys: [{ t: 0, fwd: u.x - this.x, side: u.z - this.z }] };
     this.walk(r, door, t.car.width / 2 + 0.6); this.walk(r, door, s.side); this.walk(r, s.fwd, s.side);
     u.riding = { y: 0, py: 0, sit: 0 };
     u.crouched = u.aiming = u.sprinting = false;
     u.hug = null; u.tucked = null; u.throwing = null; u.stun = 0;
     this.riders.push(r);
     this.gap = t.every;
-    this.leaving = false;
   }
 
   depart(): void {
@@ -157,12 +157,12 @@ export class Train {
       u.vx = walking ? dx / STEP : 0; u.vz = walking ? dz / STEP : 0;
       if (walking) { u.travel += Math.hypot(dx, dz); if (Math.hypot(dx, dz) > 1e-4) u.yaw = yawOf(dx, dz); }
       // Standing, they look ahead or out of the windows.
-      else if (k >= last.t && !this.leaving) u.yaw = r.unit.kind === 'civilian' || r.spot % 2 === 0 ? Math.PI / 2 : 0.5;
-      u.riding!.work = r.unit.kind === 'civilian' && k >= last.t;
+      else if (k >= last.t && !r.off) u.yaw = r.unit.kind === 'civilian' || r.spot % 2 === 0 ? Math.PI / 2 : 0.5;
+      u.riding!.work = r.unit.kind === 'civilian' && k >= last.t && !r.off;
       u.x = x; u.z = z;
-      if (!this.leaving || r.unit.kind !== 'marine' || k < last.t) continue;
+      if (!r.off || k < last.t) continue;
       r.out = true;
-      u.riding = null; u.aiming = true;
+      u.riding = null; u.aiming = u.kind === 'marine';
       u.vx = u.vz = 0;
     }
   }

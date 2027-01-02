@@ -121,3 +121,30 @@ export function paintStreets(w: number, d: number): HTMLCanvasElement {
   wear(g, c.width, c.height, 900);
   return c;
 }
+
+/** The lettering of our own university: cream on maroon over the gate and on its banners, or cut into pale stone. */
+export function paintCampus(word: string, aspect: number, look: 'board' | 'stone' | 'banner'): HTMLCanvasElement {
+  const tall = look === 'banner', h = tall ? 384 : look === 'board' ? 192 : 96, w = h * aspect, { c, g } = canvas(w, h);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (look === 'stone') {
+    g.fillStyle = '#e6dbc3'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#5b4a3e'; g.font = '600 58px Saira, sans-serif'; g.fillText(word, w / 2, h / 2 + 4, w - 30);
+    return c;
+  }
+  g.fillStyle = '#7d2f3a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#eadfae';
+  if (tall) {
+    // The letters one above the other, over an open book.
+    g.fillRect(0, 0, w, 14);
+    g.font = `600 ${w * 0.84}px Saira, sans-serif`;
+    [...word].forEach((l, i) => g.fillText(l, w / 2, h * (0.17 + i * 0.235)));
+    const y = h * 0.84, r = w * 0.34;
+    for (const e of [-1, 1]) { g.beginPath(); g.moveTo(w / 2, y); g.quadraticCurveTo(w / 2 + e * r * 0.5, y - r * 0.5, w / 2 + e * r, y - r * 0.2); g.lineTo(w / 2 + e * r, y + r * 0.45); g.quadraticCurveTo(w / 2 + e * r * 0.5, y + r * 0.15, w / 2, y + r * 0.6); g.fill(); }
+    g.fillStyle = '#7d2f3a'; g.fillRect(w / 2 - 2, y - 6, 4, r);
+  } else {
+    g.strokeStyle = '#eadfae'; g.lineWidth = 7; g.strokeRect(10, 10, w - 20, h - 20);
+    g.font = '600 150px Saira, sans-serif'; g.letterSpacing = '22px'; g.fillText(word, w / 2 + 11, h / 2 + 10, w - 60);
+  }
+  wear(g, w, h, 40);
+  return c;
+}

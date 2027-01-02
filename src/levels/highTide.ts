@@ -33,6 +33,7 @@ const pier = (): Prop[] => {
   for (let x = 18; x < 50; x += 10.7) out.push({ kind: 'deck', x: x + 5.35, z: -26, w: 10.7, d: 7, h: PIER.y });
   for (let x = -57; x < 20; x += 6) for (const z of [-18.4, -22.8, -27.2, -31.4]) out.push({ kind: 'piling', x, z, w: 0.62, d: 0.62, h: PIER.y - 0.3, scenery: x < -37 || z < -30 });
   out.push(
+    { kind: 'coast', x: 0, z: PIER.top, w: 1, d: 1, h: 1, y: PIER.y, scenery: true },
     { kind: 'wheel', x: -14, z: -24.5, w: 20, d: 3, h: 20, y: PIER.y, scenery: true }, { kind: 'coaster', x: -37, z: -25, w: 20, d: 9, h: 9, y: PIER.y, scenery: true },
     { kind: 'hippodrome', x: 8, z: -25.5, w: 15, d: 11, h: 6, y: PIER.y, scenery: true },
   );
@@ -189,18 +190,29 @@ const culver: Level = {
   streetLines: [],
 };
 
-/* ------------------------------------------------------------------ 5. Expo Park/USC: the fortified end of the ride */
+/* ------------------------------------------------------------------ 5. Expo Park/SCU: the fortified end of the ride */
 
+const HALLS: [number, string, number, number][] = [[-117, 'GYMNASIUM', 18, 6.6], [-93, 'ENGINEERING', 17, 7], [-69, 'LAW', 15, 6], [-45, 'ARTS HALL', 16, 6.4], [-21, 'SCIENCE HALL', 17, 7], [33, 'LIBRARY', 18, 7.2], [57, 'MUSIC', 15, 6.2]];
+const campus = (): Prop[] => [
+  ...HALLS.map(([x, text, w, h]): Prop => ({ kind: 'hall', x, z: -24, w, d: 9, h, text, scenery: true })),
+  // Further back, over the trees.
+  ...[-130, -106, -82, -58, -33, -6, 17, 46].map((x, i): Prop => ({ kind: 'hall', x, z: -40, w: 17, d: 9, h: 8.5 + (i % 2), color: i % 2 ? 0xb08468 : 0x96573f, scenery: true })),
+  { kind: 'belltower', x: 17.5, z: -23, w: 3.6, d: 3.6, h: 15, scenery: true }, { kind: 'gateway', x: 6, z: -14.9, w: 7, d: 1.3, h: 3.8, scenery: true }, { kind: 'fountain', x: 6, z: -20.5, w: 5, d: 5, h: 2, scenery: true },
+  ...[-128, -112, -99, -88, -74, -66, -50, -41, -26, -16, -4.5, 16.5, 28, 38, 51, 63].map((x, i): Prop => ({ kind: 'oak', x, z: -16.4 - (i % 3) * 0.5, w: 0.5, d: 0.5, h: 5, color: [0x66754a, 0x75804a, 0x5c6d48][i % 3]!, scenery: true })),
+  ...[-122, -105, -81, -62, -37, -12, 13, -1, 24, 41, 68].map((x): Prop => ({ kind: 'lamp', x, z: -14.2, w: 0.2, d: 0.2, h: 4, scenery: true })),
+  ...[-70, -54, -29, 33, 56].map((x): Prop => ({ kind: 'bench', x, z: -14.2, w: 2.2, d: 0.8, h: 0.8, scenery: true })),
+  ...[-113, -97, -89, -73, -66, -50, -42, -26, -18, 29, 37, 53, 61].map((x): Prop => ({ kind: 'hedge', x, z: -18.1, w: 4, d: 0.8, h: 0.8, scenery: true })),
+  { kind: 'bicycles', x: -20, z: -14.6, w: 3.6, d: 1.6, h: 1, scenery: true }, { kind: 'bicycles', x: 46, z: -14.6, w: 3.6, d: 1.6, h: 1, scenery: true },
+];
 const usc: Level = {
-  name: 'Expo Park/USC', half: { x: 46, z: 20 }, open: true, apron: { x0: -94, x1: 94, z0: -30, z1: 30 }, playerSpawn: { x: 10, z: -3, yaw: 0 }, caches: [{ x: 15.4, z: 8 }],
+  name: 'Expo Park/SCU', half: { x: 46, z: 20 }, open: true, apron: { x0: -158, x1: 94, z0: -30, z1: 30 }, playerSpawn: { x: 10, z: -3, yaw: 0 }, caches: [{ x: 15.4, z: 8 }],
   tracks: [{ z: TRACK, d: 2.9, x0: -LONG, x1: LONG }, { z: -10, d: 2.9, x0: -LONG, x1: LONG }],
   props: [
-    { kind: 'solid', x: 0, z: -14.6, w: 92, d: 6, h: 0.1 },
+    { kind: 'solid', x: 0, z: -15.8, w: 92, d: 8.4, h: 0.1 },
     ...[-4, 8, 20].map((x): Prop => ({ kind: 'canopy', x, z: -1.8, w: 7.6, d: 3.6, h: 3.5 })), ...[-10, 2, 14, 26].map((x): Prop => ({ kind: 'bench', x, z: -1.3, w: 2.2, d: 0.8, h: 0.8 })),
-    { kind: 'name', x: -1, z: 0.6, w: 5, d: 0.2, h: 3, text: 'EXPO PARK/USC' }, { kind: 'name', x: 17, z: 0.6, w: 5, d: 0.2, h: 3, text: 'EXPO PARK/USC' },
-    ...[0, 16].map((x): Prop => ({ kind: 'canopy', x, z: -14.2, w: 7.6, d: 3.4, h: 3.5, scenery: true })),
-    // The university, in brick, across Exposition Boulevard.
-    ...[-34, -14, 6, 26].map((x, i): Prop => block(x, -25.5, 16, 8, 6.4 + (i % 2), 0x9a5f4a, undefined, true)), ...[-40, -24, -4, 16, 36].map((x): Prop => ({ ...tree(x, -19.4), scenery: true })),
+    { kind: 'name', x: -1, z: 0.6, w: 5, d: 0.2, h: 3, text: 'EXPO PARK/SCU' }, { kind: 'name', x: 17, z: 0.6, w: 5, d: 0.2, h: 3, text: 'EXPO PARK/SCU' },
+    // The university, right across the tracks: a gate, a walk under old trees, and brick halls round two lawns.
+    ...campus(),
     // The base: a ring of filled barriers across the boulevard and into the park.
     hesco(-15.4, 2.6, 10, 1.2), berm(-7, 3.5, 3.4, 0.9), hesco(24, 2.6, 16, 1.2), hesco(-20.4, 9.6, 1.2, 15), hesco(32.4, 9.6, 1.2, 15), hesco(-9, 17.4, 22, 1.2), hesco(21, 17.4, 22, 1.2), berm(1.4, 4.2, 2.4, 0.9), berm(11, 4.2, 2.4, 0.9),
     { kind: 'tent', x: -11, z: 11.4, w: 9, d: 5.4, h: 3, color: 0xa89a76 }, { kind: 'tent', x: 24, z: 11.4, w: 9, d: 5.4, h: 3, color: 0xa89a76 }, { kind: 'tent', x: 6.4, z: 13.6, w: 7, d: 4.4, h: 2.8, color: 0x8f8a68 },
@@ -209,9 +221,10 @@ const usc: Level = {
     { ...fence(-34, 11, 24, 0.12) }, { ...fence(41, 11, 12, 0.12) }, tree(-30, 15), tree(-38, 14), tree(39, 15), tree(36, 7),
   ],
   slabs: [
-    { x: 0, z: 0, w: 92, d: 40, kind: 'alley' }, { x: 0, z: 6, w: 92, d: 9, kind: 'road' }, { x: 0, z: -18.6, w: 92, d: 3, kind: 'road' }, { x: 0, z: 15.4, w: 92, d: 9.4, kind: 'grass' }, { x: 1, z: -14.2, w: 64, d: 5.2, kind: 'deck' }, { x: 2, z: -1.8, w: 66, d: 5.2, kind: 'deck' }, { x: 6.4, z: 12, w: 50, d: 10, kind: 'dirt' },
+    { x: 0, z: 0, w: 92, d: 40, kind: 'alley' }, { x: 0, z: 6, w: 92, d: 9, kind: 'road' }, { x: 0, z: -20, w: 92, d: 11, kind: 'grass', bands: 2.5 }, { x: 0, z: -13, w: 92, d: 3, kind: 'path' }, ...[-33, -9, 6, 21, 44].map((x): Level['slabs'][number] => ({ x, z: -21, w: 3, d: 14, kind: 'path' })), { x: 6, z: -19, w: 9, d: 9, kind: 'path' },
+    { x: 0, z: 15.4, w: 92, d: 9.4, kind: 'grass' }, { x: 2, z: -1.8, w: 66, d: 5.2, kind: 'deck' }, { x: 6.4, z: 12, w: 50, d: 10, kind: 'dirt' },
   ],
-  paint: [edge(-31, 35), { x: 1, z: -12, w: 64, d: 0.45, color: 'rgba(206,182,88,.85)' }, ...dashes(-46, 46, 6), street(-30, 8, 'EXPOSITION BLVD', 11), ...zebra(6.2, 1.8, 6, true)],
+  paint: [...[-105, -81, -57].map((x): Paint => ({ x, z: -22, w: 3, d: 15, color: '#a7a296' })), edge(-31, 35), ...dashes(-46, 46, 6), street(-30, 8, 'EXPOSITION BLVD', 11), ...zebra(6.2, 1.8, 6, true)],
   streetLines: [],
 };
 

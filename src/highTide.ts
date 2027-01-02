@@ -16,7 +16,7 @@ const telling: Telling<HighTide> = {
   key: 'saltline.high-tide',
   title: 'High Tide',
   intro: 'The day before the evacuation. Three objects from orbit have come down on the sand at Santa Monica. Bravo, a second fire team, is already dug in below the pier. You are the Team Leader of Alpha. Drive down to the beach, find out what landed, and be ready to hold.',
-  places: { hold: 'the sandbags', retreat: 'the retreat', street: 'Colorado Avenue', station: 'Downtown Santa Monica', bergamot: '26th Street/Bergamot', culver: 'Culver City', usc: 'Expo Park/USC' },
+  places: { hold: 'the sandbags', retreat: 'the retreat', street: 'Colorado Avenue', station: 'Downtown Santa Monica', bergamot: '26th Street/Bergamot', culver: 'Culver City', usc: 'Expo Park/SCU' },
   status: (m) => ({ clock: m.hold, note: m.note || null }),
   report: (m) => ({
     heading: m.phase === 'won' ? 'The end of the line' : 'Mission failed',
@@ -67,7 +67,7 @@ try {
   session.pause.extra.append(restart, h('button', { onclick: () => hud.showBriefing() }, 'Restart mission'));
 
   // The pier waits behind the briefing.
-  session.view.tide = { mortars: [], breakwater: null, train: null, lit: false, power: 0, root: null, jammed: false, shot: { ...t.hightide.opening.to, distance: t.hightide.opening.distance, pitchDeg: t.hightide.opening.pitchDeg } };
+  session.view.tide = { mortars: [], breakwater: null, train: null, lit: false, power: 0, root: null, jammed: false, shot: { ...t.hightide.opening.from, distance: t.hightide.opening.distance, pitchDeg: t.hightide.opening.fromPitchDeg, haze: t.hightide.opening.haze } };
   const { playerSpawn } = grounds.beach;
   session.world.spawnPlayer(playerSpawn.x, playerSpawn.z, playerSpawn.yaw, 'carbine');
   session.world.spawnSquad(playerSpawn, playerSpawn.yaw);

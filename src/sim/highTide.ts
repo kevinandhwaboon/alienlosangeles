@@ -28,6 +28,9 @@ export const groundOf = (s: Loadout | Save): Ground => ('at' in s ? GROUND[s.at]
 /** The station after each place. */
 const ONWARD: Record<Ground, Checkpoint> = { beach: 'street', colorado: 'bergamot', bergamot: 'culver', culver: 'usc', usc: 'usc' };
 
+/** Somewhere the story wants the camera, and how much further than usual it sees through the haze. */
+export interface Shot { x: number; z: number; distance: number; pitchDeg: number; haze?: number }
+
 /** Who the mission needs besides the aliens. */
 export interface Cast {
   horde: Horde;
@@ -510,8 +513,8 @@ export class HighTide extends Story {
       this.pace(w.tuning.hightide.base);
       this.breach = new Breach(w, this.train, this.place(Array.from({ length: b.aliens }, () => ({ x: this.train!.x, z: this.train!.z, yaw: Math.PI / 2 })), true));
       this.parked.push(...spots.usc.parked);
-      this.say(TEO, "Expo Park, coming up. What's hitting my train?");
-      this.call('gunner', "Contact rear! They're in the second car!");
+      this.call('gunner', "Contact, up top! They're dropping out of the sky!");
+      this.say(TEO, "They're on my roof! They're coming in through the windows!");
       this.say(COMMAND, 'All posts, hostiles aboard that train. Let Alpha get clear of the doors, then open up.');
       return;
     }
@@ -538,7 +541,7 @@ export class HighTide extends Story {
     if (this.stage === 1) {
       if (tr.doors < 1) return;
       this.stage = 2;
-      tr.letOut();
+      tr.letOut(this.breach !== null);
       this.breach?.letOut();
     }
     if (this.w.player!.riding) return;
@@ -627,6 +630,8 @@ export class HighTide extends Story {
     this.queue = [...t.late];
     this.gap = t.firstWait;
     if (first) this.w.emit({ type: 'bark', unit: first.id, text: 'Everybody off! Get to the sandbags!' });
+    this.cab = null;
+    this.say(TEO, "End of the line, and I'm getting off too. Wait for me!");
   }
   /** The base fights its own fight. The squad only has to get to it, and help. */
   private base(): void {
@@ -643,11 +648,14 @@ export class HighTide extends Story {
     if (this.queue.length || foes.length || !this.breach!.empty) return this.aim(inside ? 'Hold the line with the base' : 'Get behind the sandbags', inside ? null : spots.usc.gate);
     if (this.stage < 2) { this.stage = 2; this.w.emit({ type: 'waveClear', wave: 1 }); this.say(COMMAND, 'Cease fire, cease fire. Welcome to Expo Park, Alpha. Come inside the wire.'); }
     this.aim('Walk your squad into the base', spots.usc.gate);
-    if (!this.near(spots.usc.gate, this.w.tuning.hightide.walkIn)) return;
+    if (!this.near(spots.usc.gate, this.w.tuning.hightide.walkIn)) { this.time = 0; return; }
+    // The operator walks in with them.
+    if (dist(this.operator!, spots.usc.gate) > this.w.tuning.hightide.operatorWithin && this.time < this.w.tuning.hightide.operatorWait) return;
     this.phase = 'won';
     this.lines.length = 0;
     this.radio = null;
     this.say(COMMAND, "Get water, get ammo, sit down. There's a bus stranded inside the line with ten people on it, and I'm short of teams.");
+    this.say(TEO, 'Fifteen stops, no fares. Best crew I ever carried.');
   }
 
   /** The train has power. */
@@ -657,18 +665,23 @@ export class HighTide extends Story {
   get power(): number { return this.ground !== 'colorado' || this.beat === 'board' ? 1 : this.beat === 'station' && this.hold !== null ? 1 - this.hold / this.w.tuning.hightide.power.seconds : 0; }
 
   /** Where the camera should be instead of over the player. */
-  get shot(): { x: number; z: number; distance: number; pitchDeg: number } | null {
+  get shot(): Shot | null {
     const t = this.w.tuning.hightide;
     if (this.opening) {
       const k = clamp(this.clock / t.opening.seconds, 0, 1);
-      return { x: lerp(t.opening.from.x, t.opening.to.x, k), z: lerp(t.opening.from.z, t.opening.to.z, k), distance: t.opening.distance, pitchDeg: t.opening.pitchDeg };
+      return { x: lerp(t.opening.from.x, t.opening.to.x, k), z: lerp(t.opening.from.z, t.opening.to.z, k), distance: t.opening.distance, pitchDeg: lerp(t.opening.fromPitchDeg, t.opening.pitchDeg, k), haze: t.opening.haze };
     }
     const tr = this.train;
     // The first look at the operator in the cab, before anything arrives.
     if (tr && this.beat === 'station' && this.stage === 2 && this.time < t.power.shot.seconds) return { ...t.power.shot, x: tr.x + t.train.cab - 1, z: tr.z + 0.6 };
-    // The back of the train, and then along with them as they run through it.
-    const s = t.breach.shot;
-    if (tr?.moving && this.breach && this.breach.time > s.from && this.breach.time < s.to) return { x: tr.x - (t.train.car.length + t.train.car.gap) - t.train.car.length / 2 + s.ahead * clamp(this.breach.time - 2, 0, 2), z: tr.z, distance: s.distance, pitchDeg: s.pitchDeg };
+    // The roof of the second car as they come down on it, then forward along the train as it pulls in past the campus.
+    const s = t.breach.shot, r = this.breach;
+    if (tr?.moving && r && r.time > s.from) {
+      const k = clamp((r.since - s.after) / s.pan, 0, 1);
+      return { x: tr.x - (t.train.car.length + t.train.car.gap) + s.lead + s.ahead * k * k * (3 - 2 * k), z: tr.z - s.above * (1 - k), distance: s.distance, pitchDeg: s.pitchDeg, haze: s.haze };
+    }
+    // One last look at the base, the train and the university.
+    if (r && this.phase === 'won' && this.since > t.farewell.after) return t.farewell;
     const b = this.breakwater;
     if (!this.watching || !b) return null;
     return { x: (b.x + spots.beach.alliesAt.x * 1.4) / 2.4, z: (b.z + spots.beach.alliesAt.z * 0.8) / 1.8, ...t.breakwater.shot };

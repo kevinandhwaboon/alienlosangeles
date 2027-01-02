@@ -33,7 +33,7 @@ describe('the places', () => {
     at(tide(1, save('bergamot')), [...s.bergamot.posts, ...s.bergamot.entries, s.bergamot.mortar], s.bergamot.centre);
     at(tide(1, save('culver')), [...s.culver.posts, ...s.culver.stairs.map((o) => o.top)], s.culver.centre);
   });
-  it('follow the real order of the line', () => { expect([grounds.bergamot.name, grounds.culver.name, grounds.usc.name]).toEqual(['26th Street/Bergamot', 'Culver City', 'Expo Park/USC']); });
+  it('follow the real order of the line', () => { expect([grounds.bergamot.name, grounds.culver.name, grounds.usc.name]).toEqual(['26th Street/Bergamot', 'Culver City', 'Expo Park/SCU']); });
 });
 
 describe('the mortar', () => {
@@ -163,13 +163,23 @@ describe('the power-up', () => {
 });
 
 describe('the last stop', () => {
-  it('has aliens break into the second car before it pulls in, and nothing can hit them there', () => {
-    const g = tide(2, save('usc')), { w, m } = g;
-    expect(until(g, () => m.train!.broken, 8)).toBeLessThan(5);
-    expect(m.train!.moving).toBe(true);
-    until(g, () => !m.train!.moving, 12);
+  it('drops aliens from the sky onto the closed roof, then they swing in before it pulls in, and nothing can hit them', () => {
+    const g = tide(2, save('usc')), { w, m } = g, roof = w.tuning.hightide.breach.roof, before = foes(g).map((u) => u.riding!.y);
+    expect(Math.min(...before)).toBeGreaterThan(20);
+    const stood = new Set<number>();
+    let open = false;
+    until(g, () => { for (const u of foes(g)) if (Math.abs(u.riding!.y - roof) < 0.31) stood.add(u.id); if (!m.train!.closed && foes(g).some((u) => u.riding!.y > 0)) open = true; return m.train!.broken; }, 9);
+    expect([stood.size, open, m.train!.broken, m.train!.closed, m.train!.moving]).toEqual([before.length, false, true, false, true]);
+    until(g, () => !m.train!.moving, 14);
     const back = m.train!.x - w.tuning.hightide.train.car.length / 2;
     for (const u of foes(g)) { w.hurt(u, 1e6); expect([u.state, u.riding!.y, u.x < back]).toEqual(['active', 0, true]); }
+  });
+  it('brings the train operator off the train and into the base', () => {
+    const g = tide(1, save('usc')), { m } = g;
+    play(g, 150);
+    expect(m.phase).toBe('won');
+    expect(m.operator!.riding).toBe(null);
+    expect(Math.hypot(m.operator!.x - spots.usc.gate.x, m.operator!.z - spots.usc.gate.z)).toBeLessThan(6);
   });
   it('gets there just the same when the ride is skipped', () => {
     const g = tide(2, save('usc')), { m } = g;

@@ -1,12 +1,15 @@
 import * as T from 'three';
 import type { Level, Prop } from '../levels/types';
 import { Batch, noise, shade } from './batch';
+import { coast } from './coast';
 import { paintGate, paintName, paintStreets } from './paint';
 
 /** What the pieces below need from the level that is being built. */
 export interface Site {
   level: Level;
   root: T.Group;
+  /** What only a shot that sees a long way looks at. Left out of the picture in play, unless the camera comes close to its edge. */
+  distance: { it: T.Object3D; edge: number }[];
   /** Adds something that turns see-through when it hides someone. */
   fade(mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>, p: { x: number; z: number; w: number; d: number }, y0: number, y1: number): void;
   /** Chain-link panels, all drawn together. */
@@ -322,6 +325,7 @@ export const westside = {
   prop(p: Prop, b: Batch, s: Site): boolean {
     switch (p.kind) {
       case 'deck': deck(p, s); return true;
+      case 'coast': coast(p, s); return true;
       case 'wheel': wheel(p, s); return true;
       case 'coaster': coaster(p, b); return true;
       case 'hippodrome': hippodrome(p, b); return true;

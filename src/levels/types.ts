@@ -12,6 +12,10 @@ export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate
   | 'canopy' | 'bench' | 'ticket' | 'elevator' | 'stairwell' | 'name'
   // The base.
   | 'hesco' | 'tent' | 'lights'
+  // The campus across the tracks from it.
+  | 'hall' | 'belltower' | 'gateway' | 'fountain' | 'lamp' | 'oak' | 'hedge' | 'bicycles'
+  // The coast past the pier.
+  | 'coast'
   // The ballpark. A mass is solid wall between rooms, and a block is solid ground that something else draws.
   | 'mass' | 'block' | 'facade' | 'turnstile' | 'kiosk' | 'case' | 'lockers' | 'pillar' | 'stands' | 'board' | 'pavilion' | 'outwall' | 'poster' | 'banner' | 'beacon' | 'desk' | 'settle' | 'railing' | 'table' | 'pitcher';
 

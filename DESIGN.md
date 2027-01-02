@@ -295,7 +295,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 | 7. Downtown Santa Monica | The end of the line | Teo gets into the cab and works the controls. Hold the platform until the train has power, then board. **Checkpoint** |
 | 8. 26th Street/Bergamot | At street level | Aliens come from both sides, with an anchor gun to find. **Checkpoint** |
 | 9. Culver City | On the viaduct | Clear the platform, then whoever comes up the stairs at both ends. **Checkpoint** |
-| 10. Expo Park/USC | A small fortified base | Aliens break in through the back of the train as it pulls in. Get off and behind the sandbags while the base opens fire, hold with it, then walk inside. Command mentions a stranded bus, which is Last Stop |
+| 10. Expo Park/SCU | A small fortified base | Aliens drop from the sky onto the roof of the second car, then swing in through its windows as the train passes the campus. Get off and behind the sandbags while the base opens fire, hold with it, then walk inside with Teo. Command mentions a stranded bus, which is Last Stop |
 
 **Rules**
 
@@ -305,6 +305,9 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - At Bergamot the gun must wait until the group before it has been thinned out.
 - A growth across the rails stops the train at stops 8 and 9. It dies with the aliens around it.
 - The train leaves once everyone is aboard. A Marine who is down when it leaves is carried on and treated on the way.
+- The opening must show the coast north of the pier: the long pier, the coast road, the bluffs and the mountains.
+- SCU is a university of our own. Its name, banners and buildings must not copy a real school's marks.
+- The roof of the train stays on until every alien is inside, then fades.
 - Teo cannot be hurt and aliens ignore him. The power-up does not start until he is at the controls.
 - The guards at Expo Park fire only from their posts, and can hold the base without the squad.
 - A card with the line's stops covers the change of place. Interact brings the train in sooner.

@@ -16,10 +16,13 @@ export class CameraRig {
   private zoom = 1;
 
   /** Somewhere to look instead of at the player, for the story. */
-  shot: { x: number; z: number; distance: number; pitchDeg: number } | null = null;
+  shot: { x: number; z: number; distance: number; pitchDeg: number; haze?: number } | null = null;
   /** How far it has swung over to that, 0 to 1, and the last place it was shown. */
   lean = 0;
   private held: NonNullable<CameraRig['shot']> | null = null;
+
+  /** How much further than usual it sees through the haze. */
+  get clear(): number { return 1 + this.lean * (this.held?.haze ?? this.tuning.camera.shotHaze); }
 
   constructor(private readonly camera: T.PerspectiveCamera, private readonly tuning: Tuning) {}
 

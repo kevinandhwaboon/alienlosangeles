@@ -64,6 +64,14 @@ export class Stage {
     this.sun.position.set(sx - 22, 24, sz + 11);
   }
 
+  /** Far enough to draw everything the haze lets through. */
+  see(far: number): void {
+    const f = Math.max(160, Math.ceil(far * 1.05));
+    if (f === this.camera.far) return;
+    this.camera.far = f;
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Call on every screen refresh, before any work. False means skip this one. */
   due(ms: number): boolean { return !this.autoResolution || this.pacing.tick(ms); }
 

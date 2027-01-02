@@ -1,7 +1,10 @@
 import * as T from 'three';
 import { noise } from './batch';
 
-const LONG = 190;
+/** It carries on a long way up the coast, and only a little way down it. */
+const NORTH = -345, SOUTH = 95, LONG = SOUTH - NORTH;
+
+const WIDE = 260;
 
 /** Foam along one edge, thinning out behind it. */
 function foam(edge: number): T.CanvasTexture {
@@ -18,7 +21,7 @@ function foam(edge: number): T.CanvasTexture {
   for (let y = -4; y <= h + 4; y += 6) g.lineTo(line(y), y);
   g.stroke();
   const t = new T.CanvasTexture(c);
-  t.wrapT = T.RepeatWrapping; t.repeat.y = 5; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  t.wrapT = T.RepeatWrapping; t.repeat.y = LONG / 38; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
@@ -32,7 +35,7 @@ function chop(seed: number): T.CanvasTexture {
     for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { g.beginPath(); g.moveTo(x + dx, y + dy - l / 2); g.quadraticCurveTo(x + dx + 4, y + dy, x + dx, y + dy + l / 2); g.stroke(); }
   }
   const t = new T.CanvasTexture(c);
-  t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(12, 18); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(12 * (WIDE / 160), LONG / 10.5); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
@@ -47,14 +50,14 @@ export class SeaView {
     const flat = (w: number, x: number, y: number, o: T.MeshLambertMaterialParameters, order: number) => {
       const m = new T.Mesh(new T.PlaneGeometry(w, LONG), new T.MeshLambertMaterial(o));
       m.rotation.x = -Math.PI / 2;
-      m.position.set(x, y, 0);
+      m.position.set(x, y, (NORTH + SOUTH) / 2);
       m.receiveShadow = true;
       m.renderOrder = order;
       this.root.add(m);
       return m;
     };
-    flat(160, shore - 80, 0.03, { color: 0x4f7f86 }, 2);
-    for (const [i, o] of [0.9, 0.7].entries()) { const map = chop(31 + i * 8); this.layers.push(map); flat(160, shore - 80, 0.04 + i * 0.01, { map, transparent: true, opacity: o, depthWrite: false }, 2); }
+    flat(WIDE, shore - WIDE / 2, 0.03, { color: 0x4f7f86 }, 2);
+    for (const [i, o] of [0.9, 0.7].entries()) { const map = chop(31 + i * 8); this.layers.push(map); flat(WIDE, shore - WIDE / 2, 0.04 + i * 0.01, { map, transparent: true, opacity: o, depthWrite: false }, 2); }
     const a = foam(0.85), b = foam(0.7);
     for (let i = 0; i < 3; i++) this.waves.push({ at: i / 3, mesh: flat(5, shore, 0.07 + i * 0.004, { map: a, transparent: true, depthWrite: false }, 3) });
     for (let i = 0; i < 2; i++) this.swash.push({ at: i / 2, mesh: flat(7, shore, 0.085 + i * 0.004, { map: b, transparent: true, depthWrite: false, color: 0xe9f0ea }, 3) });
