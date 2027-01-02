@@ -257,7 +257,7 @@ export class LastStop {
         this.nextWave = t.firstWave;
         this.leg = places.walk.length;
         this.aim('Hold until the helicopters land', places.landing);
-        this.say(COMMAND, 'Your ride is three minutes out. Hold that field.');
+        this.say(COMMAND, 'Your ride is three minutes out. Purple smoke marks where they land. Hold that field.');
         this.call('gunner', 'Get everyone behind something. Ammo is by the shed.');
       }
     }
@@ -434,6 +434,17 @@ export class LastStop {
     if (this.landed) this.load();
   }
 
+  /** Smoke marks both spots from the start of the hold until a helicopter stands there. `blown` is how hard its blades push the smoke flat. */
+  get signals(): (Vec2 & { blown: number })[] {
+    if (this.beat !== 'field') return [];
+    const { smokeBlownBelow: low } = this.w.tuning.mission.huey;
+    return this.hueys.filter((o) => o.phase === 'away' || o.phase === 'in').map((o) => ({ x: o.pad.x, z: o.pad.z, blown: o.phase === 'in' ? clamp(1 - o.y / low, 0, 1) : 0 }));
+  }
+  /** The landing spots are out of view from the shed, so the hold opens with a look at them. */
+  get glance(): Vec2 | null {
+    const t = this.w.tuning.mission.field;
+    return this.beat === 'field' && this.phase === 'play' && this.hold! > t.holdSeconds - t.glanceSeconds ? places.smoke : null;
+  }
   get landed(): boolean { return this.hueys.every((o) => o.phase === 'down'); }
   private nearest(at: Vec2): Huey { return this.hueys.reduce((a, b) => (dist(a, at) <= dist(b, at) ? a : b)); }
   /** Half in each, going by who stands nearer to which. */
@@ -492,7 +503,7 @@ export class LastStop {
     }
     if (!this.hueys.every((o) => o.settled)) return;
     this.phase = 'won';
-    this.hueys.forEach((o, i) => o.leave(i * h.apart));
+    this.hueys.forEach((o, i) => o.leave(i * h.out.apart));
     this.lines.length = 0;
     this.radio = null;
     this.say('Pilot', `Everybody hold on. ${this.alive} civilians aboard.`);

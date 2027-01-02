@@ -110,10 +110,12 @@ export class Huey {
       this.w.boxes.push({ x: pad.x + (nose - cabin) / 2, z: pad.z, w: nose + cabin, d: w, h }, { x: pad.x - (cabin + tail) / 2, z: pad.z, w: tail - cabin, d: boom, h: 0.5 });
       return;
     }
-    const k = now / t.liftSeconds;
-    this.y = t.height * 0.7 * k * k;
-    this.x = pad.x + Math.max(0, k - 0.45) ** 2 * 26;
-    this.z = pad.z + Math.max(0, k - 0.45) ** 2 * 10;
+    // Straight up, then a quarter turn on the spot, then away. Both fly the same heading, so they stay as far apart as their pads.
+    const { out } = t, gone = (out.speedUp * Math.max(0, now - out.goAfter) ** 2) / 2;
+    this.y = out.height * ease(clamp(now / out.liftSeconds, 0, 1));
+    this.yaw = lerpAngle(pad.yaw, rad(out.headingDeg), ease(clamp((now - out.turnAfter) / out.turnSeconds, 0, 1)));
+    this.x = pad.x + Math.sin(rad(out.headingDeg)) * gone;
+    this.z = pad.z + Math.cos(rad(out.headingDeg)) * gone;
   }
 
   private seat(r: Rider): void {
