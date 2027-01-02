@@ -15,6 +15,8 @@ export interface TideScene {
   readonly train: Train | null;
   /** Its lamps are on. */
   readonly lit: boolean;
+  /** How much of the operator's panel has come on, 0 to 1. */
+  readonly power: number;
   readonly root: (Vec2 & { grown: number }) | null;
   readonly jammed: boolean;
   /** Where the story wants the camera. */
@@ -140,9 +142,16 @@ class TrainModel {
   private readonly cars: { shell: Solid; fade: number }[] = [];
   private readonly leaves: T.InstancedMesh<T.BufferGeometry, T.MeshLambertMaterial>[] = [];
   private readonly lamps: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+  /** The back end of the second car, whole and after it has been smashed in. */
+  private readonly tail: Solid;
+  private readonly torn: Solid;
+  /** Small lamps on the operator's panel. */
+  private readonly panel: T.InstancedMesh<T.BoxGeometry, T.MeshBasicMaterial>;
+  private readonly color = new T.Color();
   private readonly m = new T.Matrix4();
   constructor(private readonly t: Tuning['hightide']['train']) {
     const { length: L, gap, width: W } = t.car, top = 2.72, silver = 0xd3d5d1, band = 0x23282b, gold = 0xc9a23c, nose = 0xd8b23e;
+    const tail = new Batch(), torn = new Batch();
     for (const [i, x0] of [0, -(L + gap)].entries()) {
       const inside = new Batch(), shell = new Batch();
       // Floor, running gear, and the far wall, which stay solid. Everything between the camera and the people fades.
@@ -172,7 +181,19 @@ class TrainModel {
       for (let k = -3; k <= 3; k++) shell.box(k % 2 ? 0x2c2f30 : 0x3c4041, 0.15, top - 0.15, W - 0.22, x0 + k * 0.15, top / 2, 0);
       for (const s of [-1, 1]) {
         const x = x0 + s * (L / 2 - 0.9);
-        shell.soft(nose, 1.5, 1.05, W - 0.1, x + s * 0.12, 0.5, 0, 0.3).soft(band, 1.25, 1.15, W - 0.2, x - s * 0.02, 1.55, 0, 0.28, 0, 0, s * 0.1).soft(silver, 1.3, 0.5, W - 0.12, x - s * 0.16, top - 0.28, 0, 0.18).soft(0x3b3e3f, 0.5, 0.3, 1.6, x + s * 0.7, -0.15, 0, 0.1);
+        (i === 1 && s < 0 ? tail : shell).soft(nose, 1.5, 1.05, W - 0.1, x + s * 0.12, 0.5, 0, 0.3).soft(band, 1.25, 1.15, W - 0.2, x - s * 0.02, 1.55, 0, 0.28, 0, 0, s * 0.1).soft(silver, 1.3, 0.5, W - 0.12, x - s * 0.16, top - 0.28, 0, 0.18).soft(0x3b3e3f, 0.5, 0.3, 1.6, x + s * 0.7, -0.15, 0, 0.1);
+      }
+      if (i === 0) {
+        // The operator's desk, in the nose.
+        const x = t.cab + 0.72;
+        inside.box(0x3c4649, 0.42, 0.92, 1.7, x + 0.05, 0.46, 0).box(0x2a3134, 0.62, 0.06, 1.8, x, 0.96, 0, 0, 0, 0.22).box(0x2a3134, 0.08, 0.34, 1.7, x + 0.3, 1.2, 0);
+        for (const [dz, c] of [[-0.55, 0xd8dcd8], [-0.3, 0xd8dcd8], [0.3, 0xb04a3c], [0.55, 0xd8dcd8]] as const) inside.cyl(c, 0.045, 0.05, 0.07, x - 0.12, 0.99, dz, 0, 0, 0.22, 8);
+        inside.cyl(0xb7bab6, 0.02, 0.02, 0.2, x - 0.14, 1.06, 0, 0, 0, 0.3, 6).blob(0x1f2426, 0.05, x - 0.17, 1.17, 0);
+      } else {
+        // Bent sheet round the hole, and the floor sticking out.
+        const x = x0 - L / 2 + 0.55, bent = (y: number, z: number, h: number, w: number, a: number, c: number) => torn.box(c, 0.08, h, w, x - 0.15, y, z, 0, a, a * 0.8);
+        for (const e of [-1, 1]) { bent(0.5, e * 1.05, 1, 0.42, e * 0.7, nose); bent(1.5, e * 1.12, 1.1, 0.34, e * -0.5, band); bent(2.25, e * 0.8, 0.5, 0.8, e * 0.35, silver); }
+        torn.box(band, 0.9, 0.06, W - 0.5, x - 0.2, -0.02, 0, 0, 0, 0.12).box(nose, 0.9, 0.07, 1.1, x - 0.75, -0.3, -0.4, 0.3, 0.4, 0.5).box(silver, 1.3, 0.3, W - 0.3, x + 0.2, top - 0.2, 0);
       }
       // The pantograph reaches for the wire.
       const px = x0 - L * 0.16;
@@ -188,6 +209,12 @@ class TrainModel {
       this.leaves[i] = doors;
       this.root.add(doors);
     }
+    // Same paint as the car it belongs to, so they fade together.
+    const paint = this.cars[1]!.shell.material, end = (b: Batch): Solid => { const g = b.mesh(); g.material = paint; this.root.add(g); return g; };
+    this.tail = end(tail); this.torn = end(torn);
+    this.panel = new T.InstancedMesh(new T.BoxGeometry(0.03, 0.06, 0.09), new T.MeshBasicMaterial({ fog: false }), 14);
+    for (let k = 0; k < 14; k++) { this.panel.setMatrixAt(k, this.m.makeTranslation(t.cab + 0.96, 1.12 + Math.floor(k / 7) * 0.13, -0.66 + (k % 7) * 0.22)); this.panel.setColorAt(k, this.color.set(0x20282a)); }
+    this.root.add(this.panel);
     const lamps: T.BufferGeometry[] = [];
     for (const s of [-1, 1]) lamps.push(new T.BoxGeometry(0.06, 0.16, 0.42).translate(L / 2 - 0.02, 0.55, s * 0.85));
     this.lamps = new T.Mesh(merge(lamps), new T.MeshBasicMaterial({ color: 0xffffff, fog: false }));
@@ -196,20 +223,27 @@ class TrainModel {
   }
   /** Both looks once, so the first boarding does not stall. */
   setFaded(on: boolean): void { for (const c of this.cars) { const m = c.shell.material; m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } }
-  update(t: Train | null, lit: boolean, alpha: number, dt: number): void {
+  update(t: Train | null, lit: boolean, power: number, time: number, alpha: number, dt: number): void {
     this.root.visible = t !== null;
     if (!t) return;
     const moving = t.moving ? t.speed : 0, x = lerp(t.px, t.x, alpha);
     this.root.position.set(x, moving ? Math.sin(x * 1.9) * 0.012 : 0, t.z);
     this.lamps.material.color.setHex(lit ? 0xfff4d8 : 0x55585a).multiplyScalar(lit ? 1.6 : 1);
+    this.tail.visible = !t.broken; this.torn.visible = t.broken;
+    for (let k = 0; k < 14; k++) {
+      // They come on one by one. The next one blinks while it is being worked on.
+      const on = power * 14 - k, glow = on >= 1 ? 1 : on > 0 ? (time * 5) % 1 > 0.5 ? 1 : 0.2 : 0.06;
+      this.panel.setColorAt(k, this.color.setHex([0x7dffa0, 0xe8f4ff, 0x7dffa0, 0xff6a5a][k % 4]!).multiplyScalar(glow * 1.5));
+    }
+    this.panel.instanceColor!.needsUpdate = true;
     this.cars.forEach((c, i) => {
-      const want = i === 0 && !t.empty ? 0.13 : 1, m = c.shell.material;
+      const want = (i === 0 ? !t.empty : t.broken) ? 0.13 : 1, m = c.shell.material;
       c.fade += (want - c.fade) * (1 - Math.exp(-7 * dt));
       const solid = c.fade > 0.98;
       if (m.transparent === solid) { m.transparent = !solid; m.depthWrite = solid; m.needsUpdate = true; }
       m.opacity = solid ? 1 : c.fade;
       const x0 = i * -(this.t.car.length + this.t.car.gap), out = Math.min(1, t.doors * 6) * 0.07, slide = t.doors ** 0.8 * 0.64;
-      this.t.doors.forEach((d, k) => { for (const s of [-1, 1]) this.leaves[i]!.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), this.m.makeTranslation(x0 + d + s * (0.34 + slide), 0.02, this.t.car.width / 2 - 0.05 + out)); });
+      this.t.doors.forEach((d, k) => { const mine = t.only === null || (i === 0 && k === t.only); for (const s of [-1, 1]) this.leaves[i]!.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), this.m.makeTranslation(x0 + d + s * (0.34 + (mine ? slide : 0)), 0.02, this.t.car.width / 2 - 0.05 + (mine ? out : 0))); });
       this.leaves[i]!.instanceMatrix.needsUpdate = true;
     });
   }
@@ -281,7 +315,7 @@ export class TideView {
     const live = s?.mortars.filter((m) => m.grown > 0) ?? [];
     this.mortars.forEach((m, i) => m.update(live[i]));
     this.hulk.update(s?.breakwater ?? null, alpha, time);
-    this.train.update(s?.train ?? null, s?.lit ?? false, alpha, dt);
+    this.train.update(s?.train ?? null, s?.lit ?? false, s?.power ?? 0, time, alpha, dt);
     this.growth.update(s?.root ?? null, time);
     this.beamAge += simDt;
     const k = Math.max(0, 1 - this.beamAge / 0.3);

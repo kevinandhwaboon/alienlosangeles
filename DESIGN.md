@@ -288,18 +288,19 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 | 4. The Breakwater | The surf line | A heavy vehicle comes ashore and kills Bravo. Nothing the squad has can stop it |
 | 5. Retreat | Appian Way, Moomat Ahiko Way | Abandoned cars block both Humvees. Teo, a train operator, offers his train. **Checkpoint** |
 | 6. Colorado Avenue | Ocean Avenue to Fourth Street | Fight up the street between the cars. **Checkpoint** |
-| 7. Downtown Santa Monica | The end of the line | Hold the platform while Teo gets power, then board. **Checkpoint** |
+| 7. Downtown Santa Monica | The end of the line | Teo gets into the cab and works the controls. Hold the platform until the train has power, then board. **Checkpoint** |
 | 8. 26th Street/Bergamot | At street level | Aliens come from both sides, with an anchor gun to find. **Checkpoint** |
 | 9. Culver City | On the viaduct | Clear the platform, then whoever comes up the stairs at both ends. **Checkpoint** |
-| 10. Expo Park/USC | A small fortified base | Walk inside the wire. Command mentions a stranded bus, which is Last Stop |
+| 10. Expo Park/USC | A small fortified base | Aliens break in through the back of the train as it pulls in. Get off and behind the sandbags while the base opens fire, hold with it, then walk inside. Command mentions a stranded bus, which is Last Stop |
 
 **Rules**
 
 - Aliens in the water cannot be hit, and do not shoot, until they are on the sand.
-- Bravo fights with the same squad AI but takes no orders, and nobody in it can be lost before the Breakwater arrives.
+- Bravo fights with the same squad AI under its own leader. It must ignore the player's orders, movement and aim: it picks its own sandbags and targets, and each Marine watches their own side. Nobody in it can be lost before the Breakwater arrives.
 - A growth across the rails stops the train at stops 8 and 9. It dies with the aliens around it.
 - The train leaves once everyone is aboard. A Marine who is down when it leaves is carried on and treated on the way.
-- Teo cannot be hurt and aliens ignore him.
+- Teo cannot be hurt and aliens ignore him. The power-up does not start until he is at the controls.
+- The guards at Expo Park fire only from their posts, and can hold the base without the squad.
 - A card with the line's stops covers the change of place. Interact brings the train in sooner.
 
 ### Later missions (concepts)

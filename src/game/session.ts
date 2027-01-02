@@ -215,6 +215,8 @@ export class Session {
       case 'lanceCharge': return s.lanceCharge(e.seconds);
       case 'lance': return s.lance();
       case 'splash': return s.splash();
+      case 'slam': return s.slam();
+      case 'breach': return s.breach();
       case 'wave': return s.wave();
       case 'waveClear': return s.waveClear();
       case 'down': case 'lost': return s.down();

@@ -154,6 +154,9 @@ export class Sound {
   /** It draws breath: a long climb that cannot be mistaken for a small gun. */
   lanceCharge(seconds: number): void { if (this.ready('lanceCharge', 0.5)) { const c = this.ctx!, t = c.currentTime; for (const [f, v] of [[38, 0.2], [57, 0.12], [152, 0.05]] as const) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 3.2, t + seconds); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(v, t + seconds * 0.95); g.gain.linearRampToValueAtTime(0.0008, t + seconds + 0.05); o.connect(g).connect(this.out!); o.start(t); o.stop(t + seconds + 0.1); } } }
   lance(): void { if (this.ready('lance', 0.06)) { this.tone(1400, 60, 0.4, 0.5, 'sawtooth'); this.hiss(3200, 0.5, 0.5, 0.4); } }
+  /** A heavy body against sheet metal, and then the whole back of a car giving way. */
+  slam(): void { if (this.ready('slam', 0.1)) { this.tone(120, 48, 0.6, 0.28, 'triangle'); this.hiss(900, 2.5, 0.35, 0.12); this.tone(610, 560, 0.08, 0.5, 'triangle', 0.02); } }
+  breach(): void { if (this.ready('breach', 0.5)) { this.slam(); this.hiss(5200, 0.8, 0.5, 0.5); this.tone(90, 30, 0.8, 0.6); for (const d of [0.08, 0.17, 0.29, 0.44]) this.hiss(6400, 6, 0.22, 0.06, 'bandpass', d); } }
   splash(): void { if (this.ready('splash', 0.09)) this.hiss(1100 + Math.random() * 500, 0.6, 0.16, 0.35); }
   /** Electric motors and steel wheels. `pace` is 0 standing and 1 at full speed. */
   train(level: number, pace: number): void {

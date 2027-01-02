@@ -458,7 +458,7 @@ test('High Tide: every place stays in the draw budget and has all it needs befor
     }
     ({ ...worst, built: built - before });
   }`) as Promise<{ calls: number; triangles: number; built: number }>;
-  for (const [at, seconds] of [['hold', 130], ['retreat', 8], ['street', 30], ['station', 20], ['bergamot', 40], ['culver', 40], ['usc', 16]] as const) {
+  for (const [at, seconds] of [['hold', 130], ['retreat', 8], ['street', 30], ['station', 20], ['bergamot', 40], ['culver', 40], ['usc', 30]] as const) {
     const r = await play(at, seconds);
     expect(r.calls, at).toBeLessThan(300);
     expect(r.triangles, at).toBeLessThan(500_000);
