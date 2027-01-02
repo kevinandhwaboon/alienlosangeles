@@ -66,7 +66,7 @@ try {
     hud.update(run, dt);
     session.squadHud.mark(run.phase === 'play' ? run.target : null, run.beat === 'field' && run.target === places.pad ? 'Landing spot' : run.canCall ? 'Safe point' : 'Objective');
     session.seekAliens = run.phase === 'play' && run.beat !== 'field';
-    session.notice = run.canCall ? MissionHud.hint(run.beat === 'field' ? '{interact}: call the civilians to the helicopter' : '{interact}: call the civilians up to you', session.input) : MissionHud.hint(run.hint, session.input);
+    session.notice = MissionHud.hint(run.canCall ? run.callPrompt : run.hint, session.input);
     if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.liftSeconds : t.mission.endSeconds)) return;
     shown = session.held = true;
     if (run.phase === 'won') writeSave(null);

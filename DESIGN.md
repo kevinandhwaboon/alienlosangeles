@@ -261,7 +261,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 **Civilians**
 
-- They move as one group behind the squad, from safe point to safe point. The player calls them forward with Interact. They never wander into the open alone.
+- They move as one group behind the squad, from safe point to safe point. The player calls them forward with Interact. Once a stretch is clear of aliens they can be called from anywhere. Before that, only from the next safe point, and pressing the button elsewhere says how many aliens are left and points at the nearest. After a minute with no aliens about and no call, a longer prompt and a radio line remind the player. They never wander into the open alone.
 - They run with their arms flung out and flailing, and crouch under fire with their arms spread, ready to bolt. Their hands never go above the head while crouched, because that reads as surrender. Each has 60 health. Aliens prefer Marines as targets unless civilians are the only ones visible.
 - If fewer than six of the ten civilians survive, the mission fails. The end screen shows how many made it out.
 
