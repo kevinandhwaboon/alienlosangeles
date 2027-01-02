@@ -1,5 +1,5 @@
 {
-  "civilians": { "count": 10, "needed": 6, "spacing": 0.95, "stagger": 0.18, "walkSpeed": 3.5, "runSpeed": 4.4, "waitSpeed": 0.55, "stretch": 5, "acceleration": 22, "turnDegPerSecond": 540, "fear": 24, "cowerMin": 0.8, "cowerMax": 1.7, "nerveSeconds": 3.5, "repathSeconds": 1.2, "nearEnough": 2.5, "callWithin": 7 },
+  "civilians": { "count": 10, "needed": 6, "spacing": 0.95, "stagger": 0.18, "walkSpeed": 3.5, "runSpeed": 4.4, "waitSpeed": 0.55, "stretch": 5, "acceleration": 22, "turnDegPerSecond": 540, "fear": 24, "cowerMin": 0.8, "cowerMax": 1.7, "nerveSeconds": 3.5, "repathSeconds": 1.2, "nearEnough": 2.5, "callWithin": 7, "remindAfter": 60, "escortWithin": 14, "refusalSeconds": 6 },
   "checkpoint": { "magazines": 2, "frags": 1, "health": 60 },
   "radio": { "base": 1.8, "perLetter": 0.048, "gap": 0.35 },
   "squadPower": 0.75, "tempo": 1, "shooters": 3,

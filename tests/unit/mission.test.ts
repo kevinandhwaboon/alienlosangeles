@@ -114,6 +114,53 @@ describe('beats', () => {
     expect(g.m.leg).toBe(1);
     expect(far()).toBeLessThan(7);
   });
+  it('can be called from beside the bus once the way is clear, and nothing jumps them before the player gets there', () => {
+    const g = mission(1, save('walk')), { m } = g;
+    wipe(g);
+    run(g, 0.1);
+    expect([m.canCall, m.objective]).toEqual([true, 'Call the civilians up']);
+    expect(m.callPrompt).toBe('{interact}: call them up to the next safe point');
+    run(g, 1 / 60, { interact: true });
+    run(g, 20);
+    expect(Math.max(...m.civilians.map((u) => dist(u, places.walk[0]!.at)))).toBeLessThan(7);
+    expect(m.leg).toBe(0);
+    put(g, places.walk[0]!.at);
+    run(g, 0.5);
+    expect(m.leg).toBe(1);
+  });
+  it('says why when they cannot be called yet, and points at what is in the way', () => {
+    const g = mission(1, save('walk')), { w, m } = g;
+    run(g, 0.5);
+    expect([m.canCall, m.target]).toEqual([false, places.walk[0]!.at]);
+    run(g, 1 / 60, { interact: true });
+    expect(m.hint).toBe('Not yet. 2 aliens are still on the way. Follow the arrow');
+    expect(w.units.find((u) => u === m.target)?.kind).toBe('wader');
+    w.cheats.noDamage = true;
+    run(g, w.tuning.mission.civilians.refusalSeconds + 0.1);
+    expect([m.hint, m.target]).toEqual([null, places.walk[0]!.at]);
+  });
+  it('can be called beside the ammo crate at the bus with full pouches', () => {
+    const g = mission(1, save('walk')), { w, m } = g;
+    wipe(g);
+    const crate = w.caches.reduce((a, b) => (dist(a, places.busStop) < dist(b, places.busStop) ? a : b));
+    put(g, { x: crate.x, z: crate.z + 1 });
+    while (w.missing(w.player!)) run(g, 1, { interact: true, tend: true });
+    run(g, 0.1);
+    expect(w.nearCache(w.player!)).toBe(true);
+    run(g, 1 / 60, { interact: true });
+    expect(m.objective).toBe('Cover the civilians');
+  });
+  it('reminds a player who leaves them waiting for a minute with no aliens about', () => {
+    const g = mission(1, save('walk')), { w, m } = g, wait = w.tuning.mission.civilians.remindAfter;
+    // Aliens still about: no reminder, however long it takes.
+    run(g, 5);
+    wipe(g);
+    run(g, wait - 2);
+    expect(m.callPrompt).not.toContain('still waiting');
+    run(g, 3);
+    expect(m.callPrompt).toBe('The civilians are still waiting. {interact}: call them up to the next safe point');
+    expect(m.radio?.text).toContain('waiting for your call');
+  });
   it('aliens shoot at Marines before civilians', () => {
     const g = mission(1, save('field')), { w } = g, e = w.spawn('wader', -9.5, -70, Math.PI);
     g.ai.alert(e, w.player!);

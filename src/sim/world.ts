@@ -224,7 +224,8 @@ export class World {
       throwing.yaw = Math.hypot(ax, az) > 0.2 ? yawOf(ax, az) : p.yaw;
       if (!throwing.letGo) { throwing.held += STEP; throwing.letGo = c.hold !== throwing.kind; }
     }
-    if (c.interact && !this.casualtyNear(p) && !this.nearCache(p)) this.called = true;
+    // With full pouches a crate has no use for the button.
+    if (c.interact && !this.casualtyNear(p) && !(this.nearCache(p) && this.missing(p))) this.called = true;
     // Coming out of cover, the weapon has to come round first.
     const ready = !h || (faced && Math.abs(wrap(want - p.yaw)) < 0.5 && (!h.lean || leantOut(p, h)));
     if (c.fire && ready) this.fire(p, c.focus, want);
