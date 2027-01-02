@@ -6,6 +6,7 @@ import type { Tuning } from '../data';
 import type { Level, Prop } from '../levels/types';
 import { Batch, noise, shade } from './batch';
 import { paintMural, paintSign, wireMaterial } from './paint';
+import { camp } from './camp';
 import { stadium } from './stadium';
 import { westside, type Site } from './westside';
 
@@ -32,12 +33,13 @@ export class LevelView {
   constructor(private readonly level: Level, private readonly tuning: Tuning) {
     this.ground();
     const site: Site = { level, root: this.root, fade: (mesh, p, y0, y1) => this.fade(mesh, p, y0, y1), wire: this.wire };
-    for (const p of level.props) if (!stadium.prop(p, this.chunk(p.z, p.x), site) && !westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
+    for (const p of level.props) if (!camp.prop(p, this.chunk(p.z, p.x), site) && !stadium.prop(p, this.chunk(p.z, p.x), site) && !westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
     for (const c of level.caches) this.cache(c, this.chunk(c.z, c.x));
     this.wires();
     if (!level.open) this.edges();
     stadium.lie(site);
     westside.lie(site, (x, z) => this.chunk(z, x));
+    for (const o of level.overheads ?? []) camp.wire(o, this.chunk(o.z, o.x));
     for (const b of this.chunks.values()) if (!b.empty) this.root.add(b.mesh());
     if (this.wire.length) this.root.add(new T.Mesh(mergeGeometries(this.wire), wireMaterial()));
     if (!level.open) this.skyline();
@@ -106,7 +108,7 @@ export class LevelView {
   private ground(): void {
     const { half: { x: hx, z: hz }, apron: a, sea, viaduct } = this.level, rows = a ? Math.ceil((a.z1 - a.z0) / 64) : Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), columns = a ? Math.ceil((a.x1 - a.x0) / 64) : 1;
     const w = a ? (a.x1 - a.x0) / columns : hx * 2, d = a ? (a.z1 - a.z0) / rows : TILE;
-    const far = new T.Mesh(new T.PlaneGeometry(a ? 420 : 200, hz * 2 + (a ? 260 : 160)), new T.MeshLambertMaterial({ color: sea ? 0xcdb78f : 0x74777a }));
+    const far = new T.Mesh(new T.PlaneGeometry(a ? 420 : 200, hz * 2 + (a ? 260 : 160)), new T.MeshLambertMaterial({ color: this.level.beyond ?? (sea ? 0xcdb78f : 0x74777a) }));
     far.rotation.x = -Math.PI / 2;
     far.position.y = viaduct ? -viaduct.drop - 0.03 : this.level.tracks ? -1.02 : -0.03;
     far.receiveShadow = true;

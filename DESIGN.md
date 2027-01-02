@@ -74,6 +74,7 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Machine gunner: suppress area | Hold Y, left stick up, let go | 1 |
 | Rifleman: rocket | Hold Y, left stick to the rifleman | 2 |
 | Corpsman: smoke | Hold Y, left stick to the corpsman | 3 |
+| At low wire: crouch to get under | B | C |
 | At a shut door: charge, kick or hammer (Extra Innings) | Look at it, then D-pad left, up or right | Look at it, then 1, 2 or 3 |
 | At a shut door: go, once the squad is stacked | A | E |
 | Throw a flashbang (Extra Innings, in place of smoke) | Left bumper, let go to throw | T, let go to throw |
@@ -252,6 +253,28 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 ## 7. Missions
 
+### Camp Pendleton (the tutorial)
+
+**Place:** a made-up range in the dry hills of Camp Pendleton, the day before High Tide. Our own signs only, no emblem or unit markings.
+
+| Part | Teaches |
+|---|---|
+| Marks 1 and 2 | Walking, then sprinting |
+| Firing line | Aim and fire at three boards, then focus aim at one further out, then reload |
+| Low wire | Crouching. Nobody gets under it standing up. Then shooting from a crouch behind sandbags |
+| Fire team | Hold, focus fire, the machine gunner's ability, follow |
+| Obstacle course | Everything but the squad, alone and against the clock. **Checkpoint at start** |
+
+**Rules**
+
+- One thing at a time: each lesson shows only its own button, for the device in use. A lesson only counts when it is done the way it teaches. Otherwise the board comes up again and the instructor says why.
+- Nobody can fail. Nothing shoots back.
+- Every board drops with one hit from anything. Boards lie face down until they are wanted, so one that is up cannot be mistaken.
+- Squadmates leave boards alone until they are told to shoot one.
+- The course runs through a street, a house, low wire, a container yard, open ground and a sprint to the line, with 18 targets (one of them slides along a rail in the house and one in the open) and three blue boards of civilians. The clock starts at the line. A missed target costs 4 s and a blue board 5 s. Aim assist ignores blue boards.
+- Final times earn Marksman, Sharpshooter or Expert. The best time is kept in the browser.
+- The briefing can skip straight to the course. The title page puts the tutorial first until the course has been run once, and High Tide after that.
+
 ### Mission 1: Last Stop (first playable mission)
 
 **Place:** an original, fictional layout inspired by Boyle Heights. Low storefronts, murals of our own design, power lines, a church courtyard, alleys. No real business names.
@@ -353,6 +376,7 @@ The sandbox is its own page on the site:
 
 ```
 https://<user>.github.io/<repo>/            → title page
+https://<user>.github.io/<repo>/camp-pendleton/ → the tutorial
 https://<user>.github.io/<repo>/high-tide/  → High Tide
 https://<user>.github.io/<repo>/last-stop/  → mission 1
 https://<user>.github.io/<repo>/survival/   → survival
@@ -470,6 +494,7 @@ Vite's `base` must be set to `/<repo>/`, and all asset paths must respect it. Mo
 
 ```
 index.html               game entry
+camp-pendleton/index.html the tutorial entry
 high-tide/index.html     High Tide entry
 extra-innings/index.html Extra Innings entry
 sandbox/index.html       sandbox entry
@@ -547,6 +572,9 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 
 **High Tide.** Built ahead of mission 2 at the owner's request, with the anchor gun and the Breakwater.
 *Done when:* a new player can hold the beach, find every anchor gun from its shells alone, and ride to Expo Park in 10 to 15 minutes.
+
+**Camp Pendleton.** The tutorial, built at the owner's request.
+*Done when:* a new player learns every basic control from the prompts alone and finishes the obstacle course in about five minutes.
 
 **Extra Innings.** Built at the owner's request, with the breacher and doors.
 *Done when:* a new player understands the three ways in at the first door, lands a flashbang through the second, and flies out in 10 to 15 minutes.

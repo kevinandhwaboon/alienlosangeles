@@ -10,6 +10,8 @@ import type { World } from '../sim/world';
 import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
 import { armFor, equip, handProps, marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
 import { AimCone } from './aimCone';
+import { BoardView } from './boardView';
+import type { Board } from '../sim/boards';
 import { BeaconView } from './beaconView';
 import { BreachView } from './breachView';
 import { CameraRig } from './cameraRig';
@@ -116,6 +118,9 @@ export class GameView {
   /** Doors, and the dark over rooms nobody has looked into. */
   doors: BreachView | null = null;
   private beacon: BeaconView | null = null;
+  /** The range, when the level has one: the boards to draw, and what draws them. */
+  boards: readonly Board[] = [];
+  private boardView: BoardView | null = null;
   readonly litter: Litter;
   readonly marks: HitMarks;
   /** Bright edges round the crate the player points at. */
@@ -158,6 +163,9 @@ export class GameView {
     this.doors?.root.removeFromParent();
     this.doors = level.doors ? new BreachView(level, this.tuning) : null;
     if (this.doors) this.stage.scene.add(this.doors.root);
+    this.boardView?.root.removeFromParent();
+    this.boardView = level.boards ? new BoardView(level.boards) : null;
+    if (this.boardView) this.stage.scene.add(this.boardView.root);
     this.beacon?.root.removeFromParent();
     const spire = level.props.find((q) => q.kind === 'beacon');
     this.beacon = spire ? new BeaconView(spire) : null;
@@ -239,6 +247,8 @@ export class GameView {
     this.civilians.begin();
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
+      // Drawn with the rest of the range. Walls in front of it still have to fade.
+      if (u.kind === 'target') { watched.push(pos); continue; }
       if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt, alpha); if (!u.riding) this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
       if (u.kind === 'civilian') { this.civilians.add(u, pos, yaw, world.time, dt, this.shadows, u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0); if (u.state === 'active' && !u.riding) { watched.push(pos); this.rings.add(pos.x, pos.z, 0.42, 0xffffff, u.health / u.maxHealth); } continue; }
       let anim = this.anims.get(u.id);
@@ -263,6 +273,7 @@ export class GameView {
     this.sea?.update(world.time);
     this.doors?.update(world, dt, simDt, this.effects, this.rig);
     this.beacon?.update(world, simDt, this.effects);
+    this.boardView?.update(this.boards, alpha);
     if (this.level.late) this.level.late.visible = this.tide?.jammed ?? false;
     if (simDt > 0) for (const s of this.signals) this.effects.signal(s.x, s.z, s.blown, simDt);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 31) this.effects.smolder(s.x, s.z, simDt);
@@ -470,6 +481,7 @@ export class GameView {
         else if (e.zone === 'flank') fx.flankHit(e.x, e.z, e.dirX, e.dirZ);
         else fx.armorHit(e.x, e.z, e.dirX, e.dirZ);
         return;
+      case 'plate': return fx.plate(e.x, e.z, e.friendly);
       case 'mark': return this.marks.add(e.unit, e.x, e.z, e.zone, e.kill);
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
       case 'launch': {

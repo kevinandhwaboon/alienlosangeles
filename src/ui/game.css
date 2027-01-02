@@ -169,3 +169,6 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .overlay .count { font-weight: 650; font-size: calc(150 * var(--u)); line-height: 1; text-shadow: 0 2px 8px #000, 0 0 3px #000; }
 .hud .boss { width: calc(620 * var(--u)); height: calc(14 * var(--u)); margin-top: calc(6 * var(--u)); background: rgb(23 27 22 / 0.7); }
 .hud .boss i { display: block; height: 100%; background: #ffa03a; transform-origin: left; }
+
+/* In training, the prompt of each lesson is the only list of buttons. */
+.hud.lesson .keys { display: none; }

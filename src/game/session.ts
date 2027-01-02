@@ -92,7 +92,7 @@ export class Session {
   }
 
   private createWorld(seed: number): World {
-    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, keepClear: this.level.keepClear, tuning: this.tuning, seed }), old = this.ai;
+    const w = new World({ boxes: levelBoxes(this.level), caches: this.level.caches, keepClear: this.level.keepClear, overheads: this.level.overheads, tuning: this.tuning, seed }), old = this.ai;
     const ai = (this.ai = new WaderAI(w, this.level.half));
     this.squadAi = new SquadAI(w, this.level.half);
     this.civilians = new CivilianAI(w, this.level.half);
@@ -194,6 +194,8 @@ export class Session {
       case 'shot': return s.shot(e.weapon, e.unit, this.place(e.unit));
       case 'hit': return e.zone === 'core' ? s.core() : e.zone === 'flank' ? s.flank() : s.armor();
       case 'mark': return s.mark(e.kill);
+      case 'popup': return s.popup();
+      case 'plate': return s.plate(e.friendly);
       case 'wall': return s.wall();
       case 'explosion': return s.explosion();
       case 'doorHit': return s.doorHit(e.way === 'hammer', e.gave);

@@ -2,7 +2,7 @@ import type { Box } from '../sim/collision';
 import type { Level, PropKind } from './types';
 
 /** Overhead, or too slight to stop anyone. */
-const LOOKS: PropKind[] = ['roof', 'deck', 'canopy', 'gym', 'name', 'wheel', 'coaster', 'hippodrome', 'arch', 'lights'];
+const LOOKS: PropKind[] = ['roof', 'deck', 'canopy', 'gym', 'name', 'wheel', 'coaster', 'hippodrome', 'arch', 'lights', 'hill', 'scrub', 'gantry', 'signpost'];
 
 /** The blocks that stop units and bullets. Roofs are for looks and fade away. */
 export function levelBoxes(level: Level): Box[] {

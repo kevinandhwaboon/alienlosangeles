@@ -17,6 +17,15 @@ export interface Telling<M> {
   status(m: M): { clock: number | null; note: string | null; /** What is left of something big, 0 to 1. */ boss?: number | null };
   /** The heading and first line of the sheet at the end, and what is counted besides the usual. */
   report(m: M): { heading: string; text: string; stats: [string, string][] };
+  /** A lesson rather than a fight: nobody picks a loadout, and the sheet counts only what `report` counts. */
+  lesson?: {
+    /** Offers to leave out the first part, before it starts. */
+    skip: string; onSkip(): void;
+    /** Offers to do the last part again, after it ends. */
+    again: string;
+    /** Where to go next. */
+    next: { text: string; href: string };
+  };
 }
 type Saved = SquadSave & { at: string };
 type Told = Story & { save: Saved | null };
@@ -67,11 +76,12 @@ export class MissionHud<M extends Told, S extends Saved> {
     this.briefing = h('section.briefing', {},
       h('h1', {}, telling.title),
       h('p', {}, telling.intro),
-      pick<WeaponId>('Weapon', (['carbine', 'rifle', 'shotgun'] as const).map((id) => [id, tuning.weapons[id].name]), (v) => { loadout.weapon = v; }, 'carbine'),
-      pick<'frags' | 'ammo'>('Extra', [['frags', 'Two more frags'], ['ammo', 'Spare ammo pouch']], (v) => { loadout.extra = v; }, 'frags'),
+      !telling.lesson && pick<WeaponId>('Weapon', (['carbine', 'rifle', 'shotgun'] as const).map((id) => [id, tuning.weapons[id].name]), (v) => { loadout.weapon = v; }, 'carbine'),
+      !telling.lesson && pick<'frags' | 'ammo'>('Extra', [['frags', 'Two more frags'], ['ammo', 'Spare ammo pouch']], (v) => { loadout.extra = v; }, 'frags'),
       h('div.go', {},
         saved && h('button.primary', { onclick: () => go.resume(saved) }, `Continue from ${telling.places[saved.at]}`),
-        h(saved ? 'button' : 'button.primary', { onclick: () => go.start({ ...loadout }) }, saved ? 'Start over' : 'Start mission'),
+        h(saved ? 'button' : 'button.primary', { onclick: () => go.start({ ...loadout }) }, saved ? 'Start over' : telling.lesson ? 'Start training' : 'Start mission'),
+        telling.lesson && !saved ? h('button', { onclick: telling.lesson.onSkip }, telling.lesson.skip) : null,
         h('a', { href: import.meta.env.BASE_URL }, 'Back to title')));
     this.ended = h('div.pause', { hidden: true }, this.sheet);
     host.append(this.briefing, this.ended);
@@ -85,9 +95,9 @@ export class MissionHud<M extends Told, S extends Saved> {
     if (e.type === 'checkpoint') this.toastLeft = 3.5;
   }
 
-  /** Swaps {action} for the button on the device in use. */
+  /** Swaps {action} for the button on the device in use, and {keyboard|gamepad} for the words that fit it. */
   static hint(text: string | null, input: Input): string | null {
-    return text && text.replace(/\{(\w+)\}/g, (_, a: string) => PROMPTS[input.device][a as Action] ?? a);
+    return text && text.replace(/\{([^|{}]+)\|([^|{}]+)\}/g, (_, keys: string, pad: string) => (input.device === 'gamepad' ? pad : keys)).replace(/\{(\w+)\}/g, (_, a: string) => PROMPTS[input.device][a as Action] ?? a);
   }
 
   update(m: M, dt: number): void {
@@ -112,10 +122,11 @@ export class MissionHud<M extends Told, S extends Saved> {
   end(m: M, tries: number, names: Record<string, { name: string }>): void {
     const won = m.phase === 'won', { heading, text, stats } = this.telling.report(m), save = m.save as S | null;
     const stat = ([k, v]: [string, string]) => [h('dt', {}, k), h('dd', {}, v)];
-    const all: [string, string][] = [...stats, ['Squad lost', m.lost.length ? m.lost.map((r) => names[r]!.name).join(', ') : 'None'], ['Waders killed', String(m.kills)], ['Time', clock(m.seconds)], ...(tries ? [['Retries', String(tries)] as [string, string]] : [])];
+    const lesson = this.telling.lesson, all: [string, string][] = lesson ? stats : [...stats, ['Squad lost', m.lost.length ? m.lost.map((r) => names[r]!.name).join(', ') : 'None'], ['Waders killed', String(m.kills)], ['Time', clock(m.seconds)], ...(tries ? [['Retries', String(tries)] as [string, string]] : [])];
     this.sheet.replaceChildren(
       h('h2', {}, heading), h('p', {}, text), h('dl.ended-stats', {}, ...all.flatMap(stat)),
       ...(won ? [] : [h('button', { onclick: () => { if (save) this.go.resume(save); else this.showBriefing(); } }, save ? `Retry from ${this.telling.places[save.at]}` : 'Try again')]),
+      ...(won && save && lesson ? [h('button', { onclick: () => this.go.resume(save) }, lesson.again), h('a', { href: lesson.next.href }, lesson.next.text)] : []),
       ...(won || save ? [h('button', { onclick: () => this.showBriefing() }, 'Play from the start')] : []),
       h('a', { href: import.meta.env.BASE_URL }, 'Quit to title'));
     this.ended.hidden = false;
