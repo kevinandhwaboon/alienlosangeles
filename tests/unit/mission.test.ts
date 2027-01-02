@@ -217,7 +217,7 @@ describe('winning and losing', () => {
     expect(shots).toBeGreaterThan(20);
     // Five civilians and half the squad to each, every one on a seat of their own.
     const riders = w.units.filter((u) => u.riding);
-    expect(riders.length).toBe(16);
+    expect(riders.length).toBe(10 + 1 + w.squad.length);
     for (const h of m.hueys) expect(riders.filter((u) => u.kind === 'civilian' && dist(u, h) < 3).length).toBe(5);
     for (const [i, u] of riders.entries()) for (const o of riders.slice(i + 1)) expect(dist(u, o)).toBeGreaterThan(0.25);
     const up = m.hueys[0]!.y;

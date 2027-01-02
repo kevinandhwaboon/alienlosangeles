@@ -109,8 +109,7 @@ export class GameView {
    * Draws one of everything, seen or not, so the graphics card has all it needs before play.
    * Left to the first time something appears, that work freezes the game for a moment.
    */
-  warm(helicopters = false): void {
-    if (helicopters) for (const o of this.helis) o.prepare();
+  warm(): void {
     this.shadows.prepare([...this.waders.casters, ...this.civilians.casters]);
     const { scene } = this.stage, back: (() => void)[] = [];
     scene.traverse((o) => {
@@ -126,6 +125,8 @@ export class GameView {
     for (const f of back) f();
     this.stage.render();
   }
+
+  async loadHelicopters(): Promise<void> { await Promise.all(this.helis.map((o) => o.load())); }
 
   /** Drops everything tied to the old world. */
   reset(): void {
