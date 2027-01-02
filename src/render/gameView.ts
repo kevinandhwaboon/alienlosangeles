@@ -332,9 +332,9 @@ export class GameView {
     const up = this.sight.get(m) ?? 0, sight = up + ((u.sighted || over ? 1 : 0) - up) * (1 - Math.exp(-16 * dt));
     this.sight.set(m, sight);
     const near = this.near.get(m) ?? { up: 0, down: 0, back: 0, aid: 0, done: 0, reach: 1, bag: 0, item: 0, count: 0, reload: 0 }, patient = u.tending === null ? undefined : world.byId(u.tending), q = 1 - Math.exp(-15 * dt), braced = u.hug !== null && !u.aiming;
-    near.up += ((u.tucked === 'up' ? 1 : 0) - near.up) * q; near.down += ((u.tucked === 'down' ? 1 : 0) - near.down) * q; near.back += ((braced ? 1 : 0) - near.back) * q;
+    near.up += ((u.tucked === 'up' ? 1 : 0) - near.up) * q; near.down += ((u.tucked === 'down' ? 1 : 0) - near.down) * q; near.back += ((braced ? 1 : 0) - near.back) * (1 - Math.exp(-28 * dt));
     // However fast they turn or run at a wall, the weapon is out of the way before the muzzle gets there.
-    if (w && stats && u.state === 'active' && !u.throwing && !u.riding && !u.hug && u.dragging === null && !(u.tucked === null && w.sinceShot < 0.3)) {
+    if (w && stats && u.state === 'active' && !u.rising && !u.throwing && !u.riding && !u.hug && u.dragging === null && !(u.tucked === null && w.sinceShot < 0.3)) {
       const room = world.muzzleRoom(u, yaw, stats.length), need = room < stats.length ? clamp((stats.length - room) / (stats.length - 0.45), 0, 1) ** 0.6 : 0, way = world.tuckWay(u);
       near[way] = Math.max(near[way], need - near[way === 'up' ? 'down' : 'up']);
     }
@@ -344,7 +344,7 @@ export class GameView {
     if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' || u.stocking.item === 'flash' ? u.stocking.item : 'frag'); }
     this.near.set(m, near);
     const a: MarineAnim = {
-      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking != null && u.stocking.item !== 'magazine', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
+      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking != null && u.stocking.item !== 'magazine', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : u.rising > 0 ? 1 : 0, rise: u.rising > 0 && !u.riding ? 1 - u.rising / this.tuning.squad.riseSeconds : 1,
       tuckUp: near.up, tuckDown: near.down, back: near.back, glance: braced ? clamp(wrap(this.heading - yaw), -1.25, 1.25) : 0,
       crouch: dip, sit: u.riding?.sit ?? 0,
       down: u.state !== 'active', aiming: u.aiming, sight, sprinting: u.sprinting,

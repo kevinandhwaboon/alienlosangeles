@@ -149,4 +149,13 @@ describe('taking cover', () => {
     go(1);
     expect([p.hug, Math.abs(p.x - x) < 0.1]).toEqual([null, true]);
   });
+
+  it('is back against the wall within a quarter of a second of letting the aim go', () => {
+    for (const aim of [past(1), { ...past(1), focus: true }]) {
+      const { p, go } = atCorner(1), home = p.x;
+      go(0.6, aim);
+      go(0.25);
+      expect([Math.abs(p.x - home) < 0.06, p.hug?.lean, Math.abs(Math.sin(p.yaw)) < 0.3 && Math.cos(p.yaw) > 0]).toEqual([true, 0, true]);
+    }
+  });
 });

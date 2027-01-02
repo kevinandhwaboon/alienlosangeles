@@ -215,6 +215,20 @@ describe('a Wader facing a crouched Marine', () => {
   });
 });
 
+describe('getting up', () => {
+  it('takes a moment after a revive, for the player and the squad, before anyone moves or shoots', () => {
+    const w = new World({ boxes: [], tuning: createTuning(), seed: 4 }), p = w.spawnPlayer(0, 0, Math.PI, 'carbine');
+    new SquadAI(w);
+    const m = w.spawnMate('gunner', 6, 0, 0), go = (s: number) => { for (let i = 0; i < s * 60; i++) w.step({ ...idleCommand(), moveX: -1, fire: true, aim: { x: 0, z: -20 } }); };
+    for (const u of [p, m]) { w.hurt(u, 1000); w.heal(u); }
+    const at = m.x;
+    go(w.tuning.squad.riseSeconds - 0.1);
+    expect([p.x, p.weapon!.shots, m.x]).toEqual([0, 0, at]);
+    go(0.5);
+    expect([p.x < -0.5, p.weapon!.shots > 0, p.rising, m.rising]).toEqual([true, true, 0, 0]);
+  });
+});
+
 describe('squad ammo', () => {
   const setup = (caches = [{ x: 8, z: 0 }], roles: MateRole[] = ['rifleman', 'gunner']) => {
     const w = new World({ boxes: [], caches, tuning: createTuning(), seed: 4 }); new SquadAI(w);

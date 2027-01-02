@@ -72,7 +72,7 @@ export class SquadAI {
     b.think -= STEP;
     b.flashWait = Math.max(0, b.flashWait - STEP);
     b.crateWait = Math.max(0, b.crateWait - STEP);
-    if (u.stun > 0) { w.move(u, 0, 0, t.acceleration); u.sprinting = u.aiming = u.crouched = false; b.target = null; b.seen = 0; return; }
+    if (u.stun > 0 || u.rising > 0) { w.move(u, 0, 0, t.acceleration); u.sprinting = u.aiming = u.crouched = false; b.target = null; b.seen = 0; return; }
     if (u.throwing) {
       // Feet planted, body turned to the throw.
       w.move(u, 0, 0, t.acceleration);
