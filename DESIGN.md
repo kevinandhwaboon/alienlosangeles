@@ -335,7 +335,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts.
 - Without the breacher, the others can only kick.
 
-**As built.** Its own page at `/extra-innings/`. The squad for a mission is the `roster` in its data file. The squad does 1.3 times its usual damage and the corpsman brings everyone back to 80 health between fights. The commander has more health, is harder to stun and has its health shown at the top. Setting the C4 takes 4.5 s of holding Interact, and the squad runs for second base by itself once it is live.
+**As built.** Its own page at `/extra-innings/`. The squad for a mission is the `roster` in its data file. The squad does 1.3 times its usual damage and the corpsman brings everyone back to 80 health between fights. Every group has one more alien than first built, at the owner's request: four or five behind each door, three or four to a wave during the hold. The commander has more health, is harder to stun and has its health shown at the top. Setting the C4 takes 4.5 s of holding Interact, and the squad runs for second base by itself once it is live.
 
 ### Later missions (concepts)
 

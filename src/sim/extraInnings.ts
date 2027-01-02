@@ -234,7 +234,7 @@ export class ExtraInnings extends Story {
 
   /* 1. The car park and the gates. */
   private lot(): void {
-    if (this.stage === 0 && this.near(places.lotCentre, 22)) { this.stage = 1; this.call('rifleman', 'Two by the burned car. More at the gates behind them.'); }
+    if (this.stage === 0 && this.near(places.lotCentre, 22)) { this.stage = 1; this.call('rifleman', 'Three by the burned car. More at the gates behind them.'); }
     if (this.cleared(this.group)) this.aim('Clear the gates', places.gateCentre);
     if (!this.cleared([...this.group, ...this.gates])) return;
     this.patch();

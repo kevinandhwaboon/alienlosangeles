@@ -193,29 +193,29 @@ export const places = {
   start: extraInnings.playerSpawn as Post,
   ride: { from: { x: 2, z: 157 }, stop: { x: 2, z: 115.6 }, yaw: north },
   /** The lot: one team by the burned car, one at the gates. */
-  lot: [at(-2.6, 101.4, 0.2), at(3.2, 100.6, 0)], gate: [at(-6.4, 84.2, 0), at(0.6, 84, 0), at(7.4, 84.4, 0)],
+  lot: [at(-2.6, 101.4, 0.2), at(3.2, 100.6, 0), at(0.4, 99.6, 0)], gate: [at(-6.4, 84.2, 0), at(0.6, 84, 0), at(7.4, 84.4, 0), at(-2.8, 82.8, 0)],
   lotCentre: { x: 1, z: 101 } as Vec2, gateCentre: { x: 0, z: 84.6 } as Vec2,
   /** Halls: who stands there when somebody first looks in, and who turns up once it gets loud. */
-  concourse: { first: [at(-4, 71, 0), at(4.6, 71.2, 0), at(-14.6, 73.4, 0.9)], late: [at(21, 66.8, -0.8), at(25, 71, west)] },
-  hall: { first: [at(-15.6, 41.4, 0.4), at(-4, 40.8, 0), at(1.8, 44, -0.6)], late: [at(-23.6, 44, east), at(5.6, 38, -0.8)] },
-  tunnel: { first: [at(16.8, 29.4, 1), at(12.6, 31.6, east), at(4.6, 29, east)], late: [at(-3, 31, east)] },
+  concourse: { first: [at(-4, 71, 0), at(4.6, 71.2, 0), at(-14.6, 73.4, 0.9), at(0.4, 68.6, 0)], late: [at(21, 66.8, -0.8), at(25, 71, west), at(23.4, 67.9, -1)] },
+  hall: { first: [at(-15.6, 41.4, 0.4), at(-4, 40.8, 0), at(1.8, 44, -0.6), at(-9.6, 38.1, 0)], late: [at(-23.6, 44, east), at(5.6, 38, -0.8), at(-22.5, 39, 0.9)] },
+  tunnel: { first: [at(16.8, 29.4, 1), at(12.6, 31.6, east), at(5.1, 29, east), at(9.4, 29.6, east)], late: [at(-3, 31, east), at(-3.6, 29.2, east)] },
   /** What might be behind each door. Nobody knows which until it opens. */
   rooms: {
     office: [
-      [at(-16, 57.8, 0), at(-10.6, 55.8, 0.2), at(-13.6, 52.2, 0)],
-      [at(-18.4, 60.6, east), at(-8, 54.6, -0.5), at(-15, 52, 0.2), at(-10.8, 59.6, -0.9)],
-      [at(-13, 56.4, 0), at(-8, 59, west), at(-18.2, 53, 0.6)],
+      [at(-16, 57.8, 0), at(-10.6, 55.8, 0.2), at(-13.6, 52.2, 0), at(-8.2, 59.8, -1)],
+      [at(-18.4, 60.6, east), at(-8, 54.6, -0.5), at(-15, 52, 0.2), at(-10.8, 59.6, -0.9), at(-12.6, 55.6, 0)],
+      [at(-13, 56.4, 0), at(-8, 59, west), at(-18.2, 53, 0.6), at(-17.8, 59.6, 1)],
     ],
     cage: [
-      [at(16.6, 43.8, west), at(21, 41.6, west), at(13, 37.6, -0.8), at(23.6, 47.8, west)],
-      [at(13.4, 46, -2), at(18.6, 42.2, west), at(26.4, 42.4, west), at(21, 39.4, west)],
-      [at(11.2, 37, -0.4), at(11.4, 47.2, -2.6), at(23.4, 42.2, west), at(20, 36, west)],
+      [at(16.6, 43.8, west), at(21, 41.6, west), at(13, 37.6, -0.8), at(23.6, 47.8, west), at(18.4, 37, west)],
+      [at(13.4, 46, -2), at(18.6, 42.2, west), at(26.4, 42.4, west), at(21, 39.4, west), at(12.4, 38, -0.6)],
+      [at(11.2, 37, -0.4), at(11.4, 47.2, -2.6), at(23.4, 42.2, west), at(20, 36, west), at(17.4, 44.6, west)],
     ],
     /** The guards. The commander stands at `throne`. */
     locker: [
-      [at(3, 20.4, 0.6), at(17, 21.6, -0.6), at(13.4, 13.4, 0)],
-      [at(6.8, 20, 0.2), at(17.6, 24, -1.2), at(4.4, 13.8, 0.3)],
-      [at(2, 24, 1.2), at(12.6, 18.4, -0.3), at(17.6, 16.6, -0.5)],
+      [at(3, 20.4, 0.6), at(17, 21.6, -0.6), at(13.4, 13.4, 0), at(5.3, 14.5, 0.2)],
+      [at(6.8, 20, 0.2), at(17.6, 24, -1.2), at(4.4, 13.8, 0.3), at(13.7, 13.9, -0.2)],
+      [at(2, 24, 1.2), at(12.6, 18.4, -0.3), at(17.6, 16.6, -0.5), at(6, 14.4, 0.2)],
     ],
   } as Record<'office' | 'cage' | 'locker', Post[][]>,
   throne: at(9.4, 11.6, 0),
@@ -225,7 +225,7 @@ export const places = {
   exits: [{ x: -9, z: 51 }, { x: 24, z: 35.4 }, { x: 17, z: 10 }] as Vec2[],
   dugout: { x: 17.4, z: 1.4 } as Vec2,
   mound: MOUND,
-  guards: [at(-4.4, -19.4, 0.5), at(4.6, -20, 0.4), at(8.8, -30, 0.6), at(-7.4, -29, 0.6), at(0.4, -27.6, 0.4)],
+  guards: [at(-4.4, -19.4, 0.5), at(4.6, -20, 0.4), at(8.8, -30, 0.6), at(-7.4, -29, 0.6), at(0.4, -27.6, 0.4), at(5.4, -26.4, 0.5)],
   /** Well away from the mound before it goes up. */
   away: { x: 0, z: -37 } as Vec2,
   entries: [{ x: -36, z: -46 }, { x: 36, z: -46 }, { x: -26, z: -66 }, { x: 26, z: -66 }, { x: -18, z: 1.6 }, { x: 18, z: 1.6 }] as Vec2[],
