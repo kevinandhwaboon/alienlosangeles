@@ -197,17 +197,33 @@ describe('winning and losing', () => {
     expect(g.w.squad.map((u) => u.role)).toEqual(['corpsman', 'gunner', 'grenadier', 'marksman']);
     expect([g.m.alive, g.m.lost]).toEqual([8, ['rifleman']]);
   });
-  it('the helicopter lands after three minutes and takes everyone', () => {
-    const g = mission(1, save('field')), { w, m } = g;
+  it('two helicopters land after three minutes and everyone climbs in: civilians, then the squad, then the player', () => {
+    const g = mission(1, save('field')), { w, m } = g, seen: string[] = [];
     w.cheats.noDamage = true;
-    let landed = 0;
+    let landed = 0, shots = 0;
     for (let i = 0; i < 60 * 230 && m.phase === 'play'; i++) {
-      if (i % 20 === 0) wipe(g);
-      if (m.huey.phase === 'down' && !landed) { landed = w.time; put(g, { x: 3, z: -94 }); }
-      w.step({ ...idleCommand(), interact: landed > 0 }); m.step(); w.takeEvents();
+      if (i % 20 === 0 && !landed) wipe(g);
+      for (const u of w.units) if (u.faction === 'marine' && !u.riding) w.heal(u);
+      if (m.landed && !landed) { landed = w.time; put(g, { x: 2, z: -95 }); }
+      if (m.objective === 'Get aboard' && !w.player!.riding) put(g, { x: m.target!.x, z: m.target!.z + 0.5 });
+      w.step({ ...idleCommand(), interact: landed > 0 }); m.step();
+      for (const e of w.takeEvents()) if (e.type === 'shot' && w.crew.some((u) => u.id === e.unit)) shots++;
+      for (const u of w.units) if (u.riding) { const who = u === w.player ? 'player' : u.kind; if (!seen.includes(who)) seen.push(who); }
+      // Nobody in the squad sets off before the last civilian has sat down.
+      if (seen.includes('marine')) expect(w.units.filter((u) => u.kind === 'civilian').every((u) => u.riding?.sit === 1)).toBe(true);
     }
     expect(landed).toBeCloseTo(180, 0);
-    expect([m.phase, m.aboard, w.player]).toEqual(['won', 10, null]);
+    expect([m.phase, m.aboard, seen]).toEqual(['won', 10, ['civilian', 'marine', 'player']]);
+    expect(shots).toBeGreaterThan(20);
+    // Five civilians and half the squad to each, every one on a seat of their own.
+    const riders = w.units.filter((u) => u.riding);
+    expect(riders.length).toBe(16);
+    for (const h of m.hueys) expect(riders.filter((u) => u.kind === 'civilian' && dist(u, h) < 3).length).toBe(5);
+    for (const [i, u] of riders.entries()) for (const o of riders.slice(i + 1)) expect(dist(u, o)).toBeGreaterThan(0.25);
+    const up = m.hueys[0]!.y;
+    run(g, 4);
+    expect(m.hueys[0]!.y).toBeGreaterThan(up + 3);
+    expect(w.player!.riding!.y).toBeGreaterThan(up + 3);
     // Plays more than three minutes of fighting, which a busy machine needs longer for.
   }, 30_000);
 });

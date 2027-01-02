@@ -23,8 +23,8 @@ try {
   const begin = (from: Loadout | Save) => {
     const w = session.restart(Number.isFinite(asked) ? asked : Math.floor(Math.random() * 2 ** 31));
     run = new LastStop(w, session.ai!, session.civilians!, from);
-    session.huey = run.huey;
-    session.view.huey = run.huey;
+    session.hueys = session.view.hueys = run.hueys;
+    session.view.farewell = places.farewell;
     session.ride = session.view.ride = run.ride;
     session.control.reset(w.player!.yaw);
     session.squadHud.mourn(run.lost, w);
@@ -61,13 +61,13 @@ try {
   session.onFrame = (dt) => {
     if (!run) return;
     session.ride = session.view.ride = run.ride;
-    const riding = run.ride?.carrying ?? false;
-    if (session.hud.root.classList.toggle('riding', riding) !== wasRiding) { wasRiding = riding; if (!riding) session.hud.remind(); }
+    const riding = session.world.player?.riding != null;
+    if (session.hud.root.classList.toggle('riding', riding) !== wasRiding) { wasRiding = riding; if (!riding && run.phase === 'play') session.hud.remind(); }
     hud.update(run, dt);
-    session.squadHud.mark(run.phase === 'play' ? run.target : null, run.beat === 'field' && run.target === places.pad ? 'Landing spot' : run.canCall ? 'Safe point' : 'Objective');
+    session.squadHud.mark(run.phase === 'play' ? run.target : null, run.beat === 'field' && run.target === places.landing ? 'Landing spot' : run.canCall ? 'Safe point' : 'Objective');
     session.seekAliens = run.phase === 'play' && run.beat !== 'field';
     session.notice = MissionHud.hint(run.canCall ? run.callPrompt : run.hint, session.input);
-    if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.liftSeconds : t.mission.endSeconds)) return;
+    if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.liftSeconds + t.mission.huey.apart : t.mission.endSeconds)) return;
     shown = session.held = true;
     if (run.phase === 'won') writeSave(null);
     session.input.clearPresses();

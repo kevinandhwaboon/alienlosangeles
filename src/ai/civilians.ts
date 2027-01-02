@@ -19,14 +19,14 @@ export class CivilianAI {
     world.minds.push((w) => this.think(w));
   }
 
-  private group(w: World): Unit[] { return w.units.filter((u) => u.kind === 'civilian' && u.state === 'active'); }
+  private group(w: World): Unit[] { return w.units.filter((u) => u.kind === 'civilian' && u.state === 'active' && !u.riding); }
 
   /** True once everyone still alive has reached the spot. */
   settled(w: World): boolean { return this.group(w).every((u) => !(this.minds.get(u.id)?.path.length)); }
 
-  /** Sends everyone to a spot, each to a place of their own around it. */
-  send(w: World, to: Vec2, spacing = w.tuning.mission.civilians.spacing): void {
-    const t = w.tuning.mission.civilians, group = this.group(w), slots: Vec2[] = [];
+  /** Sends everyone, or only some of them, to a spot, each to a place of their own around it. */
+  send(w: World, to: Vec2, spacing = w.tuning.mission.civilians.spacing, group = this.group(w)): void {
+    const t = w.tuning.mission.civilians, slots: Vec2[] = [];
     this.post = { x: to.x, z: to.z };
     for (let i = 0; i < 160 && slots.length < group.length; i++) {
       const a = i * 2.39996, r = spacing * Math.sqrt(i), s = { x: to.x + Math.sin(a) * r, z: to.z + Math.cos(a) * r };

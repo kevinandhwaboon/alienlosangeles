@@ -7,7 +7,16 @@
     "holdSeconds": 180, "firstWave": 12, "waveEvery": 20, "waveEveryLast": 13, "group": 2, "groupLast": 4, "alive": 5, "aliveLast": 9,
     "shootersLast": 4, "tempoLast": 1.25, "loadingAlive": 4, "loadingEvery": 16
   },
-  "huey": { "flySeconds": 13, "from": { "x": 46, "z": 60 }, "height": 20, "landSeconds": 5, "liftSeconds": 5, "washSeconds": 2.5, "washSpeed": 1.6, "doorReach": 1.5, "boardWithin": 4.2, "loadCallWithin": 9 },
+  "huey": {
+    "flySeconds": 13, "from": { "x": 46, "z": 60 }, "height": 20, "landSeconds": 5, "liftSeconds": 5, "apart": 1.1, "washSeconds": 2.5, "washSpeed": 1.6, "washWidth": 1.8,
+    "size": { "nose": 3.1, "cabin": 3, "tail": 9.6, "w": 2.2, "boom": 0.7, "h": 2.4 },
+    "doorStep": 1.75, "doorFwd": -0.4, "doorReach": 1.5, "sill": 0.92, "floor": 0.95, "sillSeat": 0.5,
+    "runSpeed": 4, "cabinSpeed": 2.6, "stepSeconds": 0.45, "turnSeconds": 0.25, "sitSeconds": 0.3, "boardEvery": 0.6,
+    "seats": [{ "side": 0.42, "fwd": -1.3 }, { "side": 0, "fwd": -1.3 }, { "side": 0.3, "fwd": 0.55 }, { "side": -0.3, "fwd": 0.55 }, { "side": -0.42, "fwd": -1.3 }],
+    "sills": [0, -0.6, 0.6, -1.2],
+    "squadWithin": 14, "runWithin": 13, "squadPatience": 5, "boardWithin": 4.2,
+    "gunner": { "side": 1.45, "fwd": -1.95, "arcDeg": 70, "range": 30, "turnDegPerSecond": 150, "burst": 12, "pause": 0.9, "ceiling": 9 }
+  },
   "ride": {
     "speed": 10, "brake": 4.6, "reverse": 7, "pull": 3, "size": { "w": 2.3, "d": 4.9, "h": 1.9 },
     "cab": { "side": -0.55, "fwd": 0.02, "y": 0.4 }, "cabAt": 0.5, "cabExit": 1.75,

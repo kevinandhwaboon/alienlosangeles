@@ -76,7 +76,7 @@ export class MissionHud {
     this.top.hidden = m.phase !== 'play' || !m.objective;
     this.top.classList.toggle('fresh', this.fresh > 0);
     set(this.title, m.objective);
-    const holding = m.hold !== null && m.huey.phase !== 'down';
+    const holding = m.hold !== null && !m.landed;
     this.timer.hidden = !holding;
     if (holding) set(this.timer, clock(Math.ceil(m.hold!)));
     const out = m.beat === 'walk' || m.beat === 'field';
@@ -92,7 +92,7 @@ export class MissionHud {
     const save = m.save;
     this.sheet.replaceChildren(
       h('h2', {}, won ? (all ? 'Everyone made it out' : `${m.alive} of 10 made it out`) : 'Mission failed'),
-      h('p', {}, won ? (m.lost.length ? 'The bus is empty and the helicopter is away.' : 'The bus is empty, the helicopter is away, and your whole squad is on it.')
+      h('p', {}, won ? (m.lost.length ? 'The bus is empty and the helicopters are away.' : 'The bus is empty, the helicopters are away, and your whole squad is on them.')
         : m.failure === 'civilians' ? 'Too many civilians were lost.' : 'You went down and there was no corpsman to reach you.'),
       h('dl.ended-stats', {}, ...stat('Civilians', `${m.alive} of 10`), ...stat('Squad lost', m.lost.length ? m.lost.map((r) => names[r]!.name).join(', ') : 'None'), ...stat('Waders killed', String(m.kills)), ...stat('Time', clock(m.seconds)), ...(tries ? stat('Retries', String(tries)) : [])),
       ...(won ? [] : [h('button', { onclick: () => { if (save) this.go.resume(save); else this.showBriefing(); } }, save ? `Retry from ${PLACE[save.at]}` : 'Try again')]),
