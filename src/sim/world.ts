@@ -75,7 +75,7 @@ export class World {
       id: this.nextId++, kind, role, faction: kind === 'wader' ? 'alien' : kind,
       x: p.x, z: p.z, yaw, px: p.x, pz: p.z, pyaw: yaw, vx: 0, vz: 0,
       radius: s.radius, health: s.health, maxHealth: s.health,
-      state: 'active', stateTime: 0, sinceDamage: Infinity,
+      state: 'active', stateTime: 0, rising: 0, sinceDamage: Infinity,
       frozen: false, aiming: false, sighted: false, steady: false, sprinting: false, tucked: null, hug: null, travel: 0,
       weapon: weapon ? this.freshWeapon(weapon) : null,
       pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
@@ -140,7 +140,7 @@ export class World {
     this.called = false;
     for (const u of this.units) {
       u.px = u.x; u.pz = u.z; u.pyaw = u.yaw;
-      u.stateTime += STEP; u.sinceDamage += STEP;
+      u.stateTime += STEP; u.sinceDamage += STEP; u.rising = Math.max(0, u.rising - STEP);
       if (u.weapon) this.tickWeapon(u.weapon, u);
       u.tending = null;
       u.stun = Math.max(0, u.stun - STEP);
@@ -182,6 +182,7 @@ export class World {
     }
     if (c.order) this.order(p, c.order);
     if (c.ability) this.ask(p, c.ability.role, c.ability.at);
+    if (p.rising > 0) { p.vx = p.vz = 0; p.sprinting = p.aiming = p.crouched = false; return; }
     if (load) return this.drag(p, load, c);
     if (p.stun > 0) c = { ...c, fire: false, focus: false, sprint: false, hold: p.throwing?.letGo === false ? c.hold : null, tend: false, reload: false };
 
@@ -206,12 +207,14 @@ export class World {
     p.hug = hug ?? (rested && len >= 0.5 && !p.stun ? takeCover(p, mx, mz, this.boxes, this.tuning) : null);
     if (p.hug && calledOff(p.hug, len, this.tuning)) { p.hug = null; this.rested = false; }
     if (p.hug) {
-      const h = p.hug, aim = pointing ? yawOf(ax, az) : p.yaw, busy = c.fire || c.focus || p.throwing !== null;
-      h.engaged = busy ? this.tuning.units.cover.engageSeconds : Math.max(0, h.engaged - STEP);
+      const h = p.hug, aim = pointing ? yawOf(ax, az) : p.yaw, busy = c.fire || c.focus || p.throwing !== null, hold = this.tuning.units.cover;
+      // Leant out, the aim alone keeps them there, so letting it go brings them straight back. A single shot holds a little longer.
+      const stay = !busy ? 0 : !h.lean ? hold.engageSeconds : c.fire || p.throwing ? hold.shotSeconds : hold.peekSeconds;
+      h.engaged = stay || Math.max(0, Math.min(h.engaged, h.lean && !busy ? hold.shotSeconds : Infinity) - STEP);
       const into = -(Math.sin(aim) * h.nx + Math.cos(aim) * h.nz) > 0.1;
       const v = slide(p, h, mx, mz, c.sprint && !busy, { past: h.engaged > 0 && into, peek: c.point && into, x: Math.sin(aim), z: Math.cos(aim) }, this.boxes, this.tuning);
       if (h.lean && c.point) h.engaged = Math.max(h.engaged, this.tuning.units.cover.peekSeconds);
-      if (v) this.move(p, v.x, v.z, t.acceleration); else p.hug = null;
+      if (v) this.move(p, v.x, v.z, v.back ? hold.returnAcceleration : t.acceleration); else p.hug = null;
     }
     const h = p.hug;
     // Firing always beats sprinting, so the trigger never feels dead.
@@ -222,7 +225,7 @@ export class World {
     // In cover the back goes to the wall, until there is something to shoot and a way to shoot it.
     const aim = pointing ? yawOf(ax, az) : p.yaw, faced = !h || (h.engaged > 0 && (h.low || h.lean !== 0 || Math.sin(aim) * h.nx + Math.cos(aim) * h.nz > -0.1));
     const want = p.sprinting ? yawOf(mx, mz) : faced ? aim : yawOf(h.nx, h.nz);
-    p.yaw = turnToward(p.yaw, want, rad(t.turnDegPerSecond) * STEP);
+    p.yaw = turnToward(p.yaw, want, rad(faced ? t.turnDegPerSecond : this.tuning.units.cover.returnTurnDegPerSecond) * STEP);
     p.aiming = !p.sprinting && faced;
     p.sighted = c.focus && faced && !p.throwing;
     p.steady = (c.crouch || h?.low === true) && !p.sprinting && !p.throwing;
@@ -353,7 +356,7 @@ export class World {
     const say = (who: Unit | undefined, text: string) => { if (who) this.events.push({ type: 'bark', unit: who.id, text }); };
     if (!able) return say(this.squad.filter((o) => o.state === 'active').sort((x, y) => dist(x, p) - dist(y, p))[0], `No ${this.tuning.squad.roles[role].name.toLowerCase()}`);
     const s = able.skill!;
-    if (s.task || able.throwing || able.stun > 0) return say(able, 'Busy!');
+    if (s.task || able.throwing || able.stun > 0 || able.rising > 0) return say(able, 'Busy!');
     if (s.uses <= 0) return say(able, "I'm out!");
     if (role === 'gunner' && able.weapon!.ammo + able.weapon!.reserve <= 0) return say(able, "I'm out!");
     if (s.wait > 0) return say(able, `${Math.ceil(s.wait)} seconds!`);
@@ -392,7 +395,7 @@ export class World {
 
   /** The casualty the player is pulling: interact held near one, and walking. */
   private dragLoad(p: Unit, c: PlayerCommand): Unit | null {
-    if (!c.tend || p.state !== 'active' || p.stun > 0) return null;
+    if (!c.tend || p.state !== 'active' || p.stun > 0 || p.rising > 0) return null;
     if (p.dragging !== null) { const u = this.byId(p.dragging); return u?.state === 'down' ? u : null; }
     return Math.hypot(c.moveX, c.moveZ) >= this.tuning.squad.dragFromStick ? this.casualtyNear(p) : null;
   }
@@ -498,7 +501,7 @@ export class World {
   /** Which way a Marine points the weapon when it does not fit in front of them. */
   private tuck(u: Unit): 'up' | 'down' | null {
     const w = u.weapon;
-    if (!w || u.state !== 'active' || u.throwing || u.riding || u.dragging !== null) return null;
+    if (!w || u.state !== 'active' || u.rising > 0 || u.throwing || u.riding || u.dragging !== null) return null;
     if (u.hug && !u.aiming) return 'up';
     const reach = this.tuning.weapons[w.id].length + (u.tucked && w.sinceShot > 0.2 ? this.tuning.units.cover.tuckSlack : 0), room = this.muzzleRoom(u, u.yaw, reach);
     return room < reach && !this.facing(u, u.yaw, room) && !(w.sinceShot < 0.2 && !this.cramped(u, u.yaw, reach)) ? this.tuckWay(u) : null;
@@ -758,7 +761,7 @@ export class World {
     if (u.weapon) u.weapon.reload = 0;
     u.throwing = null;
     if (u.slung) this.letGo(u);
-    u.stun = 0;
+    u.stun = u.rising = 0;
     u.bleed = this.tuning.squad.bleedSeconds; u.revive = 0; u.tendedBy = null;
     this.events.push({ type: u.state === 'down' ? 'down' : 'death', unit: u.id });
   }
@@ -767,6 +770,7 @@ export class World {
     u.health = u.maxHealth;
     if (u.state === 'active') return;
     u.state = 'active'; u.stateTime = 0;
+    u.rising = this.tuning.squad.riseSeconds;
   }
 
   /* ---------- frags and supplies ---------- */
@@ -791,7 +795,7 @@ export class World {
 
   /** Reaches for a grenade. It is not spent until it leaves the hand. */
   startThrow(u: Unit, kind: ThrowKind): boolean {
-    if (u.pouch[kind] <= 0 || u.throwing || u.state !== 'active' || u.stun > 0) return false;
+    if (u.pouch[kind] <= 0 || u.throwing || u.state !== 'active' || u.stun > 0 || u.rising > 0) return false;
     u.throwing = { kind, time: 0, swing: -1, held: 0, letGo: false, released: false, yaw: u.yaw, reach: null };
     return true;
   }

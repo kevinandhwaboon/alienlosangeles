@@ -31,7 +31,7 @@ export function takeCover(at: Vec2, mx: number, mz: number, boxes: readonly Box[
 }
 
 /** The velocity that keeps a unit against its cover, slides it along and leans it out. Null once it has stepped away. */
-export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, shoot: { past: boolean; peek: boolean; x: number; z: number }, boxes: readonly Box[], t: Tuning): Vec2 | null {
+export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, shoot: { past: boolean; peek: boolean; x: number; z: number }, boxes: readonly Box[], t: Tuning): (Vec2 & { back: boolean }) | null {
   const c = t.units.cover, away = mx * h.nx + mz * h.nz, push = h.nx ? mz : mx;
   h.out = away > 0.4 ? h.out + STEP : 0;
   if (h.out > c.leaveSeconds || (sprint && Math.hypot(mx, mz) > 0.3 && away > -0.5)) return null;
@@ -54,9 +54,9 @@ export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, 
   const wanted = shoot.past || (shoot.peek && aimed * side > -c.peekBack);
   h.lean = !h.low && wanted && (h.lean !== 0 || (near && open())) ? side : 0;
 
-  let v = push * c.slideSpeed;
+  let v = push * c.slideSpeed, back = false;
   if (h.lean) v = clamp((spot - a) * 12, -c.leanSpeed, c.leanSpeed);
-  else if (a < first - 0.02 || a > last + 0.02) v = clamp((clamp(a, first, last) - a) * 12, -c.leanSpeed, c.leanSpeed);
+  else if (a < first - 0.02 || a > last + 0.02) { v = clamp((clamp(a, first, last) - a) * c.returnGain, -c.returnSpeed, c.returnSpeed); back = true; }
   const way = Math.sign(push), stuck = !h.lean && Math.abs(push) > 0.5 && (way > 0 ? a >= last - 0.02 : a <= first + 0.02);
   if (stuck) {
     const on = next(way);
@@ -64,7 +64,7 @@ export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, 
     else { v = 0; h.past += STEP; if (h.past > c.edgeSeconds) return null; }
   } else h.past = 0;
   const hold = clamp((u.radius + 0.01 - gapTo(h, u)) * 12, -c.leanSpeed, c.leanSpeed);
-  return h.nx ? { x: hold * h.nx, z: v } : { x: v, z: hold * h.nz };
+  return h.nx ? { x: hold * h.nx, z: v, back } : { x: v, z: hold * h.nz, back };
 }
 
 /** Keeps track of a lean. True when the left stick calls it off: the unit is then out of cover for good. */
