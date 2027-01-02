@@ -3,7 +3,7 @@ import { assistAim } from '../core/aim';
 import { SKILLS, type Input, type Skill } from '../core/input';
 import { clamp, dist, lerp, lerpAngle, rad, wrap, yawOf, type Vec2 } from '../core/math';
 import { rayCircle, rayWalls } from '../sim/collision';
-import { from, refusal } from '../sim/breach';
+import { from, refusal } from '../sim/doors';
 import type { Door, Entry, MateRole, OrderRequest, PlayerCommand, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 

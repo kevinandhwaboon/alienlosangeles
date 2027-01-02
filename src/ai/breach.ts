@@ -1,6 +1,6 @@
 import { STEP } from '../core/loop';
 import { dist, rad, turnToward, yawOf, type Vec2 } from '../core/math';
-import { stance, workOf } from '../sim/breach';
+import { stance, workOf } from '../sim/doors';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import type { Nav } from './nav';

@@ -3,6 +3,7 @@ import { clamp, dist, lerp, yawOf, type Vec2 } from '../core/math';
 import { grounds, spots, stops, type Ground } from '../levels/highTide';
 import type { Post } from '../levels/types';
 import { Arrivals } from './arrivals';
+import { Breach } from './breach';
 import { Breakwater } from './breakwater';
 import { muster, pack, unpack, type Loadout, type SquadSave } from './checkpoint';
 import { Mortar } from './mortar';
@@ -10,6 +11,7 @@ import { Ride } from './ride';
 import { Story, type Hint } from './story';
 import type { Horde } from './survival';
 import { Train } from './train';
+import type { OtherTeam } from '../ai/squad';
 import type { SquadOrders, Unit } from './types';
 import { entryFor } from './view';
 import type { World } from './world';
@@ -32,10 +34,12 @@ export interface Cast {
   /** Walks the train operator about. */
   walker: Shepherd;
   /** Hands the other fire team to someone who runs it, with orders of its own. */
-  lead(orders: SquadOrders): void;
+  lead(team: OtherTeam): void;
 }
 
 const COMMAND = 'Command', BRAVO = 'Bravo Team Leader', DRIVER = 'Humvee driver', TEO = 'Teo, train operator';
+/** The one by the cab. */
+const FRONT_DOOR = 3;
 const ally = (at: Vec2): SquadOrders => ({ type: 'hold', at: { x: at.x, z: at.z }, focus: null, revive: null, number: 1 });
 
 /**
@@ -72,6 +76,10 @@ export class HighTide extends Story {
   wave = 0;
   private readonly arrivals: Arrivals;
   private allies: Unit[] = [];
+  /** What the other team is up to. Its own leader decides, not the player. */
+  private bravo: SquadOrders | null = null;
+  private shift = 0;
+  private breach: Breach | null = null;
   private readonly downFor = new Map<Unit, number>();
   private stage = 0;
   private time = 0;
@@ -175,6 +183,7 @@ export class HighTide extends Story {
     for (const m of this.mortars) m.step();
     this.breakwater?.step();
     this.train?.step();
+    this.breach?.step();
     this.stand();
     if (this.beat === 'drive' && this.driveIn()) return;
     this.ride?.step();
@@ -218,6 +227,18 @@ export class HighTide extends Story {
       u.bleed = Math.max(u.bleed, 5);
       if (s > t.upAfter) this.w.heal(u);
     }
+    this.lead();
+  }
+  /** Bravo's leader moves the team between its own positions, to whichever is nearest the aliens on its side of the beach. */
+  private lead(): void {
+    const o = this.bravo;
+    if (!o || (this.shift -= STEP) > 0) return;
+    this.shift = this.w.tuning.hightide.allies.shiftEvery;
+    const s = spots.beach, home = s.alliesAt, foe = this.walkers.filter((u) => !u.riding).sort((a, b) => dist(a, home) - dist(b, home))[0];
+    const to = foe && this.beat === 'hold' ? [...s.alliesWays].sort((a, b) => dist(a, foe) - dist(b, foe))[0]! : home;
+    if (dist(to, o.at!) < 0.5) return;
+    o.at = { x: to.x, z: to.z };
+    o.number++;
   }
   /** Someone calls out the first shell of every mortar. */
   private shells(): void {
@@ -238,7 +259,7 @@ export class HighTide extends Story {
     } else this.ride = new Ride(w, s.ride, true);
     if (at !== 'retreat') {
       this.allies = (['leader', 'gunner', 'rifleman', 'corpsman'] as const).map((role, i) => { const p = s.allies[i]!; return w.spawnAlly(role, p.x, p.z, p.yaw); });
-      this.cast.lead(ally(s.alliesAt));
+      this.cast.lead({ orders: (this.bravo = ally(s.alliesAt)), watch: -Math.PI / 2 });
     }
     if (at === 'hold') return this.startHold();
     if (at === 'retreat') { this.breakwater = new Breakwater(w, s.breakwater, [], true); return this.startRetreat(); }
@@ -317,6 +338,7 @@ export class HighTide extends Story {
     if (this.wave === 1) this.say(BRAVO, "That's the first lot. Top up at the crates. There will be more.");
     if (!last) return;
     this.start('vehicle');
+    this.shift = 0;
     this.say(BRAVO, "I think that's all of them. Alpha, come back up to the sandbags. Good shooting.");
   }
 
@@ -429,23 +451,32 @@ export class HighTide extends Story {
   private startStation(): void {
     this.start('station');
     this.pace(this.w.tuning.hightide.stations.bergamot);
-    this.cab = spots.colorado.cab;
+    this.cab = this.train!.doorway(FRONT_DOOR);
     this.think = 0;
-    this.say(TEO, "There she is. Give me a minute with the breakers. And please don't let them scratch my train.");
+    this.train!.open(FRONT_DOOR);
+    this.say(TEO, "There she is. I'll crank the front door and get in the cab. Waking her up cold takes a minute.");
   }
   private station(): void {
     const t = this.w.tuning.hightide.power, s = spots.colorado;
-    if (this.stage === 0) {
+    const tr = this.train!, o = this.operator!;
+    if (this.stage < 2) {
       this.aim('Get to the platform', s.platform);
-      if (!this.near(s.platform, 12)) return;
-      this.stage = 1;
+      if (this.stage === 0) { if (!this.near(s.platform, 12)) return; this.stage = 1; this.time = 0; }
+      // Into the cab first. The door is shut behind him.
+      if (!o.riding) { if (tr.ready && (dist(o, this.cab!) < 1.2 || this.time > t.boardAfter)) tr.board(o); return; }
+      if (!tr.settled) return;
+      tr.shut();
+      this.stage = 2; this.time = 0;
       this.hold = t.seconds;
-      this.gap = 3;
+      this.gap = t.shot.seconds;
+      this.say(TEO, "I'm in. Breakers, batteries, brakes. Keep them off my train!");
       this.say(COMMAND, "Alpha, there's a base at Expo Park, by the university. It sits right on the E Line. Get there.");
     }
     this.aim('Hold the platform while the train powers up', this.near(s.platform, 14) ? null : s.platform);
     const before = this.hold!;
     this.hold = Math.max(0, before - STEP);
+    const done = 1 - this.hold / t.seconds;
+    this.note = done < 0.3 ? 'The operator is closing the breakers' : done < 0.5 ? 'The operator is charging the batteries' : done < 0.8 ? 'Lights on, testing the brakes' : 'Nearly there';
     this.gap -= STEP;
     if (this.gap <= 0 && this.hold > 8) { this.gap = t.groupEvery; this.arrive(Math.min(t.group, t.alive - this.foes.length), s.entries, s.platform); }
     if (before > 25 && this.hold <= 25) this.say(TEO, 'Lights are on. Doors in a few seconds.');
@@ -458,15 +489,22 @@ export class HighTide extends Story {
 
   private arrival(): void {
     const { w } = this;
-    this.train = new Train(w, stops[this.ground as 'bergamot'], true);
+    const last = this.ground === 'usc', b = w.tuning.hightide.breach;
+    this.train = new Train(w, stops[this.ground as 'bergamot'], true, last ? b : undefined);
     this.meet(w.player!);
     this.train.carry([w.player!, ...w.squad, this.operator!]);
     this.start('arrive');
     this.hint = '{interact}: skip ahead';
-    if (this.ground === 'usc') {
-      spots.usc.guards.forEach((g, i) => this.allies.push(w.spawnAlly((['gunner', 'rifleman', 'corpsman', 'rifleman'] as const)[i]!, g.x, g.z, g.yaw)));
+    if (last) {
+      const { guards } = spots.usc;
+      guards.forEach((g, i) => this.allies.push(w.spawnAlly((['gunner', 'rifleman', 'leader', 'rifleman'] as const)[i % 4]!, g.x, g.z, g.yaw)));
+      this.cast.lead({ orders: ally(spots.usc.gate), watch: Math.PI, posts: guards });
+      this.pace(w.tuning.hightide.base);
+      this.breach = new Breach(w, this.train, this.place(Array.from({ length: b.aliens }, () => ({ x: this.train!.x, z: this.train!.z, yaw: Math.PI / 2 })), true));
       this.parked.push(...spots.usc.parked);
-      this.say(TEO, "Expo Park, U.S.C. Would you look at that. I've never been so happy to see a wall.");
+      this.say(TEO, "Expo Park, coming up. What's hitting my train?");
+      this.call('gunner', "Contact rear! They're in the second car!");
+      this.say(COMMAND, 'All posts, hostiles aboard that train. Let Alpha get clear of the doors, then open up.');
       return;
     }
     this.root = { ...spots[this.ground as 'bergamot'].root, grown: 1 };
@@ -483,7 +521,7 @@ export class HighTide extends Story {
   private pullIn(): void {
     const tr = this.train!;
     if (this.stage === 0) {
-      if (this.w.called) tr.hurry();
+      if (this.w.called) { tr.hurry(); this.breach?.finish(); }
       if (tr.moving) return;
       this.stage = 1; this.time = 0;
       this.hint = null;
@@ -493,6 +531,7 @@ export class HighTide extends Story {
       if (tr.doors < 1) return;
       this.stage = 2;
       tr.letOut();
+      this.breach?.letOut();
     }
     if (this.w.player!.riding) return;
     if (this.ground === 'usc') return this.startBase();
@@ -572,10 +611,27 @@ export class HighTide extends Story {
 
   private startBase(): void {
     this.start('base');
-    this.aim('Walk your squad into the base', spots.usc.gate);
-    this.say(COMMAND, 'Welcome to Expo Park, Alpha. Come inside the wire.');
+    this.aim('Get behind the sandbags', spots.usc.gate);
+    const t = this.w.tuning.hightide.base, first = this.w.squad.find((u) => u.state === 'active');
+    this.queue = [...t.late];
+    this.gap = t.firstWait;
+    if (first) this.w.emit({ type: 'bark', unit: first.id, text: 'Everybody off! Get to the sandbags!' });
   }
+  /** The base fights its own fight. The squad only has to get to it, and help. */
   private base(): void {
+    const t = this.w.tuning.hightide.base, inside = this.near(spots.usc.gate, 7);
+    this.gap -= STEP;
+    if (this.queue.length && this.gap <= 0 && this.foes.length + this.queue[0]! <= t.alive) {
+      this.gap = t.every;
+      this.arrive(this.queue.shift()!, spots.usc.entries, spots.usc.gate);
+      if (this.stage === 0) { this.stage = 1; this.say(COMMAND, 'More of them, following the tracks. All posts, keep firing.'); }
+    }
+    const { foes } = this, p = this.w.player!;
+    // Whoever is left and hiding is pointed out.
+    if (!this.queue.length && this.breach!.empty && foes.length && foes.length <= t.last && inside) return this.aim('Finish off the last of them', foes.reduce((a, b) => (dist(a, p) < dist(b, p) ? a : b)));
+    if (this.queue.length || foes.length || !this.breach!.empty) return this.aim(inside ? 'Hold the line with the base' : 'Get behind the sandbags', inside ? null : spots.usc.gate);
+    if (this.stage < 2) { this.stage = 2; this.w.emit({ type: 'waveClear', wave: 1 }); this.say(COMMAND, 'Cease fire, cease fire. Welcome to Expo Park, Alpha. Come inside the wire.'); }
+    this.aim('Walk your squad into the base', spots.usc.gate);
     if (!this.near(spots.usc.gate, this.w.tuning.hightide.walkIn)) return;
     this.phase = 'won';
     this.lines.length = 0;
@@ -586,6 +642,9 @@ export class HighTide extends Story {
   /** The train has power. */
   get lit(): boolean { return this.ground !== 'colorado' || this.beat === 'board' || (this.beat === 'station' && this.hold !== null && this.hold <= 25); }
 
+  /** How far along the start-up is, 0 to 1, for the lamps on the panel. */
+  get power(): number { return this.ground !== 'colorado' || this.beat === 'board' ? 1 : this.beat === 'station' && this.hold !== null ? 1 - this.hold / this.w.tuning.hightide.power.seconds : 0; }
+
   /** Where the camera should be instead of over the player. */
   get shot(): { x: number; z: number; distance: number; pitchDeg: number } | null {
     const t = this.w.tuning.hightide;
@@ -593,6 +652,12 @@ export class HighTide extends Story {
       const k = clamp(this.clock / t.opening.seconds, 0, 1);
       return { x: lerp(t.opening.from.x, t.opening.to.x, k), z: lerp(t.opening.from.z, t.opening.to.z, k), distance: t.opening.distance, pitchDeg: t.opening.pitchDeg };
     }
+    const tr = this.train;
+    // The first look at the operator in the cab, before anything arrives.
+    if (tr && this.beat === 'station' && this.stage === 2 && this.time < t.power.shot.seconds) return { ...t.power.shot, x: tr.x + t.train.cab - 1, z: tr.z + 0.6 };
+    // The back of the train, and then along with them as they run through it.
+    const s = t.breach.shot;
+    if (tr?.moving && this.breach && this.breach.time > s.from && this.breach.time < s.to) return { x: tr.x - (t.train.car.length + t.train.car.gap) - t.train.car.length / 2 + s.ahead * clamp(this.breach.time - 2, 0, 2), z: tr.z, distance: s.distance, pitchDeg: s.pitchDeg };
     const b = this.breakwater;
     if (!this.watching || !b) return null;
     return { x: (b.x + spots.beach.alliesAt.x * 1.4) / 2.4, z: (b.z + spots.beach.alliesAt.z * 0.8) / 1.8, ...t.breakwater.shot };

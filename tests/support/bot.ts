@@ -22,7 +22,7 @@ export const mission = (seed = 1, start: Loadout | Save = { weapon: 'carbine', e
 export const tide = (seed = 1, start: Loadout | TideSave = { weapon: 'carbine', extra: 'ammo', onFoot: true }) => {
   const level = grounds[groundOf(start)], w = new World({ boxes: levelBoxes(level), caches: level.caches, keepClear: level.keepClear, tuning: createTuning(), seed });
   const ai = new WaderAI(w, level.half), squadAi = new SquadAI(w, level.half), civ = new CivilianAI(w, level.half);
-  const m = new HighTide(w, { horde: ai, walker: civ, lead: (orders) => { new SquadAI(w, level.half, { nav: squadAi.nav, orders }); } }, start);
+  const m = new HighTide(w, { horde: ai, walker: civ, lead: (team) => { new SquadAI(w, level.half, { nav: squadAi.nav, ...team }); } }, start);
   return { w, ai, squadAi, civ, m };
 };
 export const innings = (seed = 1, start: Loadout | InningsSave = { weapon: 'carbine', extra: 'ammo', onFoot: true }) => {

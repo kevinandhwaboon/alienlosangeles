@@ -1,5 +1,5 @@
 import { PROMPTS, type Input } from '../core/input';
-import { options } from '../sim/breach';
+import { options } from '../sim/doors';
 import type { Door, Entry } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';

@@ -184,7 +184,7 @@ export interface Unit {
   dragging: number | null;
   slung: WeaponState | null;
   /** In or on a vehicle, which moves them. Height of their boots now and one step ago, and how far down they sit, 0 to 1. */
-  riding: { y: number; py: number; sit: number } | null;
+  riding: { y: number; py: number; sit: number; /** At the controls of a train, hands on the panel. */ work?: boolean } | null;
   /** One of another fire team. They fight on the same side, but take no orders from the player. */
   ally: boolean;
   /** Working a mortar. Whoever runs the weapon moves this one, not the usual mind. */
@@ -342,6 +342,8 @@ export type SimEvent =
   | { type: 'lance'; x: number; y: number; z: number; toX: number; toZ: number }
   /** An alien breaks the surface. */
   | { type: 'splash'; x: number; z: number }
+  /** Aliens throw themselves at the back of the train, and then they are in. */
+  | { type: 'slam' | 'breach'; x: number; z: number }
   | { type: 'charge'; unit: number }
   | { type: 'bolt'; unit: number }
   | { type: 'boltHit'; x: number; z: number; dirX: number; dirZ: number; unit: number | null }

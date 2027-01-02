@@ -197,7 +197,7 @@ export class Session {
       case 'wall': return s.wall();
       case 'explosion': return s.explosion();
       case 'doorHit': return s.doorHit(e.way === 'hammer', e.gave);
-      case 'doorBlast': return s.breach();
+      case 'doorBlast': return s.doorBlast();
       case 'count': return s.count(e.left === 1);
       case 'death': return s.death();
       case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(w.id, this.tuning.weapons[w.id].reloadSeconds, e.unit, this.place(e.unit)) : undefined; }
@@ -222,6 +222,8 @@ export class Session {
       case 'lanceCharge': return s.lanceCharge(e.seconds);
       case 'lance': return s.lance();
       case 'splash': return s.splash();
+      case 'slam': return s.slam();
+      case 'breach': return s.breach();
       case 'wave': return s.wave();
       case 'waveClear': return s.waveClear();
       case 'down': case 'lost': return s.down();

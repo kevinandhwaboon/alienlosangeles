@@ -4,7 +4,7 @@ import { STEP } from '../core/loop';
 import type { Tuning, WeaponId } from '../data';
 import { armorZone, incomingAngleDeg, type ArmorZone } from './armor';
 import { rayBox, rayCircle, rayWalls, resolveCircle, type Box } from './collision';
-import { ask as askBreach, begin as beginBreach, cancel as cancelBreach, go as goBreach, hang, onPlayer, reachPast, step as stepBreach } from './breach';
+import { ask as askBreach, begin as beginBreach, cancel as cancelBreach, go as goBreach, hang, onPlayer, reachPast, step as stepBreach } from './doors';
 import { calledOff, leantOut, slide, takeCover } from './hug';
 import type { DoorPlan } from '../levels/types';
 import type { Blast, Bolt, Breach, Cloud, Door, Frag, MateRole, OrderRequest, PlayerCommand, Role, SimEvent, Site, SquadOrders, Stocking, ThrowKind, Unit, UnitKind, WeaponState } from './types';

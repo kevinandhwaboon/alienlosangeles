@@ -2,7 +2,7 @@ import { STEP } from '../core/loop';
 import { clamp, dist, lerp, yawOf, type Vec2 } from '../core/math';
 import { extraInnings, places } from '../levels/extraInnings';
 import type { Post } from '../levels/types';
-import { open } from './breach';
+import { open } from './doors';
 import { muster, pack, unpack, type Loadout, type SquadSave } from './checkpoint';
 import { Huey } from './huey';
 import { Ride } from './ride';

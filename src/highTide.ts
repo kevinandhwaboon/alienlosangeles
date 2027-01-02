@@ -41,7 +41,7 @@ try {
     const level = grounds[groundOf(from)], w = session.enter(level, Number.isFinite(asked) ? asked : Math.floor(Math.random() * 2 ** 31));
     run = new HighTide(w, {
       horde: session.ai!, walker: session.civilians!,
-      lead: (orders) => { new SquadAI(w, level.half, { nav: session.squadAi!.nav, orders }); },
+      lead: (team) => { new SquadAI(w, level.half, { nav: session.squadAi!.nav, ...team }); },
     }, from);
     session.view.tide = run;
     session.view.humvee.park(run.parked);
@@ -67,7 +67,7 @@ try {
   session.pause.extra.append(restart, h('button', { onclick: () => hud.showBriefing() }, 'Restart mission'));
 
   // The pier waits behind the briefing.
-  session.view.tide = { mortars: [], breakwater: null, train: null, lit: false, root: null, jammed: false, shot: { ...t.hightide.opening.to, distance: t.hightide.opening.distance, pitchDeg: t.hightide.opening.pitchDeg } };
+  session.view.tide = { mortars: [], breakwater: null, train: null, lit: false, power: 0, root: null, jammed: false, shot: { ...t.hightide.opening.to, distance: t.hightide.opening.distance, pitchDeg: t.hightide.opening.pitchDeg } };
   const { playerSpawn } = grounds.beach;
   session.world.spawnPlayer(playerSpawn.x, playerSpawn.z, playerSpawn.yaw, 'carbine');
   session.world.spawnSquad(playerSpawn, playerSpawn.yaw);

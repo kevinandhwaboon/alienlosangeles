@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dist, type Vec2 } from '../../src/core/math';
 import { places } from '../../src/levels/extraInnings';
-import { begin, from, opener, options } from '../../src/sim/breach';
+import { begin, from, opener, options } from '../../src/sim/doors';
 import type { Checkpoint, Save } from '../../src/sim/extraInnings';
 import { idleCommand, type Entry, type PlayerCommand } from '../../src/sim/types';
 import { innings, play, type Innings } from '../support/bot';

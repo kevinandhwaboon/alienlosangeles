@@ -458,11 +458,98 @@ test('High Tide: every place stays in the draw budget and has all it needs befor
     }
     ({ ...worst, built: built - before });
   }`) as Promise<{ calls: number; triangles: number; built: number }>;
-  for (const [at, seconds] of [['hold', 130], ['retreat', 8], ['street', 30], ['station', 20], ['bergamot', 40], ['culver', 40], ['usc', 16]] as const) {
+  for (const [at, seconds] of [['hold', 130], ['retreat', 8], ['street', 30], ['station', 20], ['bergamot', 40], ['culver', 40], ['usc', 30]] as const) {
     const r = await play(at, seconds);
     expect(r.calls, at).toBeLessThan(300);
     expect(r.triangles, at).toBeLessThan(500_000);
     expect(r.built, at).toBe(0);
   }
+  expect(errors).toEqual([]);
+});
+
+/** A checkpoint partway through Extra Innings, as the browser keeps it. */
+const inningsSave = (at: string) => JSON.stringify({ at, extra: null, lost: [], seconds: 300, kills: 12, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 150, frag: 2, smoke: 0, flash: 4 }, squad: ['breacher', 'rifleman', 'corpsman'].map((role) => ({ role, health: 100, uses: 3 })) });
+
+test('Extra Innings: briefing, the drive in, and a door picked, set and opened with the gamepad', async ({ page }) => {
+  const errors = watch(page);
+  await fakePad(page);
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, w = window as unknown as { built: number };
+    w.built = 0;
+    P.linkProgram = function (x) { w.built++; return link.call(this, x); };
+  });
+  await page.goto('extra-innings/?seed=5');
+  await missionReady(page);
+  await page.getByRole('button', { name: 'Start mission' }).click();
+  await page.waitForFunction('mission.run !== null');
+  expect(await mission(page, (m) => [m.run.beat, m.session.world.squad.map((u: { role: string }) => u.role)])).toEqual(['lot', ['breacher', 'rifleman', 'corpsman']]);
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('.objective')).toBeVisible({ timeout: 20_000 });
+
+  await page.evaluate(`localStorage.setItem('saltline.extra-innings', ${JSON.stringify(inningsSave('concourse'))})`);
+  await page.reload();
+  await missionReady(page);
+  await page.getByRole('button', { name: /^Continue from/ }).click();
+  await page.waitForFunction('mission.run !== null');
+  // The concourse is won, and the squad stands at the first door.
+  await page.evaluate(`{
+    window.before = built;
+    const s = mission.session, w = s.world; s.held = true;
+    const at = [w.player, ...w.squad]; at.forEach((u, i) => { u.x = u.px = -13 + (i % 2); u.z = u.pz = 68.6 + (i >> 1); });
+    for (let i = 0; i < 60 * 60 && mission.run.beat !== 'office'; i++) { for (const u of [...w.units]) if (u.kind === 'wader' && u.state === 'active') w.hurt(u, 1e6); s.step(); }
+    w.cheats.noDamage = true;
+    s.held = false;
+    pad.axes = [0, 0, 0, -1];
+  }`);
+  await expect(page.locator('.breach')).toContainText('How do we go in?', { timeout: 20_000 });
+  await page.evaluate('press(14, true)');
+  await expect.poll(() => mission(page, (m) => m.session.world.breach?.way)).toBe('charge');
+  await page.evaluate('press(14, false)');
+  await page.evaluate(`{ const s = mission.session; for (let i = 0; i < 60 * 20 && s.world.breach.phase !== 'ready'; i++) s.step(); }`);
+  await expect(page.locator('.breach .state')).toHaveText('A: go');
+  expect(await mission(page, (m) => m.session.world.units.some((u: { kind: string; state: string }) => u.kind === 'wader' && u.state === 'active'))).toBe(false);
+  await page.evaluate('press(0, true)');
+  await expect.poll(() => mission(page, (m) => m.session.world.doors[0].open), { timeout: 30_000 }).toBe(true);
+  await page.evaluate('press(0, false)');
+  const f = await mission(page, (m) => m.session.frames);
+  await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(f + 3);
+  const seen = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles, aliens: m.session.world.units.filter((u: { kind: string; state: string }) => u.kind === 'wader' && u.state === 'active').length }; });
+  expect(seen.aliens).toBeGreaterThan(2);
+  expect(seen.calls).toBeLessThan(300);
+  expect(seen.triangles).toBeLessThan(500_000);
+  expect(await page.evaluate('built - before')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Extra Innings: the beacon goes up and the helicopter takes everyone home', async ({ page }) => {
+  const errors = watch(page);
+  await page.addInitScript((save) => localStorage.setItem('saltline.extra-innings', save), inningsSave('field'));
+  await page.goto('extra-innings/?seed=5');
+  await missionReady(page);
+  await page.getByRole('button', { name: /^Continue from/ }).click();
+  await page.waitForFunction('mission.run !== null');
+  // Held still and stepped by hand, with everyone kept on their feet and the aliens put down.
+  await page.evaluate(`{
+    const s = mission.session, w = s.world, m = mission.run; s.held = true; w.cheats.noDamage = true;
+    window.ahead = (seconds, done = () => false) => { for (let i = 0; i < seconds * 60 && !done(); i++) { for (const u of [...w.units]) if (u.kind === 'wader' && u.state === 'active') w.hurt(u, 1e6); s.step(); } };
+    window.stand = (x, z) => { const p = w.player; p.x = p.px = x; p.z = p.pz = z; };
+    stand(17.4, 1.4); ahead(20, () => m.beat === 'field');
+    w.site.done = 0.999; stand(w.site.x, w.site.z + 1.7);
+  }`);
+  await page.keyboard.down('KeyE');
+  await page.evaluate('mission.session.held = false');
+  await page.waitForFunction('mission.run.fuse !== null', undefined, { timeout: 20_000 });
+  await page.keyboard.up('KeyE');
+  await page.evaluate(`{ mission.session.held = true; stand(0, -37); ahead(12, () => mission.run.beat === 'hold'); stand(0, -55); ahead(80, () => mission.run.hueys[0].phase === 'down'); }`);
+  expect(await mission(page, (m) => [m.session.world.site.blown, m.run.hueys[0].phase])).toEqual([true, 'down']);
+  const f = await mission(page, (m) => m.session.frames);
+  await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(f + 1);
+  const seen = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles }; });
+  expect(seen.calls).toBeLessThan(300);
+  expect(seen.triangles).toBeLessThan(500_000);
+  await page.evaluate(`ahead(20, () => mission.run.objective === 'Get aboard'); stand(-1, -58.4); ahead(12, () => mission.run.phase === 'won')`);
+  expect(await mission(page, (m) => m.run.phase)).toBe('won');
+  await page.evaluate('mission.session.held = false');
+  await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('heading', { level: 2 })).first()).toBeVisible({ timeout: 40_000 });
   expect(errors).toEqual([]);
 });

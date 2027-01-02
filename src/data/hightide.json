@@ -2,7 +2,7 @@
   "squadPower": 1.1, "tempo": 0.85, "shooters": 2, "endSeconds": 1.8, "wonSeconds": 7,
   "card": { "cover": 0.5, "short": 2, "seconds": 4, "clear": 0.7 },
   "emerge": { "depth": 2.5, "speed": 2, "gap": 1.3, "splashEvery": 0.45, "climbSpeed": 2.3, "climbDepth": 3.6 },
-  "allies": { "floor": 40, "upAfter": 4 },
+  "allies": { "floor": 40, "upAfter": 4, "shiftEvery": 8 },
   "pods": { "within": 3.2, "linger": 1.2 },
   "hold": {
     "firstWait": 7, "breather": 9, "groupEvery": 9,
@@ -19,7 +19,13 @@
     "after": 1.6, "shot": { "distance": 42, "pitchDeg": 36 }
   },
   "retreat": { "every": 8, "group": 3, "alive": 6, "jamWithin": 7, "gatherWithin": 11 },
-  "power": { "seconds": 50, "groupEvery": 14, "group": 2, "alive": 5 },
+  "power": { "seconds": 50, "groupEvery": 14, "group": 2, "alive": 5, "boardAfter": 12, "shot": { "seconds": 3.2, "distance": 15, "pitchDeg": 44 } },
+  "breach": {
+    "cruise": 7.5, "runIn": 52, "startBehind": 9, "spacing": 1.6, "abreast": 0.62, "railDepth": 0.8, "hang": 0.35, "heave": 0.45,
+    "chaseSpeed": 6, "firstSlam": 1.7, "slamEvery": 0.5, "slams": 3, "runSpeed": 6.5, "every": 0.3, "outAfter": 1.2, "outEvery": 0.5,
+    "aliens": 6, "doors": [3, 2, 1], "shot": { "from": 0.2, "to": 5, "distance": 25, "pitchDeg": 40, "ahead": 5 }
+  },
+  "base": { "firstWait": 4, "every": 7, "late": [3, 3], "alive": 6, "last": 2, "shooters": 2, "tempo": 0.85 },
   "train": {
     "cruise": 17, "brake": 2.3, "accelerate": 1.7, "runIn": 62, "leaveSeconds": 4, "doorSeconds": 1, "openAfter": 0.5,
     "car": { "length": 27.13, "gap": 0.5, "width": 2.66, "height": 3.55 }, "doors": [-10.2, -4.1, 4.1, 10.2],

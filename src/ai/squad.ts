@@ -11,6 +11,15 @@ const freshMate = (): MateBrain => ({
   path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true, crate: null, crateWait: 0,
 });
 
+/** Another fire team, with a mind of its own. */
+export interface OtherTeam {
+  orders: SquadOrders;
+  /** Which way it keeps watch while nothing is happening. */
+  watch: number;
+  /** A post for each, to be held whatever comes. Without them the team picks its own cover around where it holds. */
+  posts?: readonly (Vec2 & { yaw: number })[];
+}
+
 /** Runs the player's squadmates: where to stand, what to shoot, and who needs help. */
 export class SquadAI {
   readonly nav: Nav;
@@ -21,7 +30,7 @@ export class SquadAI {
   private readonly behind = new Map<number, number>();
 
   /** Another fire team runs on the same mind, with orders of its own. */
-  constructor(world: World, half?: Vec2, private readonly other: { nav: Nav; orders: SquadOrders } | null = null) {
+  constructor(world: World, half?: Vec2, private readonly other: (OtherTeam & { nav: Nav }) | null = null) {
     const u = world.tuning.units;
     this.nav = other?.nav ?? new Nav([...world.boxes, ...world.keepClear], u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
     if (!other) world.onGate.push((b, shut) => this.nav.gate(b, shut));
@@ -157,9 +166,11 @@ export class SquadAI {
     const rescue = this.orders(w).revive, sent = rescue?.helper === u.id ? w.byId(rescue.patient) : undefined;
     b.patient = sent?.id ?? null;
     if (sent) { if (!b.goal || dist(b.goal, sent) > 0.5 || !b.path.length) this.go(u, b, sent, null); return; }
-    const post = this.other ? null : breachPost(w, u);
-    if (post) { b.cover = b.crate = null; if (!b.goal || dist(b.goal, post) > 0.2 || (!b.path.length && dist(u, post) > 0.5)) this.go(u, b, post, null); return; }
+    const door = this.other ? null : breachPost(w, u);
+    if (door) { b.cover = b.crate = null; if (!b.goal || dist(b.goal, door) > 0.2 || (!b.path.length && dist(u, door) > 0.5)) this.go(u, b, door, null); return; }
     if (!p || (!this.other && this.resupply(w, u, b, index))) return;
+    const post = this.other?.posts?.[index];
+    if (post) { if (!b.goal || (dist(b.goal, post) > 0.1)) this.go(u, b, post, post); return; }
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
     const holding = this.orders(w).type === 'hold' && this.orders(w).at, anchor = holding ? holding : this.slot(w, p, index);
@@ -271,6 +282,7 @@ export class SquadAI {
 
   /** Is this spot where the player is shooting? */
   private inLane(w: World, p: Unit, at: Vec2): boolean {
+    if (this.other) return false;
     const dx = at.x - p.x, dz = at.z - p.z, s = Math.sin(p.yaw), c = Math.cos(p.yaw), along = dx * s + dz * c;
     return along > 0.3 && along < 12 && Math.abs(dx * c - dz * s) < w.tuning.squad.laneWidth;
   }
@@ -339,6 +351,13 @@ export class SquadAI {
     return best;
   }
 
+  /** Another team watches its own ground: each sweeps a part of it, and turns to the nearest alien about. The player's aim means nothing to it. */
+  private lookout(w: World, u: Unit): number {
+    const t = w.tuning.squad, i = w.units.filter((o) => o.ally).indexOf(u), foe = this.nearestFoe(w, u, t.sight);
+    if (foe) return yawOf(foe.x - u.x, foe.z - u.z);
+    return (this.other!.posts?.[i]?.yaw ?? this.other!.watch) + ((i % 4) - 1.5) * t.watchSpread + Math.sin(w.time * t.watchPace + i * 2.1) * t.watchSweep;
+  }
+
   private shoot(w: World, u: Unit, b: MateBrain): void {
     const t = w.tuning.squad, gun = t.roles[u.role === 'leader' ? 'rifleman' : u.role as MateRole], wpn = u.weapon;
     if (!wpn || !gun) return;
@@ -350,7 +369,7 @@ export class SquadAI {
     if (!target) {
       b.seen = 0;
       if (wpn.ammo < w.tuning.weapons[wpn.id].magazine * 0.5) w.startReload(u);
-      const p = w.player, door = this.other ? null : w.breach?.door, look = door ? (w.breach!.phase === 'enter' ? yawOf(door.nx, door.nz) : yawOf(door.x - u.x, door.z - u.z)) : u.sinceSuppressed < 2 && u.threat ? yawOf(u.threat.x - u.x, u.threat.z - u.z) : p ? p.yaw : u.yaw;
+      const p = w.player, door = this.other ? null : w.breach?.door, look = door ? (w.breach!.phase === 'enter' ? yawOf(door.nx, door.nz) : yawOf(door.x - u.x, door.z - u.z)) : u.sinceSuppressed < 2 && u.threat ? yawOf(u.threat.x - u.x, u.threat.z - u.z) : this.other ? this.lookout(w, u) : p ? p.yaw : u.yaw;
       u.yaw = turnToward(u.yaw, look, rad(t.turnDegPerSecond) * 0.4 * STEP);
       return;
     }

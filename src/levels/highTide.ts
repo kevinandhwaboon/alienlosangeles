@@ -39,6 +39,13 @@ const pier = (): Prop[] => {
   return out;
 };
 const BLUFF = 34.6;
+/** Two volleyball courts, a little short of the real sixteen metres by eight. */
+const COURTS: Vec2[] = [{ x: -8, z: 15.6 }, { x: -2, z: 23.4 }];
+/** Blue tape pegged to the sand. */
+const court = ({ x, z }: Vec2): Paint[] => {
+  const w = 14, d = 7, t = 0.15, color = 'rgba(38,84,150,.9)';
+  return [-1, 1].flatMap((s) => [{ x, z: z + (s * d) / 2, w: w + t, d: t, color }, { x: x + (s * w) / 2, z, w: t, d, color }]);
+};
 const beach: Level = {
   name: 'Santa Monica Beach', half: { x: 38, z: 30 }, open: true, sea: { x: -29 }, apron: { x0: -44, x1: 68, z0: -46, z1: 62 },
   playerSpawn: { x: 25, z: 11, yaw: west }, caches: [{ x: 9.2, z: 5.4 }, { x: 12.6, z: -13.6 }], keepClear: [{ x: 29.4, z: 11, w: 2.3, d: 4.9, h: 1.9 }],
@@ -47,7 +54,7 @@ const beach: Level = {
     // Three pods, each in the trench it dug.
     { kind: 'pod', x: -13, z: 9.5, w: 2.6, d: 2.6, h: 2.1 }, { kind: 'pod', x: -20.5, z: -4.5, w: 2.6, d: 2.6, h: 2.1 }, { kind: 'pod', x: -11, z: 23, w: 2.6, d: 2.6, h: 2.1 },
     { kind: 'tower', x: -4.5, z: 3, w: 2.8, d: 2.8, h: 3.4 }, { kind: 'tower', x: -6, z: 28.4, w: 2.8, d: 2.8, h: 3.4, scenery: true },
-    { kind: 'net', x: -8, z: 15.5, w: 0.12, d: 7, h: 2.3 }, { kind: 'net', x: 1.5, z: 22, w: 0.12, d: 7, h: 2.3 },
+    ...COURTS.map((c): Prop => ({ kind: 'net', ...c, w: 0.12, d: 8.4, h: 2.3 })),
     // The other team dug in here first.
     berm(-6.4, -9, 0.9, 3), berm(-5, -13.4, 0.9, 3), berm(-1.4, -6.6, 2.6, 0.9), berm(0.4, -12, 0.9, 2.6),
     berm(-2.2, 8.4, 0.9, 3.2), berm(-1.4, 13.6, 0.9, 3.2), berm(2.6, 4, 0.9, 2.6), berm(3.4, 17.4, 0.9, 3),
@@ -74,7 +81,7 @@ const beach: Level = {
     { x: 10.5, z: 0, w: 5, d: 60, kind: 'walk' }, { x: 17, z: 0, w: 8, d: 60, kind: 'lot' }, { x: 26.2, z: 0, w: 10.4, d: 60, kind: 'road' }, { x: 32.8, z: 0, w: 2.8, d: 60, kind: 'walk' },
     { x: 36, z: -10.5, w: 13, d: 11, kind: 'road' }, { x: 5.2, z: 0, w: 2.6, d: 60, kind: 'path' },
   ],
-  paint: [...Array.from({ length: 14 }, (_, i): Paint => ({ x: 5.2, z: -28 + i * 4.2, w: 0.1, d: 1.6, color: 'rgba(236,214,150,.8)' })), { x: 24.2, z: 8, w: 1.5, d: 13, color: 'rgba(238,230,210,.4)', text: 'APPIAN WAY' }],
+  paint: [...COURTS.flatMap(court), ...Array.from({ length: 14 }, (_, i): Paint => ({ x: 5.2, z: -28 + i * 4.2, w: 0.1, d: 1.6, color: 'rgba(236,214,150,.8)' })), { x: 24.2, z: 8, w: 1.5, d: 13, color: 'rgba(238,230,210,.4)', text: 'APPIAN WAY' }],
   streetLines: [{ x: 26.2, z0: -30, z1: 30 }],
 };
 
@@ -195,7 +202,7 @@ const usc: Level = {
     // The university, in brick, across Exposition Boulevard.
     ...[-34, -14, 6, 26].map((x, i): Prop => block(x, -25.5, 16, 8, 6.4 + (i % 2), 0x9a5f4a, undefined, true)), ...[-40, -24, -4, 16, 36].map((x): Prop => ({ ...tree(x, -19.4), scenery: true })),
     // The base: a ring of filled barriers across the boulevard and into the park.
-    hesco(-12, 2.6, 16, 1.2), hesco(24, 2.6, 16, 1.2), hesco(-20.4, 9.6, 1.2, 15), hesco(32.4, 9.6, 1.2, 15), hesco(-9, 17.4, 22, 1.2), hesco(21, 17.4, 22, 1.2), berm(1.4, 4.2, 2.4, 0.9), berm(11, 4.2, 2.4, 0.9),
+    hesco(-15.4, 2.6, 10, 1.2), berm(-7, 3.5, 3.4, 0.9), hesco(24, 2.6, 16, 1.2), hesco(-20.4, 9.6, 1.2, 15), hesco(32.4, 9.6, 1.2, 15), hesco(-9, 17.4, 22, 1.2), hesco(21, 17.4, 22, 1.2), berm(1.4, 4.2, 2.4, 0.9), berm(11, 4.2, 2.4, 0.9),
     { kind: 'tent', x: -11, z: 11.4, w: 9, d: 5.4, h: 3, color: 0xa89a76 }, { kind: 'tent', x: 24, z: 11.4, w: 9, d: 5.4, h: 3, color: 0xa89a76 }, { kind: 'tent', x: 6.4, z: 13.6, w: 7, d: 4.4, h: 2.8, color: 0x8f8a68 },
     { kind: 'lights', x: -18.4, z: 4.6, w: 0.5, d: 0.5, h: 7 }, { kind: 'lights', x: 30.4, z: 4.6, w: 0.5, d: 0.5, h: 7 }, { kind: 'solid', x: 16.5, z: 12.4, w: 2.3, d: 4.9, h: 1.9 }, { kind: 'solid', x: -2.4, z: 9.4, w: 2.3, d: 4.9, h: 1.9 },
     { kind: 'crate', x: 15.4, z: 6.2, w: 1.6, d: 1.1, h: 1, color: 0x545c3c }, { kind: 'crate', x: 13.8, z: 6.3, w: 1.1, d: 1.1, h: 0.9, color: 0x545c3c },
@@ -227,6 +234,8 @@ export const spots = {
     line: { x: -0.6, z: 10.5 } as Vec2,
     allies: [{ x: -3.6, z: -11, yaw: west }, { x: -3.4, z: -14, yaw: west }, { x: -5.4, z: -8.2, yaw: west }, { x: 0.6, z: -8.6, yaw: west }] as Post[],
     alliesAt: { x: -4, z: -11 } as Vec2,
+    /** Where its leader may take it from there. */
+    alliesWays: [{ x: -4, z: -11 }, { x: -1.5, z: -5 }, { x: -2, z: -14.6 }] as Vec2[],
     /** Where they come ashore, and how far out they start. */
     surf: { x: -27, from: -38.5, z0: -14, z1: 26 },
     /** Out of sight from the line: under the pier, behind the boats, and under the pier again further out. */
@@ -244,7 +253,7 @@ export const spots = {
     /** In Tongva Park, behind the trees. */
     mortar: { x: -36.5, z: 15.8, yaw: west } as Post, mortarAt: -61,
     marks: [{ x: -40, z: -1.2 }, { x: -24, z: 0.6 }, { x: 9, z: 3 }] as Vec2[],
-    platform: { x: 52, z: 13.6 } as Vec2, cab: { x: 68.4, z: 11.9 } as Vec2,
+    platform: { x: 58.5, z: 12.6 } as Vec2,
     entries: [{ x: 10, z: -16.8 }, { x: 7, z: 17 }, { x: -18, z: -1.4 }, { x: 70, z: 1.6 }] as Vec2[],
   },
   bergamot: {
@@ -259,7 +268,10 @@ export const spots = {
     centre: { x: 4, z: 0 } as Vec2, root: { x: 31, z: TRACK } as Vec2,
   },
   usc: {
-    guards: [{ x: 2, z: 5.6, yaw: 2.4 }, { x: 10.6, z: 5.6, yaw: 3.6 }, { x: -14, z: 4.4, yaw: 3 }, { x: 26, z: 4.4, yaw: 3.3 }] as Post[],
+    /** Two behind each run of sandbags, facing the tracks. */
+    guards: [-7, 1.4, 11].flatMap((x) => [-0.8, 0.8].map((s) => ({ x: x + s, z: x < 0 ? 4.5 : 5.2, yaw: 3.7 }))) as Post[],
+    /** They follow the tracks in from the west, and from across them. */
+    entries: [{ x: -44, z: -2 }, { x: -44, z: 0.4 }, { x: -38, z: 0 }] as Vec2[],
     parked: [{ x: 16.5, z: 12.4, yaw: north }, { x: -2.4, z: 9.4, yaw: north }] as Post[], gate: { x: 6.4, z: 8.6 } as Vec2,
   },
 };

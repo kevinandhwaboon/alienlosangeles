@@ -96,6 +96,13 @@ describe('the beach', () => {
     expect([m.beat, m.save?.at, m.jammed, w.units.some((u) => u.ally && u.state !== 'dead'), w.player!.health]).toEqual(['retreat', 'retreat', true, false, 100]);
     expect(w.squad.every((u) => u.state === 'active')).toBe(true);
   });
+  it('lets Bravo look and move for itself, whatever the player does', () => {
+    const faces = (yaw: number) => { const g = tide(2, save('hold')), { w } = g, p = w.player!; const out: number[] = []; for (let i = 0; i < 5 * 60; i++) { run(g, 1 / 60, { aim: { x: p.x + Math.sin(yaw) * 9, z: p.z + Math.cos(yaw) * 9 } }); if (i % 30 === 0) out.push(...w.units.filter((u) => u.ally).map((u) => u.yaw)); } return out; };
+    const east = faces(Math.PI / 2);
+    // The same watch kept, to the last digit, with the player turned the other way. And it is kept over the water.
+    expect(east).toEqual(faces(-Math.PI / 2));
+    expect(east.every((yaw) => Math.sin(yaw) < 0)).toBe(true);
+  });
   it('turns everyone back at the Humvee, and the train operator cannot be hurt', () => {
     const g = tide(2, save('retreat')), { w, m } = g;
     put(g, spots.beach.humvee); run(g, 0.2);
@@ -134,6 +141,47 @@ describe('the train', () => {
   });
 });
 
+describe('the power-up', () => {
+  it('starts once the operator is in the cab with the door shut, and keeps him at the controls', () => {
+    const g = tide(2, save('station')), { w, m } = g, o = m.operator!;
+    put(g, spots.colorado.platform);
+    until(g, () => m.hold !== null, 30);
+    expect([o.riding?.work, Math.abs(o.x - m.train!.x - w.tuning.hightide.train.cab) < 0.1, foes(g).length]).toEqual([true, true, 0]);
+    coast(g, () => m.power > 0.5, 40);
+    expect([m.train!.doors, o.riding?.work, w.player!.riding]).toEqual([0, true, null]);
+    coast(g, () => m.beat === 'board', 40);
+    expect(until(g, () => m.train!.ready, 3)).toBeLessThan(3);
+    expect(m.train!.only).toBe(null);
+  });
+});
+
+describe('the last stop', () => {
+  it('has aliens break into the second car before it pulls in, and nothing can hit them there', () => {
+    const g = tide(2, save('usc')), { w, m } = g;
+    expect(until(g, () => m.train!.broken, 8)).toBeLessThan(5);
+    expect(m.train!.moving).toBe(true);
+    until(g, () => !m.train!.moving, 12);
+    const back = m.train!.x - w.tuning.hightide.train.car.length / 2;
+    for (const u of foes(g)) { w.hurt(u, 1e6); expect([u.state, u.riding!.y, u.x < back]).toEqual(['active', 0, true]); }
+  });
+  it('gets there just the same when the ride is skipped', () => {
+    const g = tide(2, save('usc')), { m } = g;
+    run(g, 0.3); run(g, 1 / 60, { interact: true });
+    until(g, () => m.beat === 'base', 8);
+    expect([m.beat, m.train!.broken]).toEqual(['base', true]);
+    expect(until(g, () => foes(g).every((u) => !u.riding), 6)).toBeLessThan(6);
+  });
+  it('is held by the base even if the squad never fires', () => {
+    const g = tide(3, save('usc')), { w, m } = g;
+    until(g, () => m.beat === 'base', 20);
+    put(g, { x: 6.4, z: 14.6 });
+    const shots = new Set<number>();
+    for (let i = 0; i < 60 * 90 && m.phase === 'play' && !(m.objective.startsWith('Walk')); i++) { for (const u of [w.player!, ...w.squad]) { u.weapon!.ammo = u.weapon!.reserve = 0; u.health = u.maxHealth; } w.step(idleCommand()); m.step(); for (const e of w.takeEvents()) if (e.type === 'shot' && w.byId(e.unit)?.ally) shots.add(e.unit); }
+    expect(shots.size).toBeGreaterThanOrEqual(4);
+    expect([m.objective, foes(g).length]).toEqual(['Walk your squad into the base', 0]);
+  });
+});
+
 describe('from start to finish', () => {
   // A plain player gets through every place. Each has its own checkpoint, as in the game.
   for (const [at, to] of [['hold', 'street'], ['street', 'bergamot'], ['bergamot', 'culver'], ['culver', 'usc']] as const) it(`a plain player gets from ${at} to ${to}`, () => {
@@ -141,7 +189,7 @@ describe('from start to finish', () => {
     for (let seed = 1; seed <= 3 && !reached; seed++) { const g = tide(seed * 7 + 100, save(at)); play(g, 420); reached = g.m.next?.at; }
     expect(reached).toBe(to);
   }, 60_000);
-  it('ends inside the base', () => { const g = tide(1, save('usc')); play(g, 60); expect([g.m.phase, g.m.lost]).toEqual(['won', []]); });
+  it('ends inside the base', () => { const g = tide(1, save('usc')); play(g, 150); expect([g.m.phase, g.m.lost]).toEqual(['won', []]); });
   it('a save survives being stored', () => { const g = tide(1, JSON.parse(JSON.stringify(save('station'))) as Save); run(g, 1); expect([g.m.beat, g.w.squad.length, g.m.operator !== null]).toEqual(['station', 3, true]); });
   it('is lost when the player is down with no corpsman to help', () => { const g = tide(1, save('hold')); g.w.kill(g.w.squad.find((u) => u.role === 'corpsman')!); g.w.hurt(g.w.player!, 1e6); run(g, 0.1); expect(g.m.phase).toBe('failed'); });
 });
