@@ -2,6 +2,7 @@ import { STEP } from '../core/loop';
 import { clamp, dist, lerp, yawOf, type Vec2 } from '../core/math';
 import type { WeaponId } from '../data';
 import { places, type Post } from '../levels/lastStop';
+import { Huey } from './huey';
 import { Ride } from './ride';
 import type { Horde } from './survival';
 import type { MateRole, Unit } from './types';
@@ -25,9 +26,7 @@ export interface Save {
 export interface Loadout { weapon: WeaponId; extra: World['extra']; /** Leaves out the drive in. */ onFoot?: boolean }
 
 /** What the mission needs from whoever moves the civilians. */
-export interface Shepherd { send(w: World, to: Vec2, spacing?: number): void; settled(w: World): boolean }
-
-export interface Huey { x: number; y: number; z: number; yaw: number; phase: 'away' | 'in' | 'down' | 'out'; time: number }
+export interface Shepherd { send(w: World, to: Vec2, spacing?: number, group?: Unit[]): void; settled(w: World): boolean }
 
 /** Text with {action} where a button name goes, so it can follow the device in use. */
 export type Hint = string;
@@ -50,7 +49,10 @@ export class LastStop {
   callPrompt: Hint = '';
   /** Seconds left to hold the field. Null outside the last beat. */
   hold: number | null = null;
-  readonly huey: Huey = { x: 0, y: 0, z: 0, yaw: 0, phase: 'away', time: 0 };
+  /** Two of them, because one cannot take ten civilians and a squad. */
+  readonly hueys: Huey[];
+  /** Who goes in which. */
+  private readonly lifts = new Map<Unit, Huey>();
   /** The Humvee, from the drive in until it has backed away. */
   ride: Ride | null = null;
   aboard = 0;
@@ -77,6 +79,7 @@ export class LastStop {
 
   constructor(private readonly w: World, private readonly horde: Horde, private readonly civ: Shepherd, start: Loadout | Save) {
     const t = w.tuning.mission;
+    this.hueys = places.pads.map((p) => new Huey(w, p));
     w.medics = 'corpsman';
     w.extra = start.extra;
     w.squadPower = t.squadPower;
@@ -94,8 +97,8 @@ export class LastStop {
     }
   }
 
-  get civilians(): Unit[] { return this.w.units.filter((u) => u.kind === 'civilian' && u.state === 'active'); }
-  /** Civilians still alive, on the ground or in the helicopter. All ten until they leave the bus. */
+  get civilians(): Unit[] { return this.w.units.filter((u) => u.kind === 'civilian' && u.state === 'active' && !u.riding); }
+  /** Civilians still alive, on the ground or in a helicopter. All ten until they leave the bus. */
   get alive(): number { return this.people ? this.civilians.length + this.aboard : this.w.tuning.mission.civilians.count; }
   private get foes(): Unit[] { return this.w.units.filter((u) => u.kind === 'wader' && u.state === 'active'); }
 
@@ -191,7 +194,7 @@ export class LastStop {
       else if (u.role && u.role !== 'leader' && !this.lost.includes(u.role)) this.lost.push(u.role);
       else if (u.kind === 'civilian' && this.phase === 'play') this.say(COMMAND, `We just lost a civilian. ${this.alive} left.`);
     }
-    if (this.phase !== 'play') { this.since += STEP; this.fly(); return; }
+    if (this.phase !== 'play') { this.since += STEP; for (const h of this.hueys) h.step(); return; }
     this.seconds += STEP;
     this.time += STEP;
     this.canCall = false;
@@ -252,7 +255,7 @@ export class LastStop {
         this.hold = t.holdSeconds;
         this.nextWave = t.firstWave;
         this.leg = places.walk.length;
-        this.aim('Hold the field until the helicopter lands', places.pad);
+        this.aim('Hold until the helicopters land', places.landing);
         this.say(COMMAND, 'Your ride is three minutes out. Hold that field.');
         this.call('gunner', 'Get everyone behind something. Ammo is by the shed.');
       }
@@ -406,93 +409,101 @@ export class LastStop {
     this.checkpoint('field');
   }
 
-  /* 6. Three minutes, then everyone aboard. */
+  /* 6. Three minutes, then the helicopters. */
   private field(): void {
-    const { w } = this, t = w.tuning.mission.field, h = w.tuning.mission.huey, p = w.player!;
+    const { w } = this, t = w.tuning.mission.field, h = w.tuning.mission.huey;
     const before = this.hold!, k = clamp(1 - before / t.holdSeconds, 0, 1);
     this.hold = Math.max(0, before - STEP);
     this.horde.maxShooters = Math.round(lerp(w.tuning.mission.shooters, t.shootersLast, k));
     this.horde.tempo = lerp(w.tuning.mission.tempo, t.tempoLast, k);
     this.nextWave -= STEP;
     if (this.nextWave <= 0) {
-      const landed = this.huey.phase === 'down', room = Math.round(landed ? t.loadingAlive : lerp(t.alive, t.aliveLast, k)) - this.foes.length;
+      const { landed } = this, room = Math.round(landed ? t.loadingAlive : lerp(t.alive, t.aliveLast, k)) - this.foes.length;
       this.nextWave = landed ? t.loadingEvery : lerp(t.waveEvery, t.waveEveryLast, k);
       this.arrive(Math.min(room, Math.round(lerp(t.group, t.groupLast, k))));
     }
-    const at = (s: number) => before > s && this.hold! <= s;
+    const at = (s: number) => before > s && this.hold! <= s, first = h.flySeconds + h.apart;
     if (at(120)) this.say(COMMAND, 'Two minutes.');
     if (at(60)) this.say(COMMAND, 'One minute. Keep the middle of the field clear.');
-    if (at(h.flySeconds) || (this.huey.phase === 'away' && this.hold <= h.flySeconds)) {
-      this.huey.phase = 'in'; this.huey.time = 0;
-      this.say('Pilot', 'I see your field. Coming in from the south.');
+    if (this.hueys[0]!.phase === 'away' && this.hold <= first) {
+      this.hueys.forEach((o, i) => o.come(i * h.apart));
+      this.say('Pilot', 'I see your field. Two birds, coming in from the south.');
     }
-    this.fly();
-    if (this.huey.phase !== 'down') return;
+    for (const o of this.hueys) o.step();
+    if (this.landed) this.load();
+  }
 
+  get landed(): boolean { return this.hueys.every((o) => o.phase === 'down'); }
+  private nearest(at: Vec2): Huey { return this.hueys.reduce((a, b) => (dist(a, at) <= dist(b, at) ? a : b)); }
+  /** Half in each, going by who stands nearer to which. */
+  private split(units: Unit[]): void {
+    const [a, b] = this.hueys as [Huey, Huey];
+    [...units].sort((p, q) => dist(p, a) - dist(p, b) - dist(q, a) + dist(q, b)).forEach((u, i) => this.lifts.set(u, i < units.length / 2 ? a : b));
+  }
+  private gather(): void { for (const o of this.hueys) this.civ.send(this.w, o.door, 0.3, this.civilians.filter((u) => this.lifts.get(u) === o)); }
+
+  /* 7. The civilians first, then the squad, then the player. */
+  private load(): void {
+    const { w } = this, h = w.tuning.mission.huey, p = w.player!;
     if (this.stage === 0) {
-      this.aim('Call the civilians to the helicopter', places.pad);
-      this.canCall = p.state === 'active' && this.near(places.pad, h.loadCallWithin);
-      this.callPrompt = '{interact}: call the civilians to the helicopter';
+      this.aim('Call the civilians to the helicopters', places.landing);
+      this.canCall = p.state === 'active';
+      this.callPrompt = '{interact}: call the civilians to the helicopters';
       if (!this.canCall || !w.called) return;
       this.stage = 1;
-      this.say('Pilot', 'Load them up! I am not staying long!');
-      this.civ.send(w, this.door, 0.3);
+      this.say('Pilot', 'Load them up, five to a bird! I am not staying long!');
+      this.split(this.civilians);
+      this.gather();
     }
-    for (const u of this.civilians) if (dist(u, this.door) < h.doorReach) { w.remove(u); this.aboard++; }
-    const waiting = this.civilians.length;
-    if (waiting) {
-      this.aim('Cover the civilians while they load', places.pad);
-      if (this.civ.settled(w)) this.civ.send(w, this.door, 0.3);
+    if (this.stage === 1) {
+      for (const o of this.hueys) {
+        const next = o.ready && this.civilians.filter((u) => this.lifts.get(u) === o && dist(u, o.door) < h.doorReach).sort((a, b) => dist(a, o.door) - dist(b, o.door))[0];
+        if (next) { o.board(next); this.aboard++; }
+      }
+      const waiting = this.civilians.length;
+      if (waiting || !this.hueys.every((o) => o.settled)) {
+        this.aim('Cover the civilians while they board', places.landing);
+        if (waiting && this.civ.settled(w)) this.gather();
+        return;
+      }
+      const behind = w.squad.find((u) => u.state === 'down' && dist(u, this.nearest(u)) > h.boardWithin);
+      if (behind) return this.aim('Nobody stays behind. Bring your wounded to a helicopter', behind);
+      const bird = this.nearest(p);
+      if (!this.near(bird, h.squadWithin)) return this.aim('Bring your squad to the helicopters', bird.door);
+      this.stage = 2; this.time = 0;
+      w.orders.type = 'follow';
+      this.split(w.squad.filter((u) => u.state !== 'dead'));
+      this.say('Pilot', 'Civilians are in. Marines, get on!');
+    }
+    // Once the squad is climbing in there is nobody left to carry anyone, so the wounded are helped straight up.
+    for (const u of [p, ...w.squad]) if (u.state === 'down') w.heal(u);
+    const left = w.squad.filter((u) => u.state === 'active' && !u.riding);
+    for (const o of this.hueys) {
+      // A straggler gets longer and longer arms held out to them.
+      const reach = h.runWithin * Math.max(1, this.time / h.squadPatience), next = o.ready && left.filter((u) => this.lifts.get(u) === o && dist(u, o) < reach).sort((a, b) => dist(a, o) - dist(b, o))[0];
+      if (next) o.board(next);
+    }
+    if (!p.riding) {
+      const bird = this.nearest(p);
+      this.aim(left.length ? 'Cover your squad while they board' : 'Get aboard', bird.door);
+      if (!left.length && bird.ready && this.near(bird, h.boardWithin)) bird.board(p);
       return;
     }
-    const behind = w.squad.find((u) => u.state === 'down' && dist(u, places.pad) > h.boardWithin);
-    if (behind) return this.aim('Nobody stays behind. Bring your wounded aboard', behind);
-    this.aim('Get aboard', places.pad);
-    if (p.state !== 'active' || !this.near(places.pad, h.boardWithin)) return;
+    if (!this.hueys.every((o) => o.settled)) return;
     this.phase = 'won';
-    this.huey.phase = 'out'; this.huey.time = 0;
+    this.hueys.forEach((o, i) => o.leave(i * h.apart));
     this.lines.length = 0;
     this.radio = null;
     this.say('Pilot', `Everybody hold on. ${this.alive} civilians aboard.`);
     this.say(DRIVER, 'Last stop, everybody.');
-    // They are aboard now, so nobody can be hit on the way out.
-    for (const u of w.units.filter((o) => o.kind === 'marine')) if (u !== p && u.state !== 'dead') w.remove(u);
-    w.remove(p);
   }
-
-  /** The side of the helicopter that faces the shed. */
-  get door(): Vec2 { return { x: places.pad.x - 1, z: places.pad.z + 2 }; }
 
   private arrive(count: number): void {
     if (count <= 0) return;
     const { w } = this, marines = w.units.filter((u) => u.kind === 'marine' && u.state === 'active');
     const gap = (e: Vec2) => Math.min(...marines.map((m) => dist(m, e)));
     const far = places.entries.filter((e) => gap(e) > 13), at = far.length ? w.rng.pick(far) : [...places.entries].sort((a, b) => gap(b) - gap(a))[0]!;
-    const yaw = yawOf(places.pad.x - at.x, places.pad.z - at.z);
+    const yaw = yawOf(places.landing.x - at.x, places.landing.z - at.z);
     this.place(Array.from({ length: count }, (_, i) => { const s = (i - (count - 1) / 2) * 1.2; return { x: at.x + Math.cos(yaw) * s, z: at.z - Math.sin(yaw) * s, yaw }; }), true);
-  }
-
-  /** Flies the helicopter: a long approach from the south, a flare, and later the way out. */
-  private fly(): void {
-    const h = this.huey, t = this.w.tuning.mission.huey, pad = places.pad, ease = (k: number) => k * k * (3 - 2 * k);
-    if (h.phase === 'away' || h.phase === 'down') return;
-    h.time += STEP;
-    if (h.phase === 'in') {
-      const k = 1 - clamp(h.time / t.flySeconds, 0, 1), d = k * k, drop = ease(clamp((t.flySeconds - h.time) / t.landSeconds, 0, 1));
-      h.x = pad.x + t.from.x * d; h.z = pad.z + t.from.z * d; h.y = t.height * drop;
-      h.yaw = lerp(pad.yaw, yawOf(-t.from.x, -t.from.z), ease(clamp(k * 2.4, 0, 1)));
-      // The downwash walks people off the spot before the wheels touch it.
-      if (h.time > t.flySeconds - t.washSeconds) for (const u of this.w.units) if (u.state !== 'dead' && Math.abs(u.x - pad.x) < 3.2 && Math.abs(u.z - pad.z) < 1.8) u.z += (u.z < pad.z ? -1 : 1) * t.washSpeed * STEP;
-      if (h.time < t.flySeconds) return;
-      h.phase = 'down';
-      h.x = pad.x; h.z = pad.z; h.y = 0; h.yaw = pad.yaw;
-      // Now there is something there to walk round and hide behind.
-      this.w.boxes.push({ x: pad.x, z: pad.z, w: 5, d: 2.2, h: 2.4 });
-      return;
-    }
-    const k = h.time / t.liftSeconds;
-    h.y = t.height * 0.7 * k * k;
-    h.x = pad.x + Math.max(0, k - 0.45) ** 2 * 26;
-    h.z = pad.z + Math.max(0, k - 0.45) ** 2 * 10;
   }
 }

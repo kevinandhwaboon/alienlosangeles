@@ -189,8 +189,9 @@ export class LevelView {
       blotches(Math.round(s.w * s.d * 0.1), s.x, s.z, s.w, s.d, 'rgba(226,218,200,.1)', 2.2);
       if (s.kind === 'grass') {
         // Mown in bands, and worn through where people run.
-        for (let x = s.x - s.w / 2 + 2, i = 0; x < s.x + s.w / 2; x += 4, i++) if (i % 2) { g.fillStyle = 'rgba(96,108,62,.28)'; rect(x, s.z, 4, s.d); }
-        blotches(90, s.x, s.z, s.w, s.d, 'rgba(168,148,104,.4)', 2.6);
+        const band = s.bands ?? 4;
+        for (let x = s.x - s.w / 2 + band / 2, i = 0; x < s.x + s.w / 2; x += band, i++) if (i % 2) { g.fillStyle = 'rgba(96,108,62,.28)'; rect(x, s.z, band, s.d); }
+        blotches(s.bands ? 30 : 90, s.x, s.z, s.w, s.d, 'rgba(168,148,104,.4)', 2.6);
       } else if (s.kind === 'walk' && s.d > s.w) {
         g.strokeStyle = 'rgba(92,84,72,.55)'; g.lineWidth = px * 0.03;
         for (let z = s.z - s.d / 2; z < s.z + s.d / 2; z += 1.4) { g.beginPath(); g.moveTo(X(s.x - s.w / 2), Z(z)); g.lineTo(X(s.x + s.w / 2), Z(z)); g.stroke(); }
@@ -208,7 +209,20 @@ export class LevelView {
     L.slabs.filter(under).forEach(slab);
     street();
     L.slabs.filter((s) => !under(s)).forEach(slab);
-    for (const p of L.paint ?? []) { g.fillStyle = p.color; rect(p.x, p.z, p.w, p.d); }
+    for (const p of L.paint ?? []) {
+      g.fillStyle = p.color;
+      if (p.text === undefined) { rect(p.x, p.z, p.w, p.d); continue; }
+      if (Math.abs(p.z - z0 - TILE / 2) > (p.d + TILE) / 2 + 1) continue;
+      const turned = p.w < p.d, tall = turned ? p.w : p.d, long = turned ? p.d : p.w;
+      g.save();
+      g.translate(X(p.x), Z(p.z));
+      if (turned) g.rotate((-Math.sign(p.x) || 1) * Math.PI / 2);
+      g.font = `600 ${px * tall * 1.35}px Saira, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      const fit = Math.min(1, (long * px * 0.92) / g.measureText(p.text).width);
+      g.scale(fit, 1);
+      g.fillText(p.text, 0, tall * px * 0.47);
+      g.restore();
+    }
     for (const p of L.props) if (p.kind === 'wreck') for (let i = 0; i < 3; i++) blotches(4, p.x, p.z, 2.4, 4, 'rgba(28,26,24,.75)', 3);
     // Centre line: worn dashes.
     for (const l of L.streetLines) for (let z = l.z0 + 1; z < l.z1; z += 4) {
@@ -513,6 +527,15 @@ export class LevelView {
 
   private bleachers(p: Prop, b: Batch): void {
     // They climb away from the pitch.
+    if (p.front === 'n' || p.front === 's') {
+      const back = p.front === 'n' ? 1 : -1;
+      for (let i = 0; i < 4; i++) {
+        const z = p.z + back * (-p.d / 2 + (i + 0.5) * (p.d / 4)), y = ((i + 1) * p.h) / 4;
+        b.box(0xa9aca6, p.w, 0.08, p.d / 4 - 0.2, p.x, y, z);
+        for (const s of [-1, 0, 1]) b.box(0x6d736f, 0.08, y, 0.08, p.x + (s * (p.w - 0.4)) / 2, y / 2, z);
+      }
+      return;
+    }
     const out = Math.sign(p.x) || 1;
     for (let i = 0; i < 4; i++) {
       const x = p.x + out * (-p.w / 2 + (i + 0.5) * (p.w / 4)), y = ((i + 1) * p.h) / 4;
@@ -528,8 +551,12 @@ export class LevelView {
     this.fade(crown.mesh({ flatShading: true }), { x: p.x, z: p.z, w: 3.2, d: 3.2 }, p.h * 0.5, p.h + 0.5);
   }
 
+  /** American football posts: one padded post behind the end line, an arm forward, a crossbar and two uprights. */
   private goal(p: Prop, b: Batch): void {
-    for (const s of [-1, 1]) b.cyl(0xe9e4d6, 0.06, 0.06, p.h, p.x + (s * p.w) / 2, p.h / 2, p.z).cyl(0xb9b8ae, 0.03, 0.03, p.h * 1.25, p.x + (s * p.w) / 2, p.h / 2, p.z - p.d / 2, 0.62, 0, 0, 6);
-    b.cyl(0xe9e4d6, 0.06, 0.06, p.w, p.x, p.h, p.z, 0, 0, Math.PI / 2);
+    const out = Math.sign(p.x), post = p.x + out * p.w, white = 0xe9e4d6, top = p.h * 2.7;
+    b.cyl(0x3a5c62, 0.24, 0.24, 1.9, post, 0.95, p.z).cyl(white, 0.11, 0.11, p.h - 0.5, post, (p.h - 0.5) / 2, p.z);
+    b.cyl(white, 0.1, 0.1, Math.hypot(p.w, 0.5) + 0.1, (post + p.x) / 2, p.h - 0.25, p.z, 0, 0, out * Math.atan2(p.w, 0.5));
+    b.cyl(white, 0.08, 0.08, p.d, p.x, p.h, p.z, Math.PI / 2);
+    for (const s of [-1, 1]) b.cyl(white, 0.06, 0.06, top - p.h, p.x, (top + p.h) / 2, p.z + (s * p.d) / 2);
   }
 }

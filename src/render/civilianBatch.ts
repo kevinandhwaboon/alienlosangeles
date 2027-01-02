@@ -80,7 +80,7 @@ export class CivilianBatch {
     this.put(this.block, color);
   }
 
-  add(u: Unit, pos: Vec2, yaw: number, time: number, dt: number, shadows: UnitShadows): void {
+  add(u: Unit, pos: Vec2, yaw: number, time: number, dt: number, shadows: UnitShadows, y = 0): void {
     this.shadows = shadows;
     let look = this.looks.get(u.id);
     if (look === undefined) this.looks.set(u.id, (look = this.looks.size % OUTFITS.length));
@@ -88,10 +88,11 @@ export class CivilianBatch {
     this.low.set(u.id, low);
     // Lying face down, or standing on the ground.
     if (dead) this.frame.compose(V(pos.x, 0.16, pos.z), this.q.setFromEuler(new T.Euler(Math.PI / 2, yaw, 0, 'YXZ')), V(o.size, o.size, o.size)).multiply(new T.Matrix4().makeTranslation(0, -0.85, 0));
-    else this.frame.compose(V(pos.x, 0, pos.z), this.q.setFromAxisAngle(this.up, yaw), V(o.size, o.size, o.size));
+    else this.frame.compose(V(pos.x, y, pos.z), this.q.setFromAxisAngle(this.up, yaw), V(o.size, o.size, o.size));
 
+    const sit = dead ? 0 : u.riding?.sit ?? 0;
     const go = dead ? 0 : Math.min(1, Math.hypot(u.vx, u.vz) / 2.5), run = u.sprinting ? 1 : 0.6, ph = u.travel * 2.9 + look, br = Math.sin(time * 2 + look * 1.7) * 0.008;
-    const hip = 0.88 - low * 0.44 + go * Math.abs(Math.sin(ph)) * 0.05, lean = go * 0.16 * run + low * 0.75, chest = V(0, hip + Math.cos(lean) * 0.42 + br, Math.sin(lean) * 0.42), neck = V(0, hip + Math.cos(lean) * 0.56 + br, Math.sin(lean) * 0.56);
+    const hip = 0.88 - low * 0.44 - sit * 0.4 + go * Math.abs(Math.sin(ph)) * 0.05, lean = go * 0.16 * run + low * 0.75, chest = V(0, hip + Math.cos(lean) * 0.42 + br, Math.sin(lean) * 0.42), neck = V(0, hip + Math.cos(lean) * 0.56 + br, Math.sin(lean) * 0.56);
     const head = V(Math.sin(time * 0.7 + look * 2) * 0.012 * (1 - low), neck.y + 0.13 - low * 0.05, neck.z + 0.03 + low * 0.07);
     this.bone(V(0, hip - 0.02, 0), chest, 0.17, o.top, 0.72);
     this.bone(V(-0.15, chest.y, chest.z), V(0.15, chest.y, chest.z), 0.105, o.top);
@@ -110,9 +111,12 @@ export class CivilianBatch {
       const hang = V(s * 0.25, chest.y - 0.46, chest.z + 0.06 - swing * 0.2);
       const flail = V(s * (0.62 + Math.sin(beat * 0.6) * 0.06), chest.y + 0.02 + Math.sin(beat) * 0.2 * run, chest.z + 0.06 + Math.cos(beat) * 0.18 * run - swing * 0.12);
       const flinch = V(s * 0.6, chest.y - 0.26 + (s === (look % 2 ? 1 : -1) ? 0.12 : -0.04) + shake, chest.z + 0.02 + shake);
-      const [el, hd] = ik(sh, dead ? V(s * 0.36, chest.y + 0.35, 0.05) : hang.lerp(flail, go).lerp(flinch, low), 0.27, 0.26, V(s * 0.5, -0.7 + low * 1.1, -0.8));
+      // Aboard, they hold on to their knees.
+      const knees = V(s * 0.13, hip + 0.1, 0.36);
+      const [el, hd] = ik(sh, dead ? V(s * 0.36, chest.y + 0.35, 0.05) : hang.lerp(flail, go).lerp(flinch, low).lerp(knees, sit), 0.27, 0.26, V(s * 0.5, -0.7 + low * 1.1, -0.8));
       this.bone(sh, el, 0.055, o.top); this.bone(el, hd, 0.042, o.skin); this.blob(hd, 0.058, 0.05, 0.066, o.skin);
       const leg = Math.sin(ph + (s > 0 ? 0 : Math.PI)), foot = dead ? V(s * 0.14, 0.05, 0) : V(s * 0.1, 0.07 + go * Math.max(0, Math.cos(ph + (s > 0 ? 0 : Math.PI))) * 0.16 * run * 1.4, leg * go * 0.36 * run * 1.3 + s * low * 0.16);
+      if (sit > 0) foot.lerp(V(s * 0.11, 0.08, 0.42), sit);
       const [kn, an] = ik(V(s * 0.09, hip, 0), foot, 0.42, 0.42, V(s * 0.15, 0, 1));
       this.bone(V(s * 0.09, hip, 0), kn, 0.08, o.legs); this.bone(kn, an, 0.06, o.legs);
       this.box(V(an.x, an.y - 0.03, an.z + 0.05), 0.09, 0.08, 0.24, o.shoes);

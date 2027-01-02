@@ -9,7 +9,7 @@ import { Sound } from '../audio/sound';
 import { levelBoxes } from '../levels/collide';
 import type { Level } from '../levels/types';
 import { GameView } from '../render/gameView';
-import type { Huey } from '../sim/lastStop';
+import type { Huey } from '../sim/huey';
 import type { Ride } from '../sim/ride';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
@@ -41,7 +41,7 @@ export class Session {
   /** Point arrows at the last few aliens when they are off screen. */
   seekAliens = false;
   /** Something in the air that the picture and the sound follow. */
-  huey: Huey | null = null;
+  hueys: readonly Huey[] = [];
   ride: Ride | null = null;
   /** Runs after every simulation step. */
   onStep: (() => void) | null = null;
@@ -145,8 +145,8 @@ export class Session {
     this.hud.update(this.world, dt, this.notice, this.standUp);
     this.wheel.update(this.world, wheel);
     this.squadHud.update(this.world, dt, this.seekAliens, this.control.crate);
-    const h = this.huey, f = this.view.rig.focus;
-    this.sound.rotor(h && h.phase !== 'away' && !still ? Math.min(1, 22 / (12 + Math.hypot(h.x - f.x, h.y, h.z - f.z))) : 0);
+    const f = this.view.rig.focus;
+    this.sound.rotor(still ? 0 : Math.max(0, ...this.hueys.filter((h) => h.phase !== 'away').map((h) => Math.min(1, 22 / (12 + Math.hypot(h.x - f.x, h.y, h.z - f.z))))));
     const r = this.ride, engine = r && r.phase !== 'gone' && !still ? Math.min(1, 14 / (8 + Math.hypot(r.x - f.x, r.z - f.z))) : 0;
     this.sound.engine(engine, r?.moving ? Math.abs(r.speed) / 10 : 0);
     this.view.stage.adapt(dt);
