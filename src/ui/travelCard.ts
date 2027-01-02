@@ -4,7 +4,7 @@ import { h } from './dom';
 /** Every stop of the E Line from the beach to the university, in order. */
 const LINE: { name: string; ground?: Ground }[] = [
   { name: 'Downtown Santa Monica', ground: 'colorado' }, { name: '17th St/SMC' }, { name: '26th St/Bergamot', ground: 'bergamot' }, { name: 'Expo/Bundy' }, { name: 'Expo/Sepulveda' }, { name: 'Westwood/Rancho Park' }, { name: 'Palms' },
-  { name: 'Culver City', ground: 'culver' }, { name: 'La Cienega/Jefferson' }, { name: 'Expo/La Brea' }, { name: 'Farmdale' }, { name: 'Expo/Crenshaw' }, { name: 'Expo/Western' }, { name: 'Expo/Vermont' }, { name: 'Expo Park/USC', ground: 'usc' },
+  { name: 'Culver City', ground: 'culver' }, { name: 'La Cienega/Jefferson' }, { name: 'Expo/La Brea' }, { name: 'Farmdale' }, { name: 'Expo/Crenshaw' }, { name: 'Expo/Western' }, { name: 'Expo/Vermont' }, { name: 'Expo Park/SCU', ground: 'usc' },
 ];
 
 /** Covers the screen between two places, and shows how far down the line they are. */

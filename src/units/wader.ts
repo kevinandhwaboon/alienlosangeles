@@ -63,7 +63,7 @@ export function wader(id=0){const root=new T.Group(),up=new T.Group(),head=new T
  const tend=[-1.5,-.5,.5,1.5].map(s=>({s,seg:[0,1,2].map(i=>{const g=G(up);cyl(g,A.cable,.024-.005*i,.02-.005*i,.26,0,0,0,0,0,0,7);if(i==2)ball(g,A.dark,.022,0,-.13,0,1,1.6,1);bake(g);return g})}));
  bake(up);bake(gun);bake(head);return{root,up,head,gun,legs,arms,tend,glow,core,halo,bolt,flare,id,ph:id*1.37,state:'ready' as WaderState,y:1.13,rx:0,rz:0,yaw:-.35,
  // Set by the game before each pose: muzzle glow 0 to 1, seconds since the last bolt, down behind cover, local movement, distance walked.
- charge:0,since:9,crouch:false,moveX:0,moveZ:1,travel:0}}
+ charge:0,since:9,crouch:false,moveX:0,moveZ:1,travel:0,/* hands on something overhead, 0 to 1 */grip:0}}
 export type WaderModel=ReturnType<typeof wader>;
 
 export function poseW(w: WaderModel,t: number,dt: number){const s=w.state,adv=s==='advance',fire=s==='fire',pin=s==='pinned',cut=s==='cut',dead=s==='dead',T0=t+w.ph;
@@ -74,7 +74,7 @@ export function poseW(w: WaderModel,t: number,dt: number){const s=w.state,adv=s=
  const rate=pin?.9:1.05,since=w.since,ch=dead?0:w.charge*w.charge,kick=Math.max(0,1-since/.22),wild=Math.sin(Math.floor(T0/rate)*7.3);
  if(dead){w.gun.position.set(-.5,.55,.1);w.gun.rotation.set(-Q,0,.3)}
  else{w.gun.position.set(-.17,(fire?.44:pin?.5:cut?.24:.36),.22-kick*.05);w.gun.rotation.set((cut?.75:s==='ready'?.32:adv?.05:-w.rx)-(pin?.12+.1*wild:0)-kick*.06,-w.yaw+(pin?wild*.22:s==='ready'?.25:0),0)}w.gun.updateMatrix();
- for(const a of w.arms){const sh=V(a.s*.34,.68,0),tg=dead&&a.s>0?V(.6,1.15,.08):V(0,a.s<0?-.02:.05,a.s<0?0:.33).applyMatrix4(w.gun.matrix),[e,h]=ik(sh,tg,A1,A2,V(a.s*.9,dead?0:-1,-.2));span(a.a,sh,e);span(a.b,e,h);a.h.position.copy(h);a.h.quaternion.copy(w.gun.quaternion)}
+ for(const a of w.arms){const sh=V(a.s*.34,.68,0),tg=dead&&a.s>0?V(.6,1.15,.08):V(0,a.s<0?-.02:.05,a.s<0?0:.33).applyMatrix4(w.gun.matrix);if(w.grip>0)tg.lerp(V(a.s*.26,1.4,.12),w.grip);const[e,h]=ik(sh,tg,A1,A2,V(a.s*.9,dead?0:-1,-.2));span(a.a,sh,e);span(a.b,e,h);a.h.position.copy(h);a.h.quaternion.copy(w.gun.quaternion)}
  w.bolt.visible=false;w.flare.scale.setScalar(ch>0||kick>0?.15+ch*.75+kick*.9:0);
  // light language: orders roll through in sequence; losing the signal breaks the rhythm
  w.glow.forEach((m,i)=>{m.emissive.setHex(cut?0xc9d2d6:0xffa03a);m.emissiveIntensity=dead?0:cut?.1+.7*+(Math.sin(T0*(3+i*1.7)+i*4)>.6):pin?.4+1.3*+(Math.sin(T0*23+i*2)>0):.7+1.9*Math.pow(.5+.5*Math.sin(T0*(fire?8:4.2)-i*2.09),4)});
