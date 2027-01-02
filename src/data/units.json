@@ -22,6 +22,13 @@
   },
   "frag": { "count": 2, "fuse": 0.7, "damage": 150, "radius": 5, "fullDamageRadius": 1.5, "edgeDamage": 0.2, "shake": 0.7, "suppression": 100 },
   "rocket": { "speed": 30, "damage": 260, "radius": 4, "fullDamageRadius": 2, "edgeDamage": 0.25, "shake": 0.9, "suppression": 100 },
+  "shell": { "damage": 48, "radius": 2.9, "fullDamageRadius": 0.8, "edgeDamage": 0.3, "shake": 0.45, "suppression": 30 },
+  "lance": { "damage": 95, "radius": 4.2, "fullDamageRadius": 1.4, "edgeDamage": 0.25, "shake": 1, "suppression": 60 },
+  "mortar": {
+    "rootSeconds": 4, "rerootSeconds": 5, "salvo": 3, "shotEvery": 1.15, "salvoEvery": 6, "loneRate": 0.3, "flight": 2.7, "arcHeight": 17, "muzzle": 1.7,
+    "minRange": 7, "range": 75, "scatter": 4.2, "scatterLast": 1.1, "settleSalvos": 4, "leadSeconds": 1, "playerShare": 0.6, "turnDegPerSecond": 50,
+    "anchor": { "side": 0.15, "fwd": 0.95 }, "feeder": { "side": -0.35, "fwd": -1.05 }
+  },
   "smoke": { "count": 2, "fuse": 0.5, "radius": 4, "growSeconds": 0.9, "seconds": 10, "fadeSeconds": 1.6, "seeWithin": 1.5 },
   "flash": { "count": 2, "fuse": 0.5, "radius": 5, "alienSeconds": 3.5, "marineSeconds": 2, "playerSeconds": 1.6, "edge": 0.5, "stunnedSpeed": 1.6, "shake": 0.5 },
   "suppression": { "max": 100, "nearMiss": 1, "holdSeconds": 0.75, "drainPerSecond": 20, "pinAt": 70, "recoverBelow": 30, "pinnedSpread": 4, "playerSpread": 1.9 },

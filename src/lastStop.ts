@@ -7,7 +7,24 @@ import { Session } from './game/session';
 import { lastStop, places } from './levels/lastStop';
 import { LastStop, type Loadout, type Save } from './sim/lastStop';
 import { h } from './ui/dom';
-import { MissionHud, writeSave } from './ui/missionHud';
+import { MissionHud, type Telling } from './ui/missionHud';
+
+const telling: Telling<LastStop> = {
+  key: 'saltline.last-stop',
+  title: 'Last Stop',
+  intro: 'Late afternoon, four blocks inside the evacuation line. A city bus is stranded with its driver and nine passengers. The things that walked out of the surf are in the streets around it. You are the Team Leader. Take your fire team in on foot, reach the bus, and get everyone to a helicopter.',
+  places: { bus: 'the church', walk: 'the bus', field: 'the school field' },
+  status: (m) => ({
+    clock: m.hold !== null && !m.landed ? m.hold : null,
+    note: m.beat !== 'walk' && m.beat !== 'field' ? null : m.aboard ? `Civilians: ${m.aboard} aboard, ${m.alive - m.aboard} to go` : `Civilians: ${m.alive} of 10`,
+  }),
+  report: (m) => ({
+    heading: m.phase !== 'won' ? 'Mission failed' : m.alive === 10 ? 'Everyone made it out' : `${m.alive} of 10 made it out`,
+    text: m.phase === 'won' ? (m.lost.length ? 'The bus is empty and the helicopters are away.' : 'The bus is empty, the helicopters are away, and your whole squad is on them.')
+      : m.failure === 'civilians' ? 'Too many civilians were lost.' : 'You went down and there was no corpsman to reach you.',
+    stats: [['Civilians', `${m.alive} of 10`]],
+  }),
+};
 
 const host = document.getElementById('app')!;
 const asked = Number.parseInt(new URLSearchParams(location.search).get('seed') ?? '', 10);
@@ -45,7 +62,7 @@ try {
     begin({ ...l, onFoot: !ready });
   };
   const retry = (s: Save) => { tries++; begin(s); };
-  const hud = new MissionHud(host, session.hud.root, t, { start: (l) => { tries = 0; writeSave(null); void drive(l); }, resume: retry });
+  const hud = new MissionHud<LastStop, Save>(host, session.hud.root, t, telling, { start: (l) => { tries = 0; hud.saves.write(null); void drive(l); }, resume: retry });
   const restart = h('button', { hidden: true, onclick: () => { if (run?.save) { session.setPaused(false); retry(run.save); } } }, 'Restart from checkpoint');
   session.pause.extra.append(restart, h('button', { onclick: () => hud.showBriefing() }, 'Restart mission'));
 
@@ -59,7 +76,7 @@ try {
   session.onInput = () => { if ((!hud.briefing.hidden || shown) && !session.pause.open) hud.input(session.input); };
   session.onEvent = (e) => {
     hud.event(e);
-    if (e.type === 'checkpoint' && run?.save) { writeSave(run.save); restart.hidden = false; }
+    if (e.type === 'checkpoint' && run?.save) { hud.saves.write(run.save); restart.hidden = false; }
   };
   session.onFrame = (dt) => {
     if (!run) return;
@@ -73,7 +90,7 @@ try {
     session.notice = MissionHud.hint(run.canCall ? run.callPrompt : run.hint, session.input);
     if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.out.seconds : t.mission.endSeconds)) return;
     shown = session.held = true;
-    if (run.phase === 'won') writeSave(null);
+    if (run.phase === 'won') hud.saves.write(null);
     session.input.clearPresses();
     session.hud.root.hidden = true;
     hud.end(run, tries, t.squad.roles);

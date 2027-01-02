@@ -1,7 +1,7 @@
 import { dist, rad, yawOf } from '../core/math';
 import { defaults, type WeaponId } from '../data';
 import type { Session } from '../game/session';
-import { freshBrain } from '../ai/wader';
+import { freshBrain } from '../sim/brain';
 import type { MateRole, WaderState } from '../sim/types';
 import { h } from '../ui/dom';
 import { PadNav } from '../ui/padNav';

@@ -13,11 +13,14 @@ import { AimCone } from './aimCone';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
+import { SeaView } from './seaView';
+import { TideView, type TideScene } from './tideView';
 import { HitMarks } from './hitMarks';
 import { Litter } from './litter';
 import { SmokeClouds } from './smokeClouds';
 import { CivilianBatch } from './civilianBatch';
 import { HueyView } from './hueyView';
+import { MarineBatch } from './marineBatch';
 import { HumveeView } from './humveeView';
 import type { Ride } from '../sim/ride';
 import { StatusRings } from './statusRings';
@@ -57,7 +60,13 @@ export class GameView {
   readonly stage: Stage;
   readonly rig: CameraRig;
   readonly effects = new Effects();
-  readonly level: LevelView;
+  level: LevelView;
+  /** Open water, where the level has any. */
+  private sea: SeaView | null = null;
+  /** The mortars, the heavy vehicle and the train of High Tide. */
+  tide: TideScene | null = null;
+  private readonly tideView: TideView | null;
+  private readonly shells: T.InstancedMesh;
   readonly waders = new WaderBatch(48);
   readonly civilians = new CivilianBatch();
   private readonly helis = [new HueyView(), new HueyView()];
@@ -73,8 +82,9 @@ export class GameView {
   readonly humvee = new HumveeView();
   /** The vehicle that brings the squad in, when there is one. */
   ride: Ride | null = null;
-  private readonly smolder: Vec2[];
+  private smolder: Vec2[] = [];
   private readonly marines = new Map<number, MarineModel>();
+  private readonly troops = new MarineBatch();
   private readonly spare: MarineModel[] = [];
   private readonly anims = new Map<number, WaderAnim>();
   private readonly grenades: Record<ThrowKind, T.InstancedMesh>;
@@ -106,11 +116,14 @@ export class GameView {
   readonly crate = outline(1.3, 0.62, 0.82, 0.045);
   private lastStep = 0;
 
-  constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
+  /** `tide` also makes what only High Tide has. */
+  constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning, tide = false) {
     this.stage = new Stage(host, tuning);
     this.rig = new CameraRig(this.stage.camera, tuning);
     this.level = new LevelView(level, tuning);
-    this.smolder = level.props.filter((q) => q.kind === 'wreck');
+    this.tideView = tide ? new TideView(tuning) : null;
+    this.shells = new T.InstancedMesh(new T.CapsuleGeometry(0.2, 0.55, 3, 10).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(0xffa03a).multiplyScalar(2.2), fog: false }), 16);
+    this.shells.frustumCulled = false;
     this.litter = new Litter(tuning);
     this.marks = new HitMarks(tuning);
     const thrown = (kind: ThrowKind) => { const m = new T.InstancedMesh(grenadeGeometry(kind), FRAG_MATERIAL, 12); m.castShadow = true; m.frustumCulled = false; return m; };
@@ -124,9 +137,26 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, ...this.helis.map((o) => o.root), this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh, this.litter.root, this.marks.mesh, this.crate);
+    this.stage.scene.add(this.level.root, this.troops.root, this.waders.root, this.civilians.root, ...this.helis.map((o) => o.root), this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh, this.litter.root, this.marks.mesh, this.crate);
+    this.stage.scene.add(this.shells, this.humvee.yard);
+    if (this.tideView) this.stage.scene.add(this.tideView.root);
     this.crate.visible = false;
     this.crate.renderOrder = 19;
+    this.furnish(level);
+  }
+
+  private furnish(level: Level): void {
+    this.smolder = level.props.filter((q) => q.kind === 'wreck' && !level.sea);
+    this.sea = level.sea ? new SeaView(level.sea.x) : null;
+    if (this.sea) this.stage.scene.add(this.sea.root);
+  }
+  /** Swaps the place for another one. Everyone and everything else stays ready. */
+  enter(level: Level): void {
+    this.level.dispose();
+    this.sea?.root.removeFromParent();
+    this.level = new LevelView(level, this.tuning);
+    this.stage.scene.add(this.level.root);
+    this.furnish(level);
   }
 
   /**
@@ -135,6 +165,7 @@ export class GameView {
    */
   warm(): void {
     this.shadows.prepare([...this.waders.casters, ...this.civilians.casters]);
+    for (const m of this.marines.values()) this.troops.prepare(m);
     const { scene } = this.stage, back: (() => void)[] = [];
     scene.traverse((o) => {
       // Lights stay as they are: a different set of lights would prepare the wrong thing.
@@ -144,8 +175,8 @@ export class GameView {
       o.visible = true; o.frustumCulled = false;
       if (o instanceof T.InstancedMesh) o.count = Math.max(1, count);
     });
-    this.level.setFaded(true); this.stage.render();
-    this.level.setFaded(false); this.stage.render();
+    this.level.setFaded(true); this.tideView?.setFaded(true); this.stage.render();
+    this.level.setFaded(false); this.tideView?.setFaded(false); this.stage.render();
     for (const f of back) f();
     this.stage.render();
   }
@@ -154,7 +185,7 @@ export class GameView {
 
   /** Drops everything tied to the old world. */
   reset(): void {
-    for (const m of this.marines.values()) { this.stage.scene.remove(m.root); this.spare.push(m); }
+    this.spare.push(...this.marines.values());
     this.marines.clear();
     this.anims.clear();
     this.fired.clear();
@@ -162,6 +193,7 @@ export class GameView {
     this.litter.clear();
     this.marks.clear();
     this.civilians.reset();
+    this.tideView?.reset();
   }
 
   private marineFor(u: Unit): MarineModel {
@@ -171,7 +203,6 @@ export class GameView {
       m = old >= 0 ? this.spare.splice(old, 1)[0]! : marine(role);
       m.ring.visible = false;
       this.marines.set(u.id, m);
-      this.stage.scene.add(m.root);
     }
     return m;
   }
@@ -179,12 +210,15 @@ export class GameView {
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
     this.heading = s.heading;
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
-    const riding = p !== null && p.riding !== null && this.ride !== null, leaving = p !== null && p.riding !== null && !riding;
+    const riding = p !== null && p.riding !== null && this.ride !== null, onTrain = p !== null && p.riding !== null && this.tide?.train != null, leaving = p !== null && p.riding !== null && !riding && !onTrain;
     // Aboard a helicopter, the camera drifts to where both can be seen leaving.
     if (leaving) { const k = 1 - Math.exp(-1.2 * dt); this.eye.x += (this.farewell.x - this.eye.x) * k; this.eye.z += (this.farewell.z - this.eye.z) * k; }
     else if (p) Object.assign(this.eye, at(p));
     // A passenger looks where the road goes.
-    this.rig.update(dt, p && this.eye, riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : this.glance, riding ? this.tuning.camera.rideZoom : leaving ? this.tuning.camera.leaveZoom : 1);
+    this.rig.shot = this.tide?.shot ?? null;
+    this.rig.update(dt, p && this.eye, onTrain ? { x: this.tuning.camera.trainLook * (this.tide!.train!.moving ? 1 : 0.3), z: 0 } : riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving && !onTrain, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : this.glance, riding ? this.tuning.camera.rideZoom : leaving ? this.tuning.camera.leaveZoom : onTrain ? this.tuning.camera.trainZoom : 1);
+    const haze = this.stage.scene.fog as T.Fog, clear = 1 + this.rig.lean * this.tuning.camera.shotHaze;
+    haze.near = this.tuning.camera.hazeFrom * clear; haze.far = this.tuning.camera.hazeTo * clear;
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -200,18 +234,21 @@ export class GameView {
       anim.state = u.state === 'dead' ? 'dead' : u.stun > 0 ? 'cut' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
       const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
       aliens.push({
-        ...pos, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
+        ...pos, y: u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, unarmed: u.serving, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
         charge: b && u.state === 'active' ? Math.min(1, Math.max(0, (b.cycle - wait) / g.warning)) : 0, since: world.time - (this.fired.get(u.id) ?? -9),
       });
       if (u.state === 'active') watched.push(pos);
     }
-    for (const [id, m] of this.marines) if (!world.byId(id)) { this.stage.scene.remove(m.root); this.spare.push(m); this.marines.delete(id); }
+    for (const [id, m] of this.marines) if (!world.byId(id)) { this.spare.push(m); this.marines.delete(id); }
     for (const id of this.anims.keys()) if (!world.byId(id)) this.anims.delete(id);
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera, this.shadows);
     this.civilians.end();
     this.shadows.end();
     this.helis.forEach((o, i) => o.update(this.hueys[i] ?? null, alpha, simDt, this.effects, this.rig));
     this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
+    this.tideView?.update(this.tide, alpha, world.time, dt, simDt, this.effects, this.rig);
+    this.sea?.update(world.time);
+    if (this.level.late) this.level.late.visible = this.tide?.jammed ?? false;
     if (simDt > 0) for (const s of this.signals) this.effects.signal(s.x, s.z, s.blown, simDt);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 31) this.effects.smolder(s.x, s.z, simDt);
 
@@ -227,6 +264,7 @@ export class GameView {
     this.litter.update(simDt, world.boxes);
     this.marks.update(dt, this.stage.camera.aspect);
     this.effects.update(simDt, this.stage.camera);
+    this.troops.flush(this.stage.camera);
     this.stage.aimSun(this.rig.focus.x, this.rig.focus.z);
     this.stage.render();
   }
@@ -234,7 +272,7 @@ export class GameView {
   private drawRing(u: Unit, pos: Vec2): void {
     if (u.state === 'dead') return;
     if (u.state === 'down') this.rings.add(pos.x, pos.z, 1.05, 0xff5a2b, u.bleed / this.tuning.squad.bleedSeconds, u.revive);
-    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'leader'], u.health / u.maxHealth);
+    else this.rings.add(pos.x, pos.z, 0.58, u.ally ? 0x9fb58a : ROLE_COLORS[u.role ?? 'leader'], u.health / u.maxHealth);
   }
 
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
@@ -278,7 +316,19 @@ export class GameView {
 
   private drawFrags(world: World, alpha: number, simDt: number): void {
     const count: Record<ThrowKind, number> = { frag: 0, smoke: 0, flash: 0 };
+    let shells = 0;
     for (const f of world.frags) {
+      if (f.blast === 'shell' || f.blast === 'lance') {
+        const t = f.age - (1 - alpha) * STEP, { radius } = this.tuning.units[f.blast];
+        this.effects.dangerRing(f.to.x, 0.06, f.to.z, radius, Math.min(1, t / 0.2), t / f.flight);
+        // A second ring closes in, so the moment it lands can be read from the ground alone.
+        this.effects.paleRing(f.to.x, 0.07, f.to.z, Math.max(0.15, radius * (1 - t / f.flight)), 0.7);
+        if (f.blast === 'lance' || shells >= 16) continue;
+        const p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha)), flatWay = Math.hypot(f.x - f.px, f.z - f.pz);
+        this.shells.setMatrixAt(shells++, this.m.compose(p, this.spin.setFromEuler(this.euler.set(-Math.atan2(f.y - f.py, flatWay), yawOf(f.to.x - f.from.x, f.to.z - f.from.z), 0, 'YXZ')), this.one));
+        if (simDt > 0) this.effects.shellTrail(p.x, p.y, p.z);
+        continue;
+      }
       if (count[f.kind] >= 12) continue;
       const { fuse } = f, { radius } = this.tuning.units[f.kind === 'frag' ? f.blast : f.kind];
       const t = f.age - (1 - alpha) * STEP, air = Math.min(1, Math.max(0, t / f.flight)), p = this.from.set(lerp(f.px, f.x, alpha), lerp(f.py, f.y, alpha), lerp(f.pz, f.z, alpha));
@@ -304,6 +354,9 @@ export class GameView {
       if (f.kind === 'smoke') this.effects.paleRing(f.to.x, f.floor + 0.05, f.to.z, radius, 0.35);
       else this.effects.dangerRing(f.to.x, f.floor + 0.05, f.to.z, radius, Math.min(1, t / 0.15), t / (f.flight + fuse));
     }
+    this.shells.count = shells;
+    this.shells.visible = shells > 0;
+    send(shells, this.shells.instanceMatrix);
     for (const kind of ['frag', 'smoke', 'flash'] as const) {
       const m = this.grenades[kind];
       m.count = count[kind];
@@ -358,6 +411,7 @@ export class GameView {
     m.root.rotation.y = yaw;
     pose(m, world.time, a);
     m.root.updateMatrixWorld(true);
+    this.troops.add(m);
     if (a.reload >= 0.18 && near.reload < 0.18 && near.reload > 0 && m.w.kind !== 'shotgun') this.litter.magazine(m.w.kind === 'lmg' ? 'belt' : 'box', m.w.kind === 'scoped' ? 0.7 : 1, m.w.mag, u.vx, u.vz);
     near.reload = a.reload;
     for (const part of this.casters.get(m)!) this.shadows.add(part.matrixWorld, part.geometry);
@@ -416,6 +470,9 @@ export class GameView {
         return;
       case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
       case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
+      case 'splash': return fx.splash(e.x, e.z);
+      case 'lob': return fx.lob(e.x, e.z);
+      case 'lance': this.rig.addShake(0.5); return this.tideView?.lance(e.x, e.y, e.z, e.toX, e.toZ);
       case 'flash':
         this.rig.addShake(this.tuning.units.flash.shake * (world.player?.stun ? 1 : 0.4));
         return fx.flashbang(e.x, e.z, this.tuning.units.flash.radius);

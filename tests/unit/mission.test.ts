@@ -4,8 +4,9 @@ import { lastStop, places } from '../../src/levels/lastStop';
 import type { Huey } from '../../src/sim/huey';
 import type { Checkpoint, Save } from '../../src/sim/lastStop';
 import { idleCommand, type PlayerCommand } from '../../src/sim/types';
-import { mission, play, type Game } from '../support/bot';
+import { mission, play } from '../support/bot';
 
+type Game = ReturnType<typeof mission>;
 const save = (at: Checkpoint, o: Partial<Save> = {}): Save => ({
   at, extra: null, lost: [], seconds: 60, kills: 4, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 1, smoke: 1 },
   squad: (['corpsman', 'gunner', 'rifleman'] as const).map((role) => ({ role, health: 100, uses: 1 })),

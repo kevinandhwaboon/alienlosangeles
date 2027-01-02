@@ -7,9 +7,22 @@ import type { Ride } from '../sim/ride';
 import type { CameraRig } from './cameraRig';
 import type { Effects } from './effects';
 
+/** Its own shadow material. The shared one would only notice the Humvee's texture once play had started. */
+const SHADOW = new T.MeshDepthMaterial();
 const WHEEL = 0.47, TRACK = 0.92, AXLE = 1.65;
 
 /** Draws the Humvee made in Blender (art/humvee.py) and works its wheels, doors and springs. */
+/** Two boxes that fit inside a parked one and cast its shadow. Nobody can tell, and its real parts would cost as much again as the vehicle. */
+function standIn(): T.Group {
+  const g = new T.Group(), unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const [w, h, d, y, z] of [[1.9, 0.75, 4.3, 0.85, 0], [1.75, 0.75, 1.5, 1.45, 0.2]] as const) {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, d).translate(0, y, z), unseen);
+    m.castShadow = true; m.name = 'shade';
+    g.add(m);
+  }
+  return g;
+}
+
 export class HumveeView {
   readonly root = new T.Group();
   /** Everything on the springs. The wheels stay on the road. */
@@ -29,12 +42,26 @@ export class HumveeView {
   async load(): Promise<void> {
     const model = (await new GLTFLoader().loadAsync(url)).scene;
     model.updateMatrixWorld(true);
-    model.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = o.name !== 'glass'; o.receiveShadow = true; } });
+    model.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = o.name !== 'glass'; o.receiveShadow = true; o.customDepthMaterial = SHADOW; } });
     const part = (name: string) => { const o = model.getObjectByName(name); if (!o) throw new Error(`The Humvee has no ${name}`); return o; };
     for (const name of ['body', 'glass', 'door_l', 'door_r', 'tailgate']) this.sprung.add(part(name));
     for (const name of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) { const node = part(name); this.root.add(node); this.wheels.push({ node, rest: node.quaternion.clone() }); }
     this.door = this.sprung.getObjectByName('door_r')!; this.gate = this.sprung.getObjectByName('tailgate')!;
+    this.park(this.posts);
   }
+
+  /** More of them, standing still with the doors shut. Call once it has loaded, or again to move them. */
+  park(at: readonly { x: number; z: number; yaw: number }[]): void {
+    this.posts = at;
+    if (!this.gate) return;
+    // Always one, even if it stays hidden, so the graphics card has met it before play.
+    while (this.stood.length < Math.max(1, at.length)) { const o = new T.Group(); o.add(...this.root.children.map((c) => c.clone()), standIn()); o.traverse((c) => { if (c.name !== 'shade') c.castShadow = false; }); this.stood.push(o); this.yard.add(o); }
+    this.stood.forEach((o, i) => { const p = at[i]; o.visible = p !== undefined; if (p) { o.position.set(p.x, 0, p.z); o.rotation.y = p.yaw; } });
+  }
+  /** The ones that stand still. */
+  readonly yard = new T.Group();
+  private posts: readonly { x: number; z: number; yaw: number }[] = [];
+  private readonly stood: T.Group[] = [];
 
   update(r: Ride | null, alpha: number, simDt: number, fx: Effects, rig: CameraRig): void {
     this.root.visible = r !== null && r.phase !== 'gone' && this.gate !== null;

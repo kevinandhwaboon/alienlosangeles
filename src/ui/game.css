@@ -135,3 +135,22 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .frame-rate { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 6; display: flex; gap: calc(10 * var(--u)); margin: 0; padding: calc(3 * var(--u)) calc(16 * var(--u)); background: var(--panel); pointer-events: none; white-space: nowrap; font-size: calc(24 * var(--u)); font-variant-numeric: tabular-nums; }
 .frame-rate dt { color: var(--dim); }
 .frame-rate dd { margin: 0 calc(10 * var(--u)) 0 0; font-weight: 600; }
+
+/* Between two places: the strip of stops above the doors of the train. */
+.travel { position: absolute; inset: 0; z-index: 3; display: grid; align-content: center; gap: calc(16 * var(--u)); padding: calc(90 * var(--u)); background: var(--ink); animation: travel-in 0.45s both; transition: opacity 0.7s; }
+.travel.away { opacity: 0; }
+.travel h2 { margin: 0; font-size: calc(76 * var(--u)); line-height: 1; font-weight: 650; }
+.travel p { margin: 0; color: var(--dim); }
+.travel .line { --gold: #d3a93f; display: flex; margin: calc(230 * var(--u)) calc(130 * var(--u)) 0 0; padding: 0; list-style: none; }
+.travel li { position: relative; flex: 1; height: calc(14 * var(--u)); background: #3a4334; }
+.travel li:last-child { flex: 0 0 auto; }
+.travel li i { position: absolute; left: 0; top: 50%; width: calc(30 * var(--u)); height: calc(30 * var(--u)); transform: translate(-50%, -50%); border-radius: 50%; background: var(--ink); border: calc(5 * var(--u)) solid #6b7462; }
+.travel li span { position: absolute; left: 0; bottom: calc(34 * var(--u)); transform-origin: left bottom; transform: rotate(-38deg); white-space: nowrap; color: var(--dim); }
+.travel li:is(.past, .from, .through) { background: var(--gold); }
+.travel li:is(.from, .through) { transform-origin: left; }
+.travel li:is(.from, .to) span { color: var(--pale); font-weight: 650; }
+.travel li:is(.past, .from, .through, .to) i { border-color: var(--gold); }
+.travel li:is(.through, .to) i { animation: stop-lit 0.01s calc(0.5s + var(--i) * 2s) both; }
+.travel li.to i { background: var(--pale); }
+@keyframes travel-in { from { opacity: 0; } }
+@keyframes stop-lit { from { border-color: #6b7462; background: var(--ink); } }

@@ -141,6 +141,14 @@ export interface Unit {
   slung: WeaponState | null;
   /** In or on a vehicle, which moves them. Height of their boots now and one step ago, and how far down they sit, 0 to 1. */
   riding: { y: number; py: number; sit: number } | null;
+  /** One of another fire team. They fight on the same side, but take no orders from the player. */
+  ally: boolean;
+  /** Working a mortar. Whoever runs the weapon moves this one, not the usual mind. */
+  serving: boolean;
+  /** Which of the civilian outfits to wear. Null picks the next one. */
+  outfit: number | null;
+  /** Keeps their head down so well that the aliens never pick them out and nothing hurts them. */
+  spared: boolean;
   /** Being waved out of the way of a vehicle: they stop walking back into its path. */
   waved: boolean;
 }
@@ -241,18 +249,20 @@ export const idleCommand = (): PlayerCommand => ({
 });
 
 /** What goes off. A launched grenade is an ordinary frag that got there faster. */
-export type Blast = 'frag' | 'rocket';
+export type Blast = 'frag' | 'rocket' | 'shell' | 'lance';
 
 export interface Frag {
   kind: ThrowKind;
   /** Seconds between landing and going off. */
   fuse: number;
   blast: Blast;
+  /** How high the arc goes, when it is not the height of a throw. */
+  arc?: number;
   /** A rocket flies flat instead of in an arc. */
   flat: boolean;
   ownerId: number;
   /** Thrown from, first touch, and where it comes to rest and goes off. */
-  from: Vec2; land: Vec2; to: Vec2;
+  from: Vec2 & { y?: number }; land: Vec2; to: Vec2;
   /** Height of whatever it lands on: the street, or the top of low cover. */
   floor: number;
   x: number; y: number; z: number;
@@ -270,6 +280,13 @@ export type SimEvent =
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number; blast: Blast }
   | { type: 'launch'; unit: number }
+  /** A mortar threw a shell from here. */
+  | { type: 'lob'; x: number; z: number }
+  /** The heavy vehicle begins to glow, then lets go along a line. */
+  | { type: 'lanceCharge'; seconds: number }
+  | { type: 'lance'; x: number; y: number; z: number; toX: number; toZ: number }
+  /** An alien breaks the surface. */
+  | { type: 'splash'; x: number; z: number }
   | { type: 'charge'; unit: number }
   | { type: 'bolt'; unit: number }
   | { type: 'boltHit'; x: number; z: number; dirX: number; dirZ: number; unit: number | null }
