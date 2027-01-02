@@ -88,6 +88,8 @@ export class HighTide extends Story {
   private gap = 0;
   /** Seconds that nothing but a mortar crew has been left. */
   private hunting = 0;
+  /** Seconds that a gun on its way still has to wait. */
+  private gunIn = 0;
   private told = false;
   private think = 0;
   private readonly seen = new Set<number>();
@@ -130,7 +132,13 @@ export class HighTide extends Story {
   private get crews(): Mortar[] { return this.mortars.filter((m) => m.alive); }
   /** Aliens that are not working a mortar. */
   private get walkers(): Unit[] { return this.foes.filter((u) => !u.serving); }
-  private mortar(at: Post): void { this.mortars.push(new Mortar(this.w, at.x, at.z, at.yaw)); this.hunting = 0; this.told = false; }
+  /** A gun, its crew of two, and one more to look after them, who comes looking for the squad. */
+  private mortar(at: Post): void {
+    const m = new Mortar(this.w, at.x, at.z, at.yaw), g = this.w.tuning.hightide.mortarGuard;
+    this.mortars.push(m);
+    this.place([{ ...m.at(g.side, g.fwd), yaw: at.yaw }], true);
+    this.hunting = 0; this.told = false;
+  }
 
   /** Puts a stop to the search once it has gone on for long: then the arrow shows where they are. */
   private hunt(where: string): boolean {
@@ -557,15 +565,17 @@ export class HighTide extends Story {
         this.climb(n);
         if (this.stage === 0) { this.stage = 1; this.call('gunner', 'More of them, coming up the stairs!'); }
       } else this.arrive(n, spots.bergamot.entries, s.centre);
-      if (t.mortarAfter === total - this.queue.length) this.mortar(spots.bergamot.mortar);
+      if (t.mortarAfter === total - this.queue.length) this.gunIn = w.tuning.hightide.mortarWait;
     }
+    // The gun takes root once the group it came with has been thinned out.
+    if (this.gunIn > 0 && this.walkers.length <= t.under && (this.gunIn -= STEP) <= 0) this.mortar(spots.bergamot.mortar);
     const crews = this.hunt('This one is behind the galleries');
     if (!crews) {
       if (this.told) this.hint = null;
       const near = this.near(s.centre, 30), p = w.player!;
       this.aim(up ? 'Clear the platform and the stairs' : 'Clear the station', !near ? s.centre : !this.queue.length && this.foes.length ? this.foes.reduce((a, b) => (dist(a, p) < dist(b, p) ? a : b)) : null);
     }
-    if (this.queue.length || crews || this.foes.length) return;
+    if (this.queue.length || this.gunIn > 0 || crews || this.foes.length) return;
     w.emit({ type: 'waveClear', wave: 1 });
     this.say(TEO, up ? "It's letting go of the rails. Next stop is the last one. Get in." : "It's drying up. Look at it go. Everybody back on!");
     this.startBoard();
