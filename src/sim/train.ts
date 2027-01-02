@@ -22,16 +22,22 @@ export class Train {
   doors = 0;
   /** Seconds since it stopped or set off. */
   time = 0;
+  /** Only this door of the front car opens, by hand, while there is no power. */
+  only: number | null = null;
+  /** The back of the second car has been smashed in. */
+  broken = false;
   private wanted = false;
   private gap = 0;
+  private readonly cruise: number;
   private readonly riders: Rider[] = [];
   private box: Box | null = null;
 
-  constructor(private readonly w: World, readonly stop: Vec2, arriving: boolean) {
+  constructor(private readonly w: World, readonly stop: Vec2, arriving: boolean, run: { cruise: number; runIn: number } = w.tuning.hightide.train) {
     const t = w.tuning.hightide.train;
     this.z = stop.z;
-    this.x = this.px = arriving ? stop.x - t.runIn : stop.x;
-    if (arriving) { this.phase = 'in'; this.speed = t.cruise; } else this.settle();
+    this.x = this.px = arriving ? stop.x - run.runIn : stop.x;
+    this.cruise = arriving ? run.cruise : t.cruise;
+    if (arriving) { this.phase = 'in'; this.speed = this.cruise; } else this.settle();
   }
 
   /** The body of both cars, where the train stands. */
@@ -46,7 +52,7 @@ export class Train {
     this.w.boxes.push((this.box = Train.footprint(this.w.tuning.hightide.train, this.stop)));
   }
 
-  open(): void { this.wanted = true; }
+  open(only: number | null = null): void { this.wanted = true; this.only = only; }
   shut(): void { this.wanted = false; }
   get moving(): boolean { return this.phase !== 'stopped'; }
   /** Everyone who got on is standing where they ride. */
@@ -127,7 +133,7 @@ export class Train {
     if (this.phase === 'in') {
       const left = this.stop.x - this.x;
       // As fast as it can still stop from.
-      this.speed = Math.min(t.cruise, Math.sqrt(2 * t.brake * Math.max(0, left)));
+      this.speed = Math.min(this.cruise, Math.sqrt(2 * t.brake * Math.max(0, left)));
       this.x += Math.max(this.speed, 0.15) * STEP;
       if (this.stop.x - this.x < 0.02) this.settle();
     } else if (this.phase === 'out') {
@@ -152,6 +158,7 @@ export class Train {
       if (walking) { u.travel += Math.hypot(dx, dz); if (Math.hypot(dx, dz) > 1e-4) u.yaw = yawOf(dx, dz); }
       // Standing, they look ahead or out of the windows.
       else if (k >= last.t && !this.leaving) u.yaw = r.unit.kind === 'civilian' || r.spot % 2 === 0 ? Math.PI / 2 : 0.5;
+      u.riding!.work = r.unit.kind === 'civilian' && k >= last.t;
       u.x = x; u.z = z;
       if (!this.leaving || r.unit.kind !== 'marine' || k < last.t) continue;
       r.out = true;

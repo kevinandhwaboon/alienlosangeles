@@ -23,6 +23,8 @@ const OUTFITS: Outfit[] = [
   // The train operator, in a hi-vis vest. Only worn when asked for.
   { top: 0xb9cf4a, legs: 0x2f3a4a, skin: 0x9a6a48, hair: 0x4a4038, shoes: 0x26241f, size: 1.02, cap: 0x2c3540 },
 ];
+/** Places on the panel: outward from the middle, height, distance ahead, and whether it is a knob. */
+const PANEL: readonly (readonly [number, number, number, boolean])[] = [[0.3, 1.04, 0.5, true], [0.12, 1.22, 0.54, false], [0.52, 1.04, 0.48, true], [0.34, 1.26, 0.54, false], [0.06, 1.1, 0.5, true]];
 const OPERATOR = OUTFITS.length - 1;
 
 /** Every civilian from three shapes and three draw calls. */
@@ -83,6 +85,17 @@ export class CivilianBatch {
     this.put(this.block, color);
   }
 
+  /** Hands on a control panel: each goes from one knob or button to the next, turns it or pushes it, and moves on. */
+  private reach(s: number, time: number, hand: T.Vector3): void {
+    const beat = time * 0.95 + (s > 0 ? 0.5 : 0), n = Math.floor(beat), k = beat - n, spot = (i: number) => PANEL[(((i * 3 + (s > 0 ? 1 : 0)) % PANEL.length) + PANEL.length) % PANEL.length]!;
+    const a = spot(n - 1), b = spot(n), go = Math.min(1, k / 0.35), e = go * go * (3 - 2 * go);
+    // Across it lifts a little. There, a knob is turned in small circles and a button is pushed twice.
+    hand.set(s * (a[0] + (b[0] - a[0]) * e), a[1] + (b[1] - a[1]) * e + Math.sin(go * Math.PI) * 0.1, a[2] + (b[2] - a[2]) * e - Math.sin(go * Math.PI) * 0.08);
+    if (go < 1) return;
+    const t = (k - 0.35) / 0.65;
+    if (b[3]) { hand.x += Math.cos(t * 15) * 0.035; hand.z += Math.sin(t * 15) * 0.035; } else hand.z += Math.max(0, Math.sin(t * Math.PI * 4)) * 0.07;
+  }
+
   add(u: Unit, pos: Vec2, yaw: number, time: number, dt: number, shadows: UnitShadows, y = 0): void {
     this.shadows = shadows;
     let look = this.looks.get(u.id);
@@ -95,8 +108,9 @@ export class CivilianBatch {
 
     const sit = dead ? 0 : u.riding?.sit ?? 0;
     const go = dead ? 0 : Math.min(1, Math.hypot(u.vx, u.vz) / 2.5), run = u.sprinting ? 1 : 0.6, ph = u.travel * 2.9 + look, br = Math.sin(time * 2 + look * 1.7) * 0.008;
-    const hip = 0.88 - low * 0.44 - sit * 0.4 + go * Math.abs(Math.sin(ph)) * 0.05, lean = go * 0.16 * run + low * 0.75, chest = V(0, hip + Math.cos(lean) * 0.42 + br, Math.sin(lean) * 0.42), neck = V(0, hip + Math.cos(lean) * 0.56 + br, Math.sin(lean) * 0.56);
-    const head = V(Math.sin(time * 0.7 + look * 2) * 0.012 * (1 - low), neck.y + 0.13 - low * 0.05, neck.z + 0.03 + low * 0.07);
+    const work = !dead && u.riding?.work ? 1 : 0;
+    const hip = 0.88 - low * 0.44 - sit * 0.4 + go * Math.abs(Math.sin(ph)) * 0.05, lean = go * 0.16 * run + low * 0.75 + work * 0.13, chest = V(0, hip + Math.cos(lean) * 0.42 + br, Math.sin(lean) * 0.42), neck = V(0, hip + Math.cos(lean) * 0.56 + br, Math.sin(lean) * 0.56);
+    const head = V(Math.sin(time * 0.7 + look * 2) * 0.012 * (1 - low) + work * Math.sin(time * 1.3) * 0.03, neck.y + 0.13 - low * 0.05, neck.z + 0.03 + low * 0.07 + work * 0.05);
     this.bone(V(0, hip - 0.02, 0), chest, 0.17, o.top, 0.72);
     this.bone(V(-0.15, chest.y, chest.z), V(0.15, chest.y, chest.z), 0.105, o.top);
     this.bone(V(-0.06, hip - 0.04, 0), V(0.06, hip - 0.04, 0), 0.135, o.legs);
@@ -116,6 +130,7 @@ export class CivilianBatch {
       const flinch = V(s * 0.6, chest.y - 0.26 + (s === (look % 2 ? 1 : -1) ? 0.12 : -0.04) + shake, chest.z + 0.02 + shake);
       // Aboard, they hold on to their knees.
       const knees = V(s * 0.13, hip + 0.1, 0.36);
+      if (work) this.reach(s, time, hang);
       const [el, hd] = ik(sh, dead ? V(s * 0.36, chest.y + 0.35, 0.05) : hang.lerp(flail, go).lerp(flinch, low).lerp(knees, sit), 0.27, 0.26, V(s * 0.5, -0.7 + low * 1.1, -0.8));
       this.bone(sh, el, 0.055, o.top); this.bone(el, hd, 0.042, o.skin); this.blob(hd, 0.058, 0.05, 0.066, o.skin);
       const leg = Math.sin(ph + (s > 0 ? 0 : Math.PI)), foot = dead ? V(s * 0.14, 0.05, 0) : V(s * 0.1, 0.07 + go * Math.max(0, Math.cos(ph + (s > 0 ? 0 : Math.PI))) * 0.16 * run * 1.4, leg * go * 0.36 * run * 1.3 + s * low * 0.16);

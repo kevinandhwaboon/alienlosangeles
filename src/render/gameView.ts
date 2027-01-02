@@ -471,6 +471,8 @@ export class GameView {
       case 'pinned': { const u = world.byId(e.unit); if (u) fx.pinned(u.x, u.z); return; }
       case 'bounce': return fx.bounce(e.x, e.y, e.z, e.force);
       case 'splash': return fx.splash(e.x, e.z);
+      case 'slam': this.rig.addShake(0.35); return fx.slam(e.x, e.z, false);
+      case 'breach': this.rig.addShake(0.8); return fx.slam(e.x, e.z, true);
       case 'lob': return fx.lob(e.x, e.z);
       case 'lance': this.rig.addShake(0.5); return this.tideView?.lance(e.x, e.y, e.z, e.toX, e.toZ);
       case 'flash':

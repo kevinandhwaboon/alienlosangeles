@@ -158,6 +158,13 @@ export class Effects {
     for (let i = 0; i < 9; i++) this.puff({ x: x + (Math.random() - 0.5) * 0.8, y: 0.1, z: z + (Math.random() - 0.5) * 0.8, color: i % 3 ? 0xf2f6f2 : 0xbfd4d2, vx: (Math.random() - 0.5) * 2.6, vz: (Math.random() - 0.5) * 2.6, vy: 1.6 + Math.random() * 3, size: 0.2 + Math.random() * 0.25, grow: 0.7, life: 0.5 + Math.random() * 0.35, alpha: 0.6, gravity: 9 });
     this.decal({ x, z, y: 0.1, color: 0xf2f6f2, from: 0.6, to: 3, life: 0.9, alpha: 0.5, ring: 0.16 });
   }
+  /** Sparks off the back of the train, and a burst of glass and bent metal when it gives. */
+  slam(x: number, z: number, through: boolean): void {
+    this.spray(through ? 16 : 7, x, 1.3, z, -1, 0, 0xfff0d0, { speed: 6, size: 0.09, life: 0.35, glow: 1 });
+    if (!through) return;
+    for (let i = 0; i < 26; i++) this.puff({ x, y: 0.5 + Math.random() * 1.6, z: z + (Math.random() - 0.5) * 2.2, color: [0xcfe2e6, 0xeaf4f4, 0x4b5154][i % 3]!, vx: (Math.random() - 0.6) * 7, vz: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 3.5, size: 0.1 + Math.random() * 0.14, life: 0.6 + Math.random() * 0.5, gravity: 11 });
+    for (let i = 0; i < 6; i++) this.puff({ x, y: 1, z: z + (Math.random() - 0.5) * 2, color: 0xa9a59c, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 0.6, size: 0.6, grow: 1.4, life: 0.8, alpha: 0.35, drag: 2 });
+  }
   /** A mortar lets go: a cough of amber light and a ring of dust. */
   lob(x: number, z: number): void {
     this.puff({ x, y: 2.3, z, color: 0xffa03a, size: 1.1, grow: 6, life: 0.13, glow: 1 });
