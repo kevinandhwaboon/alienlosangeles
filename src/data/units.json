@@ -15,6 +15,7 @@
       "wakeSight": 17, "wakeOthers": 16, "teamMax": 4, "teamJoin": 12, "swapMin": 2, "swapMax": 3, "squadStillSeconds": 10, "squadStillWithin": 3
     }
   },
+  "commander": { "health": 340, "scale": 1.2, "interval": 0.62, "stun": 0.55, "suppression": 0.3 },
   "civilian": { "radius": 0.32, "height": 1.7, "health": 60, "boltScale": 0.6, "removeBodyAfter": 60 },
   "throwing": {
     "draw": 0.35, "pin": 0.35, "coil": 0.28, "swing": 0.2, "follow": 0.45, "chargeSeconds": 1.4, "minThrow": 6, "maxThrow": 16, "walkSpeed": 3,
@@ -22,6 +23,7 @@
   },
   "frag": { "count": 2, "fuse": 0.7, "damage": 150, "radius": 5, "fullDamageRadius": 1.5, "edgeDamage": 0.2, "shake": 0.7, "suppression": 100 },
   "rocket": { "speed": 30, "damage": 260, "radius": 4, "fullDamageRadius": 2, "edgeDamage": 0.25, "shake": 0.9, "suppression": 100 },
+  "c4": { "damage": 320, "radius": 8, "fullDamageRadius": 3, "edgeDamage": 0.2, "shake": 1, "suppression": 100 },
   "shell": { "damage": 48, "radius": 2.9, "fullDamageRadius": 0.8, "edgeDamage": 0.3, "shake": 0.45, "suppression": 30 },
   "lance": { "damage": 95, "radius": 4.2, "fullDamageRadius": 1.4, "edgeDamage": 0.25, "shake": 1, "suppression": 60 },
   "mortar": {

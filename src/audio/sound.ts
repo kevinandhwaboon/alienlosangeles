@@ -84,6 +84,10 @@ export class Sound {
   wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
   death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
   explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }
+  /** A boot or a hammer on a steel door, and the frame going if it gives. */
+  doorHit(heavy: boolean, gave: boolean): void { if (this.ready('door', 0.1)) { this.tone(heavy ? 210 : 130, 42, 0.7, 0.2, 'triangle'); this.hiss(heavy ? 1500 : 600, 1.2, 0.5, 0.12); if (heavy) this.tone(980, 760, 0.12, 0.35, 'triangle'); if (gave) { this.hiss(900, 0.6, 0.6, 0.35, 'bandpass', 0.03); this.tone(90, 38, 0.6, 0.35, 'sine', 0.05); } } }
+  breach(): void { if (this.ready('breach', 0.1)) { this.tone(150, 30, 1, 0.6); this.hiss(900, 0.4, 0.95, 0.5, 'lowpass'); this.hiss(3600, 0.6, 0.5, 0.18); this.hiss(1400, 2, 0.16, 0.9, 'bandpass', 0.25); } }
+  count(last: boolean): void { if (this.ready('count', 0.1)) this.tone(last ? 1180 : 790, last ? 1180 : 790, 0.16, 0.12, 'square'); }
   reload(id: WeaponId, seconds: number, unit: number, place: Place): void {
     if (!this.ready(`reload${unit}`, 0.2) || this.guns.reload(id, seconds, unit, place)) return;
     this.hiss(2600, 4, 0.16, 0.05); this.hiss(1700, 4, 0.2, 0.07, 'bandpass', seconds * 0.55); this.hiss(3100, 4, 0.22, 0.05, 'bandpass', seconds * 0.9);

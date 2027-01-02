@@ -27,6 +27,7 @@ export class Hud {
   private device: Device | null = null;
   private age = 0;
   private squad = false;
+  private offhand: World['offhand'] = 'smoke';
   /** The sandbox panel exists only in the sandbox. */
   panel = true;
 
@@ -48,7 +49,7 @@ export class Hud {
     this.text(this.ammo, w.reload > 0 ? 'Reloading' : String(w.ammo));
     this.text(this.reserve, w.reload > 0 ? '' : world.cheats.unlimitedAmmo ? 'unlimited' : `/ ${w.reserve}`);
     this.text(this.weapon, s.name);
-    this.text(this.frags, `${p.pouch.frag} ${p.pouch.frag === 1 ? 'frag' : 'frags'}, ${p.pouch.smoke} smoke`);
+    this.text(this.frags, `${p.pouch.frag} ${p.pouch.frag === 1 ? 'frag' : 'frags'}, ${world.offhand === 'flash' ? `${p.pouch.flash} flash` : `${p.pouch.smoke} smoke`}`);
     const blind = p.stun / this.tuning.units.flash.playerSeconds;
     this.white.style.opacity = String(Math.min(1, blind * 1.3) * (this.flashes ? 0.9 : 0.25));
     const covered = world.besideCover(p);
@@ -77,6 +78,7 @@ export class Hud {
 
     this.age += dt;
     if (this.squad !== world.squad.length > 0 && !this.squad) { this.squad = !this.squad; this.drawKeys(); }
+    if (this.offhand !== world.offhand) { this.offhand = world.offhand; this.drawKeys(); }
     if (this.device !== this.input.device) { this.device = this.input.device; this.age = 0; this.drawKeys(); }
     this.keys.classList.toggle('gone', this.age > 14);
     this.padHint.hidden = this.input.padSeen || this.age > 14;
@@ -84,7 +86,7 @@ export class Hud {
 
   private drawKeys(): void {
     const p = PROMPTS[this.input.device], pad = this.input.device === 'gamepad';
-    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to throw further'], [p.smoke!, 'Smoke, hold to throw further'], [p.reload!, 'Reload, or put a grenade away'], [p.crouch!, 'Crouch behind low cover'], [pad ? 'Left stick' : 'WASD', 'Take cover: let go, then push into a wall'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire'], [p.sendHelp!, 'Squad: send help to a casualty'], [p.squadSupply!, 'Squad: resupply, while aiming at a crate'], [p.ability!, pad ? 'Squad: abilities, pick with left stick' : 'Squad: abilities']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
+    const rows: [string, string][] = [[pad ? 'Left stick' : 'WASD', 'Move'], [pad ? 'Right stick' : 'Mouse', 'Aim'], [p.fire!, 'Fire'], [p.focus!, 'Focus aim'], [p.frag!, 'Frag, hold to throw further'], [p.smoke!, this.offhand === 'flash' ? 'Flashbang, hold to throw further' : 'Smoke, hold to throw further'], [p.reload!, 'Reload, or put a grenade away'], [p.crouch!, 'Crouch behind low cover'], [pad ? 'Left stick' : 'WASD', 'Take cover: let go, then push into a wall'], ...(this.squad ? [[p.holdHere!, 'Squad: hold there'], [p.follow!, 'Squad: follow me'], [p.focusFire!, 'Squad: focus fire'], [p.sendHelp!, 'Squad: send help to a casualty'], [p.squadSupply!, 'Squad: resupply, while aiming at a crate'], [p.ability!, pad ? 'Squad: abilities, pick with left stick' : 'Squad: abilities']] as [string, string][] : []), [p.sprint!, 'Sprint'], ...(this.panel ? [[p.panel!, 'Sandbox panel']] as [string, string][] : [])];
     this.keys.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('kbd', {}, k), v)));
   }
   /** Shows the control list again. */

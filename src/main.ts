@@ -10,14 +10,14 @@ import { World } from './sim/world';
 import { h } from './ui/dom';
 
 const host = document.getElementById('app')!;
-const link = h('a', { href: `${import.meta.env.BASE_URL}high-tide/` }, 'Play High Tide'), second = h('a.second', { href: `${import.meta.env.BASE_URL}last-stop/` }, 'Last Stop'), survival = h('a.second', { href: `${import.meta.env.BASE_URL}survival/` }, 'Survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Sandbox');
-const choices = [link, second, survival, sandbox];
+const link = h('a', { href: `${import.meta.env.BASE_URL}high-tide/` }, 'Play High Tide'), third = h('a.second', { href: `${import.meta.env.BASE_URL}extra-innings/` }, 'Extra Innings'), second = h('a.second', { href: `${import.meta.env.BASE_URL}last-stop/` }, 'Last Stop'), survival = h('a.second', { href: `${import.meta.env.BASE_URL}survival/` }, 'Survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Sandbox');
+const choices = [link, second, third, survival, sandbox];
 const links = h('div.links', { hidden: true }, ...choices);
 const hint = h('p.hint', { hidden: true }, 'On a gamepad, use the D-pad to choose and A to open.');
 const prompt = h('div.prompt-start', {}, 'Press any button');
 host.append(h('section.title', {},
   h('h1', {}, 'SALTLINE'),
-  h('p', {}, 'A Marine fire team and something walking out of the surf. Hold the beach at Santa Monica, ride the last train east, then go back in for a stranded city bus.'),
+  h('p', {}, 'A Marine fire team and something walking out of the surf. Hold the beach at Santa Monica, ride the last train east, then go back in for a stranded city bus, or take the ballpark back one door at a time.'),
   prompt, links, hint));
 
 let started = false;

@@ -1,0 +1,10 @@
+{
+  "range": 12, "coneDeg": 13, "halfWidth": 1, "pointer": 1.7, "height": 2.25, "thick": 0.24, "quiet": 15,
+  "stack": { "from": 1.72, "gap": 0.95, "off": 0.62, "patience": 6, "near": 0.45 },
+  "walkTimeout": 9, "count": 1.8, "beats": 3,
+  "charge": { "stand": 0.66, "seconds": 2.8, "radius": 8, "stun": 2.4, "hurtWithin": 2.6, "damage": 45, "backWithin": 3, "backWidth": 1.1, "backDamage": 40, "backStun": 1.2, "shake": 0.8 },
+  "kick": { "stand": 0.98, "seconds": 0.95, "hitAt": 0.5, "gap": 1.05, "holds": 0.5, "most": 3, "shake": 0.22 },
+  "hammer": { "stand": 1.06, "seconds": 1, "hitAt": 0.56, "gap": 1.05, "blows": 2, "shake": 0.3 },
+  "enter": { "wait": 1.5, "most": 4, "seconds": 7, "longest": 18, "withPlayer": 2.5, "spots": [{ "in": 1.9, "side": 2.5 }, { "in": 1.9, "side": -2.5 }, { "in": 3.2, "side": 1.1 }] },
+  "flash": { "count": 4, "past": 4.5, "checkpoint": 3 }
+}

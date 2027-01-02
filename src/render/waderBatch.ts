@@ -5,7 +5,7 @@ import { haloTex, poseW, wader, type WaderState } from '../units/wader';
 
 /** Per-alien animation memory. The model itself is shared. */
 export interface WaderAnim { ph: number; y: number; rx: number; rz: number; yaw: number; state: WaderState }
-export interface WaderPlacement { x: number; z: number; yaw: number; anim: WaderAnim; charge: number; since: number; crouch: boolean; moveX: number; moveZ: number; travel: number; /** Height of its feet. */ y: number; /** Carries no gun of its own. */ unarmed: boolean }
+export interface WaderPlacement { x: number; z: number; yaw: number; anim: WaderAnim; charge: number; since: number; crouch: boolean; moveX: number; moveZ: number; travel: number; /** Height of its feet. */ y: number; /** 1 for most of them. */ scale: number; /** Carries no gun of its own. */ unarmed: boolean }
 
 interface Slot { mesh: T.InstancedMesh; sources: T.Object3D[]; light: T.MeshStandardMaterial | null; shadow: boolean }
 
@@ -72,6 +72,7 @@ export class WaderBatch {
       w.gun.scale.setScalar(u.unarmed ? 0.001 : 1);
       w.root.position.set(u.x, u.y, u.z);
       w.root.rotation.y = u.yaw;
+      w.root.scale.setScalar(u.scale);
       w.root.updateMatrixWorld(true);
       for (const s of this.slots) if (s.shadow) for (const src of s.sources) shadows.add(src.matrixWorld, (src as T.Mesh).geometry);
       this.around.center.set(u.x, u.y + 1, u.z);

@@ -5,11 +5,13 @@ import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
 import type { Huey } from '../sim/huey';
-import type { Frag, Role, SimEvent, ThrowKind, Unit } from '../sim/types';
+import type { Frag, Role, SimEvent, ThrowKind, Unit, Work } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
-import { armFor, equip, marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
+import { armFor, equip, handProps, marine, pose, ROLE_COLORS, type MarineAnim, type MarineModel } from '../units/marine';
 import { AimCone } from './aimCone';
+import { BeaconView } from './beaconView';
+import { BreachView } from './breachView';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { LevelView } from './levelView';
@@ -108,8 +110,12 @@ export class GameView {
   private readonly crouch = new WeakMap<MarineModel, number>();
   private readonly sight = new WeakMap<MarineModel, number>();
   /** How far each weapon is tucked away from a wall, and each back pressed to one. */
+  private readonly jobs = new WeakMap<MarineModel, { on: number; kind: Work['kind']; k: number }>();
   private readonly near = new WeakMap<MarineModel, { up: number; down: number; back: number; aid: number; done: number; reach: number; bag: number; item: number; count: number; reload: number }>();
   private heading = 0;
+  /** Doors, and the dark over rooms nobody has looked into. */
+  doors: BreachView | null = null;
+  private beacon: BeaconView | null = null;
   readonly litter: Litter;
   readonly marks: HitMarks;
   /** Bright edges round the crate the player points at. */
@@ -149,6 +155,13 @@ export class GameView {
     this.smolder = level.props.filter((q) => q.kind === 'wreck' && !level.sea);
     this.sea = level.sea ? new SeaView(level.sea.x) : null;
     if (this.sea) this.stage.scene.add(this.sea.root);
+    this.doors?.root.removeFromParent();
+    this.doors = level.doors ? new BreachView(level, this.tuning) : null;
+    if (this.doors) this.stage.scene.add(this.doors.root);
+    this.beacon?.root.removeFromParent();
+    const spire = level.props.find((q) => q.kind === 'beacon');
+    this.beacon = spire ? new BeaconView(spire) : null;
+    if (this.beacon) this.stage.scene.add(this.beacon.root);
   }
   /** Swaps the place for another one. Everyone and everything else stays ready. */
   enter(level: Level): void {
@@ -234,7 +247,7 @@ export class GameView {
       anim.state = u.state === 'dead' ? 'dead' : u.stun > 0 ? 'cut' : b?.forced ?? (u.frozen ? 'ready' : b?.state ?? 'ready');
       const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2) / speed : 0, s = Math.sin(yaw), c = Math.cos(yaw);
       aliens.push({
-        ...pos, y: u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, unarmed: u.serving, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
+        ...pos, y: u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0, unarmed: u.serving, scale: u.boss ? this.tuning.units.commander.scale : 1, yaw, anim, crouch: u.crouched, travel: u.travel, moveX: (u.vx * c - u.vz * s) * k, moveZ: (u.vx * s + u.vz * c) * k,
         charge: b && u.state === 'active' ? Math.min(1, Math.max(0, (b.cycle - wait) / g.warning)) : 0, since: world.time - (this.fired.get(u.id) ?? -9),
       });
       if (u.state === 'active') watched.push(pos);
@@ -248,6 +261,8 @@ export class GameView {
     this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
     this.tideView?.update(this.tide, alpha, world.time, dt, simDt, this.effects, this.rig);
     this.sea?.update(world.time);
+    this.doors?.update(world, dt, simDt, this.effects, this.rig);
+    this.beacon?.update(world, simDt, this.effects);
     if (this.level.late) this.level.late.visible = this.tide?.jammed ?? false;
     if (simDt > 0) for (const s of this.signals) this.effects.signal(s.x, s.z, s.blown, simDt);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 31) this.effects.smolder(s.x, s.z, simDt);
@@ -367,7 +382,7 @@ export class GameView {
 
   /** Works out which parts of a Marine cast a shadow. */
   private sortCasters(m: MarineModel): void {
-    const parts: T.Mesh[] = [], { frag, ring, roll, jab, wrap, mag, w: { flash } } = m, bare: T.Object3D[] = [frag, flash, ring, roll, jab, wrap, mag];
+    const parts: T.Mesh[] = [], bare = handProps(m);
     m.root.traverse((o) => { if (o instanceof T.Mesh) { o.castShadow = false; parts.push(o); } });
     const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
     this.casters.set(m, parts.filter((o) => !skip(o)));
@@ -396,7 +411,12 @@ export class GameView {
     near.bag += ((u.stocking ? 1 : 0) - near.bag) * (1 - Math.exp(-11 * dt));
     if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' || u.stocking.item === 'flash' ? u.stocking.item : 'frag'); }
     this.near.set(m, near);
+    const job = this.jobs.get(m) ?? { on: 0, kind: 'kick', k: 0 };
+    if (u.work) { job.kind = u.work.kind; job.k = u.work.k; }
+    job.on += ((u.work ? 1 : 0) - job.on) * (1 - Math.exp(-(job.kind === 'kick' ? 30 : 14) * dt));
+    this.jobs.set(m, job);
     const a: MarineAnim = {
+      work: job.on, workKind: job.kind, workDone: job.k,
       bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking != null && u.stocking.item !== 'magazine', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : u.rising > 0 ? 1 : 0, rise: u.rising > 0 && !u.riding ? 1 - u.rising / this.tuning.squad.riseSeconds : 1,
       tuckUp: near.up, tuckDown: near.down, back: near.back, glance: braced ? clamp(wrap(this.heading - yaw), -1.25, 1.25) : 0,
       crouch: dip, sit: u.riding?.sit ?? 0,
@@ -476,6 +496,8 @@ export class GameView {
       case 'flash':
         this.rig.addShake(this.tuning.units.flash.shake * (world.player?.stun ? 1 : 0.4));
         return fx.flashbang(e.x, e.z, this.tuning.units.flash.radius);
+      case 'doorHit': this.rig.addShake(this.tuning.breach[e.way === 'hammer' ? 'hammer' : 'kick'].shake * (e.gave ? 1.6 : 1)); return fx.doorHit(e.x, e.z, e.nx, e.nz, e.gave);
+      case 'doorBlast': this.rig.addShake(this.tuning.breach.charge.shake); return fx.doorBlast(e.x, e.z, e.nx, e.nz);
       case 'explosion':
         this.rig.addShake(this.tuning.units[e.blast].shake);
         return fx.explosion(e.x, e.z, this.tuning.units[e.blast].radius);

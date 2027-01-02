@@ -17,6 +17,7 @@ import { World } from '../sim/world';
 import { FrameRate } from '../ui/frameRate';
 import { Hud } from '../ui/hud';
 import { SquadHud } from '../ui/squadHud';
+import { BreachHud } from '../ui/breachHud';
 import { AbilityWheel } from '../ui/abilityWheel';
 import { PauseMenu } from '../ui/pauseMenu';
 import { PlayerControl } from './control';
@@ -37,6 +38,7 @@ export class Session {
   squadAi: SquadAI | undefined;
   civilians: CivilianAI | undefined;
   readonly wheel: AbilityWheel;
+  private readonly breach: BreachHud;
   /** Lets the player get up alone. For testing only. */
   standUp = true;
   /** Point arrows at the last few aliens when they are off screen. */
@@ -75,6 +77,7 @@ export class Session {
     this.control = new PlayerControl(this.input, this.view.stage.camera);
     this.hud = new Hud(host, this.input, this.tuning);
     this.squadHud = new SquadHud(host, this.hud.root, (x, y, z) => this.view.project(x, y, z), this.input);
+    this.breach = new BreachHud(host, (x, y, z) => this.view.project(x, y, z), this.input);
     this.pause = new PauseMenu(host, this.tuning, {
       resume: () => this.setPaused(false), controls: () => this.hud.remind(),
       sound: (on) => { this.sound.enabled = on; }, shake: (on) => { this.view.rig.shakeEnabled = on; }, flashes: (on) => { this.hud.flashes = on; },
@@ -157,6 +160,7 @@ export class Session {
     for (const e of this.world.takeEvents()) { this.view.handle(e, this.world); this.squadHud.event(e, this.world); this.hear(e); this.onEvent?.(e); }
     this.hud.update(this.world, dt, this.notice, this.standUp);
     this.wheel.update(this.world, wheel);
+    this.breach.update(this.world, this.control.door, Boolean(this.hud.root.hidden) || wheel.open);
     this.squadHud.update(this.world, dt, this.seekAliens, this.control.crate);
     const f = this.view.rig.focus;
     this.sound.rotor(still ? 0 : Math.max(0, ...this.hueys.filter((h) => h.phase !== 'away').map((h) => Math.min(1, 22 / (12 + Math.hypot(h.x - f.x, h.y, h.z - f.z))))));
@@ -192,6 +196,9 @@ export class Session {
       case 'mark': return s.mark(e.kill);
       case 'wall': return s.wall();
       case 'explosion': return s.explosion();
+      case 'doorHit': return s.doorHit(e.way === 'hammer', e.gave);
+      case 'doorBlast': return s.breach();
+      case 'count': return s.count(e.left === 1);
       case 'death': return s.death();
       case 'reload': { const w = this.world.byId(e.unit)?.weapon; return w ? s.reload(w.id, this.tuning.weapons[w.id].reloadSeconds, e.unit, this.place(e.unit)) : undefined; }
       case 'empty': { const w = this.world.byId(e.unit)?.weapon; return w ? s.empty(w.id, this.place(e.unit)) : undefined; }

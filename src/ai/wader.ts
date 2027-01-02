@@ -25,6 +25,7 @@ export class WaderAI {
     const u = world.tuning.units;
     this.maxShooters = u.wader.ai.maxShooters;
     this.nav = new Nav([...world.boxes, ...world.keepClear], u.wader.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    world.onGate.push((b, shut) => this.nav.gate(b, shut));
     world.minds.push((w) => this.think(w));
   }
 
@@ -193,6 +194,7 @@ export class WaderAI {
 
   /** The shot cycle: a pause, then the muzzle swells for the full warning time, then the bolt. */
   private shoot(w: World, u: Unit, b: WaderBrain, target: Unit | null, interval: number): void {
+    if (u.boss) interval = Math.max(w.tuning.units.wader.gun.warning, interval * w.tuning.units.commander.interval);
     const g = w.tuning.units.wader.gun, before = b.cycle, warnAt = interval - g.warning;
     const at = target ?? b.known, off = at ? Math.abs(wrap(yawOf(at.x - u.x, at.z - u.z) - u.yaw)) : Infinity;
     // It will not start a shot it cannot point. Once the glow has begun, it goes through with it.

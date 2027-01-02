@@ -5,8 +5,10 @@ import { dist, yawOf, type Vec2 } from '../../src/core/math';
 import { createTuning } from '../../src/data';
 import { levelBoxes } from '../../src/levels/collide';
 import { lastStop } from '../../src/levels/lastStop';
+import { extraInnings } from '../../src/levels/extraInnings';
 import { grounds } from '../../src/levels/highTide';
 import { groundOf, HighTide, type Save as TideSave } from '../../src/sim/highTide';
+import { ExtraInnings, type Save as InningsSave } from '../../src/sim/extraInnings';
 import { LastStop, type Loadout, type Save } from '../../src/sim/lastStop';
 import { idleCommand, type MateRole, type PlayerCommand } from '../../src/sim/types';
 import { World } from '../../src/sim/world';
@@ -23,9 +25,15 @@ export const tide = (seed = 1, start: Loadout | TideSave = { weapon: 'carbine', 
   const m = new HighTide(w, { horde: ai, walker: civ, lead: (orders) => { new SquadAI(w, level.half, { nav: squadAi.nav, orders }); } }, start);
   return { w, ai, squadAi, civ, m };
 };
+export const innings = (seed = 1, start: Loadout | InningsSave = { weapon: 'carbine', extra: 'ammo', onFoot: true }) => {
+  const w = new World({ boxes: levelBoxes(extraInnings), caches: extraInnings.caches, keepClear: extraInnings.keepClear, tuning: createTuning(), seed });
+  const ai = new WaderAI(w, extraInnings.half), squadAi = new SquadAI(w, extraInnings.half);
+  return { w, ai, squadAi, m: new ExtraInnings(w, ai, start) };
+};
 type Last = ReturnType<typeof mission>;
 export type Tide = ReturnType<typeof tide>;
-export type Game = Last | Tide;
+export type Innings = ReturnType<typeof innings>;
+export type Game = Last | Tide | Innings;
 
 /** A plain player: walks to the objective, shoots what it sees from cover, calls for help, and asks for abilities. */
 export class Bot {
@@ -61,6 +69,15 @@ export class Bot {
         if (role) c.ability = { role, at: { x: foe.x, z: foe.z } };
       }
     } else if (w.nearCache(p) && p.weapon!.reserve < 150) c.interact = true;
+    // Doors: pick a way in, give the word, and throw as it opens.
+    const b = w.breach, door = w.doors.find((d) => !d.open && !d.sealed && dist(d, p) < 7);
+    if (w.offhand === 'flash') {
+      if (p.throwing || (b && b.phase === 'count' && p.pouch.flash > 0)) { const d = b?.door ?? w.doors[0]!; c.aim = { x: d.x, z: d.z }; if (b?.phase === 'count') c.hold = 'flash'; c.crouch = false; return c; }
+      if (b?.phase === 'ready' && !foe) { c.aim = { x: b.door.x, z: b.door.z }; c.interact = Math.floor(w.time * 60) % 30 === 0; }
+      else if (!b && door && !foe && Math.floor(w.time * 60) % 60 === 0) c.breach = { door: door.id, way: (['charge', 'kick', 'hammer'] as const)[door.id % 3]! };
+      if (b && b.phase !== 'enter' && !foe) return c;
+      if ('fuse' in m && m.fuse === null && m.beat === 'field' && w.site && dist(p, w.site) < w.site.reach && !foe) { c.tend = true; return c; }
+    }
     const medicGone = !w.squad.some((u) => u.role === 'corpsman' && u.state === 'active');
     let to = 'landed' in m && m.beat === 'field' && !m.landed ? { x: -1.4, z: -85.7 } : m.target;
     // Out from under anything about to come down.

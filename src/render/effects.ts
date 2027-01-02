@@ -243,6 +243,21 @@ export class Effects {
     for (let i = 0; i < 6; i++) this.puff({ x, y: 0.4, z, color: 0xd8d4cb, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 0.8, size: 0.6, grow: 1.4, life: 0.9, alpha: 0.35, drag: 2, delay: 0.1 });
     this.decal({ x, z, color: 0xffffff, from: 1, to: radius * 2, life: 0.3, alpha: 0.8, glow: 1, ring: 0.08 });
   }
+  /** Splinters and dust off a door. Once it gives, they go right through. */
+  doorHit(x: number, z: number, nx: number, nz: number, gave: boolean): void {
+    this.spray(gave ? 22 : 8, x, 1.1, z, gave ? -nx : nx, gave ? -nz : nz, 0x8a6b48, { speed: gave ? 7 : 3, size: 0.1, life: 0.5, glow: 0 });
+    for (let i = 0; i < (gave ? 9 : 4); i++) this.puff({ x: x + (Math.random() - 0.5) * 1.6 * Math.abs(nz), y: 0.4 + Math.random() * 1.4, z: z + (Math.random() - 0.5) * 1.6 * Math.abs(nx), color: 0xcfc3ad, vx: nx * (gave ? 2.4 : -0.6), vz: nz * (gave ? 2.4 : -0.6), vy: 0.2, size: 0.3, grow: 1.5, life: 0.7, alpha: 0.4, drag: 2 });
+  }
+  /** A breaching charge: most of it goes into the room. */
+  doorBlast(x: number, z: number, nx: number, nz: number): void {
+    this.flash.position.set(x, 1.6, z);
+    this.flash.intensity = 200;
+    this.puff({ x, y: 1.2, z, color: 0xfff4dc, size: 2, grow: 24, life: 0.09, glow: 1 });
+    for (let i = 0; i < 10; i++) this.puff({ x, y: 0.6 + Math.random(), z, color: i % 2 ? 0xffc48a : 0xff9566, vx: nx * (3 + Math.random() * 6) + (Math.random() - 0.5) * 4, vz: nz * (3 + Math.random() * 6) + (Math.random() - 0.5) * 4, vy: Math.random() * 1.5, size: 0.6, grow: 2.6, life: 0.24, alpha: 0.9, glow: 0.6, drag: 3 });
+    for (const [s, n, k] of [[1, 22, 9], [-1, 10, 4]] as const) for (let i = 0; i < n; i++) this.puff({ x, y: 0.3 + Math.random() * 1.6, z, color: i % 3 ? 0xa79c8a : 0x7d7466, vx: s * nx * Math.random() * k + (Math.random() - 0.5) * 2.4, vz: s * nz * Math.random() * k + (Math.random() - 0.5) * 2.4, vy: 0.3 + Math.random() * 0.6, size: 0.6, grow: 1.9, life: 1 + Math.random() * 0.8, alpha: 0.4, drag: 2.4 });
+    this.spray(30, x, 1.2, z, -nx, -nz, 0x6b5236, { speed: 11, size: 0.13, life: 0.6, glow: 0 });
+    this.decal({ x, z, from: 2.6, to: 2.8, life: 20, hold: 0.8, color: 0x1d1a16, alpha: 0.5 });
+  }
   explosion(x: number, z: number, radius: number): void {
     const any = (k: number) => (Math.random() - 0.5) * 2 * k;
     this.flash.position.set(x, 2, z);

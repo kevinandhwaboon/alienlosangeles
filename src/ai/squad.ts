@@ -4,6 +4,7 @@ import { armorZone, incomingAngleDeg } from '../sim/armor';
 import type { Frag, MateBrain, MateRole, SquadOrders, Stocking, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { perform } from './abilities';
+import { breachPost, breachWork } from './breach';
 import { Nav } from './nav';
 
 const freshMate = (): MateBrain => ({
@@ -23,6 +24,7 @@ export class SquadAI {
   constructor(world: World, half?: Vec2, private readonly other: { nav: Nav; orders: SquadOrders } | null = null) {
     const u = world.tuning.units;
     this.nav = other?.nav ?? new Nav([...world.boxes, ...world.keepClear], u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    if (!other) world.onGate.push((b, shut) => this.nav.gate(b, shut));
     world.minds.push((w) => this.think(w));
   }
 
@@ -48,7 +50,7 @@ export class SquadAI {
 
   /** Left far behind while following: turns up again at the player's back, as if they had kept pace. */
   private catchUp(w: World, u: Unit, b: MateBrain): void {
-    const t = w.tuning.squad, p = w.player, far = p !== null && this.orders(w).type === 'follow' && b.patient === null && b.crate === null && dist(u, p) > t.catchUpOver;
+    const t = w.tuning.squad, p = w.player, far = p !== null && this.orders(w).type === 'follow' && b.patient === null && b.crate === null && !w.breach && dist(u, p) > t.catchUpOver;
     const time = far ? (this.behind.get(u.id) ?? 0) + STEP : 0;
     this.behind.set(u.id, time);
     if (!p || time < t.catchUpAfter) return;
@@ -87,6 +89,7 @@ export class SquadAI {
       b.goal = b.cover = null; b.path = []; b.target = null;
       if (perform(w, this.nav, u)) return;
     }
+    if (!this.other && breachWork(w, this.nav, u)) { b.goal = b.cover = b.crate = null; b.path = []; b.target = null; b.seen = 0; return; }
     this.catchUp(w, u, b);
     const fresh = b.order !== this.orders(w).number, blast = this.blast(w, u);
     const thought = fresh || blast !== null || b.think <= 0;
@@ -116,14 +119,14 @@ export class SquadAI {
     if (thought && u.pouch.flash > 0 && b.flashWait <= 0 && !u.pinned && this.flash(w, u, b)) return;
     const moving = this.walk(w, u, b, blast !== null);
     this.shoot(w, u, b);
-    u.crouched = !moving && (u.pinned || (w.besideCover(u) && (b.target !== null || u.sinceSuppressed < 3)));
+    u.crouched = !moving && !(!this.other && w.breach) && (u.pinned || (w.besideCover(u) && (b.target !== null || u.sinceSuppressed < 3)));
   }
 
   /* ---------- where to stand ---------- */
 
   /** The spot of a live grenade this one has to get away from. */
   private blast(w: World, u: Unit): Frag | null {
-    return w.frags.find((g) => g.kind !== 'smoke' && dist(g.to, u) < this.reach(w, g) + w.tuning.squad.fragMargin) ?? null;
+    return w.frags.find((g) => g.kind !== 'smoke' && (g.kind !== 'flash' || w.clear(g.to, u)) && dist(g.to, u) < this.reach(w, g) + w.tuning.squad.fragMargin) ?? null;
   }
 
   private reach(w: World, g: Frag): number { return w.tuning.units[g.blast === 'shell' || g.blast === 'lance' ? g.blast : g.kind].radius; }
@@ -154,6 +157,8 @@ export class SquadAI {
     const rescue = this.orders(w).revive, sent = rescue?.helper === u.id ? w.byId(rescue.patient) : undefined;
     b.patient = sent?.id ?? null;
     if (sent) { if (!b.goal || dist(b.goal, sent) > 0.5 || !b.path.length) this.go(u, b, sent, null); return; }
+    const post = this.other ? null : breachPost(w, u);
+    if (post) { b.cover = b.crate = null; if (!b.goal || dist(b.goal, post) > 0.2 || (!b.path.length && dist(u, post) > 0.5)) this.go(u, b, post, null); return; }
     if (!p || (!this.other && this.resupply(w, u, b, index))) return;
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
@@ -326,7 +331,7 @@ export class SquadAI {
       // They leave an alien that has noticed nothing to the player.
       if (o.state !== 'active' || !w.hostile(u, o) || o.brain?.asleep) continue;
       const d = dist(u, o);
-      if (d > t.sight || !w.clear(u, o)) continue;
+      if (d > Math.min(t.sight, w.tuning.weapons[u.weapon!.id].range) || !w.clear(u, o)) continue;
       const zone = armorZone(incomingAngleDeg(o.yaw, (o.x - u.x) / d, (o.z - u.z) / d), w.tuning.units.wader.armor);
       const score = d + (o.crouched && w.shieldedAt(o, o.radius, u.x, u.z) < Infinity ? 8 : 0) - (zone === 'core' ? 8 : zone === 'flank' ? 4 : 0) - (o.id === u.mate?.target ? 3 : 0);
       if (score < bestScore) { bestScore = score; best = o; }
@@ -345,7 +350,7 @@ export class SquadAI {
     if (!target) {
       b.seen = 0;
       if (wpn.ammo < w.tuning.weapons[wpn.id].magazine * 0.5) w.startReload(u);
-      const p = w.player, look = u.sinceSuppressed < 2 && u.threat ? yawOf(u.threat.x - u.x, u.threat.z - u.z) : p ? p.yaw : u.yaw;
+      const p = w.player, door = this.other ? null : w.breach?.door, look = door ? (w.breach!.phase === 'enter' ? yawOf(door.nx, door.nz) : yawOf(door.x - u.x, door.z - u.z)) : u.sinceSuppressed < 2 && u.threat ? yawOf(u.threat.x - u.x, u.threat.z - u.z) : p ? p.yaw : u.yaw;
       u.yaw = turnToward(u.yaw, look, rad(t.turnDegPerSecond) * 0.4 * STEP);
       return;
     }

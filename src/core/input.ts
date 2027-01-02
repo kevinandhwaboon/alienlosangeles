@@ -6,7 +6,7 @@ export type Device = 'keyboard' | 'gamepad';
 /** The specialists' jobs, in the order of the number keys. */
 export type Skill = 'skill1' | 'skill2' | 'skill3';
 export const SKILLS: Record<Skill, MateRole> = { skill1: 'gunner', skill2: 'rifleman', skill3: 'corpsman' };
-export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'smoke' | 'interact' | 'holdHere' | 'follow' | 'focusFire' | 'sendHelp' | 'squadSupply' | 'ability' | Skill | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
+export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'smoke' | 'interact' | 'holdHere' | 'follow' | 'focusFire' | 'sendHelp' | 'squadSupply' | 'charge' | 'kick' | 'hammer' | 'ability' | Skill | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
 
 // Keyboard menu movement is left to the browser, so only gamepad buttons map to it.
 const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyT: 'smoke', KeyE: 'interact', Space: 'holdHere', KeyF: 'follow', KeyQ: 'focusFire', KeyH: 'sendHelp', KeyV: 'squadSupply', Digit1: 'skill1', Digit2: 'skill2', Digit3: 'skill3', Escape: 'pause', Backquote: 'panel' };
@@ -18,8 +18,8 @@ const PAD: Record<number, Action[]> = {
 };
 
 export const PROMPTS: Record<Device, Partial<Record<Action, string>>> = {
-  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', smoke: 'T', sendHelp: 'H', squadSupply: 'V', reload: 'R', frag: 'G', interact: 'E', holdHere: 'Space', follow: 'F', focusFire: 'Q', ability: '1 to 3', skill1: '1', skill2: '2', skill3: '3', pause: 'Esc', panel: '`' },
-  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'B', smoke: 'LB', sendHelp: 'D-pad right', squadSupply: 'D-pad left', reload: 'X', frag: 'RB', interact: 'A', holdHere: 'D-pad up', follow: 'D-pad down', focusFire: 'R3', ability: 'Hold Y', pause: 'Menu', panel: 'View' },
+  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', smoke: 'T', sendHelp: 'H', squadSupply: 'V', reload: 'R', frag: 'G', interact: 'E', charge: '1', kick: '2', hammer: '3', holdHere: 'Space', follow: 'F', focusFire: 'Q', ability: '1 to 3', skill1: '1', skill2: '2', skill3: '3', pause: 'Esc', panel: '`' },
+  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'B', smoke: 'LB', sendHelp: 'D-pad right', squadSupply: 'D-pad left', reload: 'X', frag: 'RB', interact: 'A', charge: 'D-pad left', kick: 'D-pad up', hammer: 'D-pad right', holdHere: 'D-pad up', follow: 'D-pad down', focusFire: 'R3', ability: 'Hold Y', pause: 'Menu', panel: 'View' },
 };
 
 /** Reads every device into one set of actions. Presses are kept until something uses them. */

@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, Q } from './kit';
-import { marine, pose } from './marine';
+import { handProps, marine, pose } from './marine';
 
 /** Where a gunner kneels, behind the gun post outside each door. */
 const MOUNT = { side: 0.72, fwd: -1.95, floor: 0.95 };
@@ -45,8 +45,8 @@ let figure: { parts: [T.Material, T.BufferGeometry][]; muzzle: T.Vector3 } | nul
 /** One of our own Marines, crouched behind the machine gun. Posed once and baked, because only the whole figure turns. */
 function doorGunner() {
   if (!figure) {
-    const m = marine('gunner'), sets = new Map<T.Material, T.BufferGeometry[]>(), bare: T.Object3D[] = [m.w.flash, m.ring, m.pistol, m.frag, m.roll, m.jab, m.wrap, m.mag];
-    pose(m, 0, { down: false, rise: 1, aiming: true, sight: 0, sprinting: false, tuckUp: 0, tuckDown: 0, bag: 0, bagDone: 0, bagCount: 0, bagGrenade: false, aid: 0, aidDone: 0, aidReach: 1, bandaged: 0, back: 0, glance: 0, crouch: 0.95, sit: 0, moveX: 0, moveZ: 0, travel: 0, sinceShot: 9, shotGap: 1, shots: 0, reload: 0, throwing: null, dragging: false, stunned: 0 });
+    const m = marine('gunner'), sets = new Map<T.Material, T.BufferGeometry[]>(), bare: T.Object3D[] = [...handProps(m), m.pistol];
+    pose(m, 0, { down: false, rise: 1, aiming: true, sight: 0, sprinting: false, tuckUp: 0, tuckDown: 0, bag: 0, bagDone: 0, bagCount: 0, bagGrenade: false, aid: 0, aidDone: 0, aidReach: 1, bandaged: 0, back: 0, glance: 0, crouch: 0.95, sit: 0, moveX: 0, moveZ: 0, travel: 0, sinceShot: 9, shotGap: 1, shots: 0, reload: 0, throwing: null, dragging: false, stunned: 0, work: 0, workKind: 'kick', workDone: 0 });
     m.root.updateMatrixWorld(true);
     const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
     m.root.traverse((o) => {

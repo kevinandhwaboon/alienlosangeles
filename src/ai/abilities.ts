@@ -33,6 +33,9 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
   const quit = (text: string) => { say(text); s.task = null; return false; };
   k.time += STEP;
 
+  // Doors are handled by `breach.ts`.
+  if (role === 'breacher') { s.task = null; return false; }
+
   if (role === 'corpsman') {
     u.pouch.smoke = 1;
     if (!w.throwAt(u, 'smoke', k.at)) return quit('Not now!');

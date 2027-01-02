@@ -21,7 +21,7 @@ export class Nav {
   private readonly blocked: Uint8Array;
   private readonly fat: Box[];
 
-  constructor(boxes: readonly Box[], radius: number, cover: { minHeight: number; maxHeight: number }, half: Vec2 = { x: 20, z: 20 }) {
+  constructor(boxes: readonly Box[], private readonly radius: number, cover: { minHeight: number; maxHeight: number }, half: Vec2 = { x: 20, z: 20 }) {
     this.half = half;
     this.n = Math.round((half.x * 2) / CELL);
     this.m = Math.round((half.z * 2) / CELL);
@@ -52,6 +52,16 @@ export class Nav {
   open(p: Vec2): boolean {
     if (Math.abs(p.x) > this.half.x || Math.abs(p.z) > this.half.z) return false;
     return !this.fat.some((b) => Math.abs(p.x - b.x) < b.w / 2 - 0.01 && Math.abs(p.z - b.z) < b.d / 2 - 0.01);
+  }
+  /** Shuts or opens a doorway after the map was made. */
+  gate(b: Box, shut: boolean): void {
+    const grow = this.radius * 2, at = this.fat.findIndex((f) => f.x === b.x && f.z === b.z && f.w === b.w + grow && f.d === b.d + grow);
+    if (shut) this.fat.push({ ...b, w: b.w + grow, d: b.d + grow }); else if (at >= 0) this.fat.splice(at, 1); else return;
+    const I = (x: number) => Math.floor((x + this.half.x) / CELL), J = (z: number) => Math.floor((z + this.half.z) / CELL);
+    for (let j = Math.max(0, J(b.z - b.d / 2 - grow)); j <= Math.min(this.m - 1, J(b.z + b.d / 2 + grow)); j++) for (let i = Math.max(0, I(b.x - b.w / 2 - grow)); i <= Math.min(this.n - 1, I(b.x + b.w / 2 + grow)); i++) {
+      const c = j * this.n + i;
+      this.blocked[c] = this.open(this.centre(c)) ? 0 : 1;
+    }
   }
   private centre(c: number): Vec2 { return { x: ((c % this.n) + 0.5) * CELL - this.half.x, z: (Math.floor(c / this.n) + 0.5) * CELL - this.half.z }; }
 

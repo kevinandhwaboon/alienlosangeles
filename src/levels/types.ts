@@ -11,7 +11,9 @@ export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate
   // The E Line.
   | 'canopy' | 'bench' | 'ticket' | 'elevator' | 'stairwell' | 'name'
   // The base.
-  | 'hesco' | 'tent' | 'lights';
+  | 'hesco' | 'tent' | 'lights'
+  // The ballpark. A mass is solid wall between rooms, and a block is solid ground that something else draws.
+  | 'mass' | 'block' | 'facade' | 'turnstile' | 'kiosk' | 'case' | 'lockers' | 'pillar' | 'stands' | 'board' | 'pavilion' | 'outwall' | 'poster' | 'banner' | 'beacon' | 'desk' | 'settle' | 'railing' | 'table' | 'pitcher';
 
 export interface Prop extends Box {
   kind: PropKind;
@@ -24,15 +26,27 @@ export interface Prop extends Box {
   text?: string;
   /** Height it stands at, for things on the pier. */
   y?: number;
+  /** Radians it is turned by, for things past the edge of play that do not lie square. */
+  turn?: number;
   /** Only to be looked at: out of reach, so nothing collides with it. */
   scenery?: boolean;
 }
+
+/** A doorway in a wall, with its door shut. `into` is the way the squad goes through it. */
+export interface DoorPlan extends Vec2 { w: number; into: 'n' | 's' | 'e' | 'w'; zone?: string; sealed?: boolean }
+
+/** A room or a hall nobody can see into yet. `from` are the open ways in: looking through one shows it. */
+export interface Zone { id: string; x: number; z: number; w: number; d: number; from: Vec2[] }
 
 /** Flat paint on the ground, on top of the slabs. */
 export interface Paint {
   x: number; z: number; w: number; d: number; color: string;
   /** Letters instead of a block, `d` metres tall. Turned a quarter when `w` is less than `d`: then they are `w` tall. */
   text?: string;
+  /** Radians to turn a block by, and whether it is an oval instead. */
+  turn?: number; round?: boolean;
+  /** Nothing of it shows south of this line. */
+  to?: number;
 }
 
 export interface Level {
@@ -48,8 +62,10 @@ export interface Level {
   rangeMarks?: boolean;
   caches: Vec2[];
   props: Prop[];
+  doors?: DoorPlan[];
+  zones?: Zone[];
   /** Ground paint: asphalt is the base, slabs sit on top. */
-  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt' | 'sand' | 'wet' | 'path' | 'deck'; /** Width of each mown band. */ bands?: number }[];
+  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt' | 'sand' | 'wet' | 'path' | 'deck' | 'carpet'; /** Width of each mown band. */ bands?: number }[];
   paint?: Paint[];
   /** How far the painted ground reaches, where that is further than anyone can walk. */
   apron?: { x0: number; x1: number; z0: number; z1: number };
