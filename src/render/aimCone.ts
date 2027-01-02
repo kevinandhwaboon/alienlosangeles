@@ -2,7 +2,7 @@ import * as T from 'three';
 import { lerp, rad } from '../core/math';
 import { rayWalls, type Box } from '../sim/collision';
 
-const RAYS = 25, START = 0.95, FADE_END = 27, HALF_LINE = 0.022;
+const RAYS = 25, START = 0.95, FADE_END = 32, HALF_LINE = 0.022;
 const PALE = new T.Color(0xf2eadb), HOT = new T.Color(0xff5a2b);
 
 export interface ConeState {

@@ -208,7 +208,7 @@ export class GameView {
     this.shadows.end();
     this.helis.forEach((o, i) => o.update(this.hueys[i] ?? null, alpha, simDt, this.effects, this.rig));
     this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
-    if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 26) this.effects.smolder(s.x, s.z, simDt);
+    if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 31) this.effects.smolder(s.x, s.z, simDt);
 
     this.drawFrags(world, alpha, simDt);
     this.drawBolts(world, alpha, simDt);

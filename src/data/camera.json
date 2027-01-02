@@ -1,6 +1,6 @@
 {
-  "fovDeg": 30, "pitchDeg": 57, "distance": 27,
+  "fovDeg": 30, "pitchDeg": 57, "distance": 32.4, "hazeFrom": 36, "hazeTo": 84, "shadowReach": 23,
   "lookAhead": 4, "focusLookAhead": 7, "throwLookAhead": 0.44, "throwPullBack": 0.28, "fullLookAheadAt": 10, "smoothSeconds": 0.25,
-  "rideLook": 0.1, "rideCloser": 0.3, "rideSeconds": 1.4,
+  "rideLook": 0.1, "rideCloser": 0.417, "rideSeconds": 1.4,
   "shakeDecay": 5, "fadeOpacity": 0.16, "fadeSeconds": 0.15
 }

@@ -295,7 +295,7 @@ export class LevelView {
   }
 
   private rooftop(b: Batch, p: Prop, y: number, c: number): void {
-    const rnd = noise(Math.round(p.x * 31 + p.z * 77 + 5000));
+    const rnd = noise(Math.round(Math.abs(p.x * 31 + p.z * 77 + 5000)) + 1);
     for (const s of [-1, 1]) {
       b.box(shade(c, 1.1), 0.26, 0.44, p.d + 0.08, p.x + s * (p.w / 2 - 0.09), y + 0.18, p.z);
       b.box(shade(c, 1.1), p.w - 0.4, 0.42, 0.26, p.x, y + 0.18, p.z + s * (p.d / 2 - 0.09));

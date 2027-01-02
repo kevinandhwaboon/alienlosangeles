@@ -6,6 +6,7 @@ import { Huey } from './huey';
 import { Ride } from './ride';
 import type { Horde } from './survival';
 import type { MateRole, Unit } from './types';
+import { entryFor } from './view';
 import type { World } from './world';
 
 export type Beat = 'dropoff' | 'store' | 'mandown' | 'bus' | 'walk' | 'field';
@@ -502,7 +503,7 @@ export class LastStop {
     if (count <= 0) return;
     const { w } = this, marines = w.units.filter((u) => u.kind === 'marine' && u.state === 'active');
     const gap = (e: Vec2) => Math.min(...marines.map((m) => dist(m, e)));
-    const far = places.entries.filter((e) => gap(e) > 13), at = far.length ? w.rng.pick(far) : [...places.entries].sort((a, b) => gap(b) - gap(a))[0]!;
+    const at = entryFor(w.tuning.camera, w.player, places.entries, gap, 13, (from) => w.rng.pick(from));
     const yaw = yawOf(places.landing.x - at.x, places.landing.z - at.z);
     this.place(Array.from({ length: count }, (_, i) => { const s = (i - (count - 1) / 2) * 1.2; return { x: at.x + Math.cos(yaw) * s, z: at.z - Math.sin(yaw) * s, yaw }; }), true);
   }
