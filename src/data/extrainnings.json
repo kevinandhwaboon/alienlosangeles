@@ -5,6 +5,6 @@
   "lateBelow": 1, "lateAfter": 26, "hintSeconds": 9,
   "beacon": { "seconds": 4.5, "reach": 2.1, "stand": 1.14, "fuse": 9, "warnWithin": 9.5, "glanceSeconds": 4 },
   "hold": {
-    "seconds": 62, "firstWave": 3, "waveEvery": 13, "waveEveryLast": 10, "group": 2, "groupLast": 3, "alive": 4, "aliveLast": 6, "shootersLast": 3, "tempoLast": 1.15, "landedAlive": 3, "least": 14
+    "seconds": 62, "firstWave": 3, "waveEvery": 13, "waveEveryLast": 10, "group": 3, "groupLast": 4, "alive": 5, "aliveLast": 7, "shootersLast": 3, "tempoLast": 1.15, "landedAlive": 4, "least": 14
   }
 }
