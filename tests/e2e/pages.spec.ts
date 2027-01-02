@@ -550,6 +550,6 @@ test('Extra Innings: the beacon goes up and the helicopter takes everyone home',
   await page.evaluate(`ahead(20, () => mission.run.objective === 'Get aboard'); stand(-1, -58.4); ahead(12, () => mission.run.phase === 'won')`);
   expect(await mission(page, (m) => m.run.phase)).toBe('won');
   await page.evaluate('mission.session.held = false');
-  await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('heading', { level: 2 })).first()).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByRole('heading', { name: 'Ball game' })).toBeVisible({ timeout: 40_000 });
   expect(errors).toEqual([]);
 });
