@@ -1,14 +1,10 @@
 import { STEP } from '../core/loop';
 import { dist, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
+import { freshBrain } from '../sim/brain';
 import type { Unit, WaderBrain, WaderState } from '../sim/types';
 import type { World } from '../sim/world';
 import { Nav } from './nav';
 import { Teams } from './teams';
-
-export const freshBrain = (): WaderBrain => ({
-  state: 'ready', time: 0, forced: null, target: null, known: null, sinceSeen: Infinity, sees: false,
-  path: [], goal: null, cover: null, hold: 0, cycle: 0, boltsLeft: 0, bursts: 0, blocked: 0, stuck: 0, asleep: false, team: null, element: 0,
-});
 
 /** Runs every Wader. One instance per world, because it owns the map of the level. */
 export class WaderAI {
@@ -44,7 +40,7 @@ export class WaderAI {
     else { this.camp = p && { x: p.x, z: p.z }; this.camped = p ? 0 : Infinity; }
     if (!this.frozen) this.teams.update(w);
     for (const u of w.units) {
-      if (u.kind !== 'wader' || u.state !== 'active') continue;
+      if (u.kind !== 'wader' || u.state !== 'active' || u.serving || u.riding) continue;
       const b = (u.brain ??= freshBrain());
       if (this.frozen || u.frozen) { u.vx = u.vz = 0; u.crouched = false; b.cycle = 0; continue; }
       if (b.asleep && !this.wakes(w, u, b)) { this.stand(w, u); u.crouched = false; continue; }
@@ -117,7 +113,7 @@ export class WaderAI {
     let best: Unit | null = null, bestD = a.sight;
     // Marines first. Civilians only when there is nobody else to shoot at.
     for (const kind of ['marine', 'civilian'] as const) if (!best) for (const o of w.units) {
-      if (o.state !== 'active' || o.kind !== kind) continue;
+      if (o.state !== 'active' || o.kind !== kind || o.spared) continue;
       const d = dist(u, o);
       if (d < bestD && w.sees(u, o)) { best = o; bestD = d; }
     }

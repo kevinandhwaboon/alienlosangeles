@@ -9,12 +9,15 @@ import type { World } from './world';
 interface Key { t: number; side: number; fwd: number; y: number; sit: number }
 interface Rider { unit: Unit; keys: Key[]; starts: number; faces: number; out: boolean }
 
+/** Straight up a road, toward the north. */
+export interface Route { from: Vec2; stop: Vec2; yaw: number }
+
 /** The Humvee that brings the squad in, lets them out and backs away. No idea of the screen. */
 export class Ride {
-  x = places.ride.from.x; z = places.ride.from.z;
-  px = this.x; pz = this.z;
-  readonly yaw = places.ride.yaw;
-  phase: 'in' | 'unload' | 'out' | 'gone' = 'in';
+  x: number; z: number;
+  px: number; pz: number;
+  readonly yaw: number;
+  phase: 'in' | 'unload' | 'out' | 'parked' | 'gone' = 'in';
   /** Metres per second, negative in reverse. */
   speed: number;
   /** 0 shut, 1 open. */
@@ -25,7 +28,10 @@ export class Ride {
   private readonly riders: Rider[];
   private box: Box | null = null;
 
-  constructor(private readonly w: World) {
+  /** `stays` leaves it standing where it stopped. */
+  constructor(private readonly w: World, private readonly route: Route = places.ride, private readonly stays = false) {
+    this.x = this.px = route.from.x; this.z = this.pz = route.from.z;
+    this.yaw = route.yaw;
     const t = w.tuning.mission.ride, all = [w.player!, ...w.squad];
     this.speed = t.speed;
     this.riders = all.map((unit, i) => {
@@ -70,13 +76,13 @@ export class Ride {
   step(): void {
     const t = this.w.tuning.mission.ride;
     this.px = this.x; this.pz = this.z;
-    if (this.phase === 'gone') return;
+    if (this.phase === 'gone' || this.phase === 'parked') return;
     if (this.phase === 'in') {
-      const left = this.z - places.ride.stop.z;
+      const left = this.z - this.route.stop.z;
       // As fast as it can still stop from.
       this.speed = Math.min(t.speed, Math.sqrt(2 * t.brake * Math.max(0, left)));
       this.z -= Math.max(this.speed, 0.15) * STEP;
-      if (this.z <= places.ride.stop.z + 0.02) this.stop();
+      if (this.z <= this.route.stop.z + 0.02) this.stop();
       this.seat();
       return;
     }
@@ -85,14 +91,14 @@ export class Ride {
     const done = Math.max(...this.riders.map((r) => r.starts + r.keys.at(-1)!.t)), shut = clamp((this.time - done - t.shutAfter) / t.doorSeconds, 0, 1);
     this.door = clamp((this.time - t.doorAt) / t.doorSeconds, 0, 1) - shut;
     this.gate = clamp((this.time - t.gateAt) / t.doorSeconds, 0, 1) - shut;
-    if (this.phase === 'unload' && this.time >= done + t.shutAfter + t.doorSeconds) this.phase = 'out';
+    if (this.phase === 'unload' && this.time >= done + t.shutAfter + t.doorSeconds) this.phase = this.stays ? 'parked' : 'out';
     if (this.phase === 'out') this.leave();
   }
 
   private stop(): void {
     const t = this.w.tuning.mission.ride;
     this.phase = 'unload';
-    this.x = places.ride.stop.x; this.z = places.ride.stop.z;
+    this.x = this.route.stop.x; this.z = this.route.stop.z;
     this.speed = 0;
     this.w.boxes.push((this.box = { x: this.x, z: this.z, ...t.size }));
   }
@@ -112,7 +118,7 @@ export class Ride {
     this.speed = blocked ? Math.min(0, this.speed + t.brake * STEP) : Math.max(-t.reverse, this.speed - t.pull * STEP);
     this.z -= this.speed * STEP;
     this.box!.z = this.z;
-    if (this.z < places.ride.from.z) return;
+    if (this.z < this.route.from.z) return;
     this.phase = 'gone';
     for (const u of this.w.units) u.waved = false;
     this.w.boxes.splice(this.w.boxes.indexOf(this.box!), 1);

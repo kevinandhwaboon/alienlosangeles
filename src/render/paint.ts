@@ -78,3 +78,46 @@ export function wireMaterial(): T.MeshStandardMaterial {
   map.wrapS = map.wrapT = T.RepeatWrapping; map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
   return new T.MeshStandardMaterial({ map, transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide });
 }
+
+/** A station name on a dark panel, with a stripe in the line's own gold. */
+export function paintName(word: string, aspect: number): HTMLCanvasElement {
+  const h = 96, w = h * aspect, { c, g } = canvas(w, h);
+  g.fillStyle = '#25282a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c9a23c'; g.fillRect(0, h - 15, w, 15);
+  g.fillStyle = '#f1ece0'; g.font = '600 50px Saira, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(word, w / 2, h / 2 - 5, w - 30);
+  wear(g, w, h, 40);
+  return c;
+}
+
+/** Hand-painted letters on a blue board, for the gate to the pier. */
+export function paintGate(word: string, aspect: number): HTMLCanvasElement {
+  const h = 160, w = h * aspect, { c, g } = canvas(w, h);
+  g.fillStyle = '#35607a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#e9dfc6'; g.lineWidth = 7; g.strokeRect(9, 9, w - 18, h - 18);
+  g.fillStyle = '#f3ead2'; g.font = '600 92px Saira, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(word, w / 2, h / 2 + 6, w - 60);
+  wear(g, w, h, 220);
+  return c;
+}
+
+/** The streets under the viaduct at Culver City, seen from above. Ten pixels to the metre. */
+export function paintStreets(w: number, d: number): HTMLCanvasElement {
+  const k = 10, { c, g } = canvas(w * k, d * k), X = (x: number) => (x + w / 2) * k, Z = (z: number) => (z + d / 2) * k;
+  const rect = (x: number, z: number, rw: number, rd: number) => g.fillRect(X(x - rw / 2), Z(z - rd / 2), rw * k, rd * k);
+  g.fillStyle = '#8f8a80'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#7d9069'; rect(-62, -28, 44, 14); rect(58, 30, 40, 12);
+  const road = (x: number, z: number, rw: number, rd: number, name: string) => {
+    const across = rw > rd;
+    g.fillStyle = '#aaa396'; rect(x, z, across ? rw : rw + 5, across ? rd + 5 : rd);
+    g.fillStyle = '#5d6264'; rect(x, z, rw, rd);
+    g.fillStyle = 'rgba(226,190,110,.8)';
+    for (let i = -(across ? rw : rd) / 2; i < (across ? rw : rd) / 2; i += 5) if (across) rect(x + i, z, 2.4, 0.16); else rect(x, z + i, 0.16, 2.4);
+    g.fillStyle = 'rgba(238,230,210,.5)'; g.font = `600 ${2.2 * k}px Saira, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const at of [-34, 34]) { g.save(); g.translate(X(across ? x + at : x + 2.6), Z(across ? z + 2.9 : z + at)); if (!across) g.rotate(-Math.PI / 2); g.fillText(name, 0, 0); g.restore(); }
+  };
+  road(0, -20, w, 12, 'VENICE BLVD'); road(0, 22, w, 10, 'WASHINGTON BLVD'); road(-25, 0, 11, d, 'ROBERTSON BLVD'); road(44, 0, 10, d, 'NATIONAL BLVD');
+  g.fillStyle = '#5d6264'; rect(-25, -20, 11, 12); rect(-25, 22, 11, 10); rect(44, -20, 10, 12); rect(44, 22, 10, 10);
+  wear(g, c.width, c.height, 900);
+  return c;
+}

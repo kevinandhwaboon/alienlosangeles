@@ -1,9 +1,10 @@
 import { STEP } from '../core/loop';
 import { clamp, dist, lerp, yawOf, type Vec2 } from '../core/math';
-import type { WeaponId } from '../data';
-import { places, type Post } from '../levels/lastStop';
+import { places } from '../levels/lastStop';
+import { muster, pack, unpack, type Loadout, type SquadSave } from './checkpoint';
 import { Huey } from './huey';
 import { Ride } from './ride';
+import { Story, type Hint } from './story';
 import type { Horde } from './survival';
 import type { MateRole, Unit } from './types';
 import { entryFor } from './view';
@@ -13,38 +14,22 @@ export type Beat = 'dropoff' | 'store' | 'mandown' | 'bus' | 'walk' | 'field';
 export type Checkpoint = 'bus' | 'walk' | 'field';
 
 /** Everything a checkpoint keeps. Plain data, so it can be stored. */
-export interface Save {
+export interface Save extends SquadSave {
   at: Checkpoint;
-  player: { health: number; weapon: WeaponId; ammo: number; reserve: number; frag: number; smoke: number };
-  extra: World['extra'];
-  squad: { role: MateRole; health: number; uses: number; /** Missing from older saves. */ ammo?: number }[];
-  lost: MateRole[];
   /** Health of each civilian still alive. Empty before they are off the bus. */
   civilians: number[];
-  seconds: number; kills: number;
 }
-
-export interface Loadout { weapon: WeaponId; extra: World['extra']; /** Leaves out the drive in. */ onFoot?: boolean }
+export type { Hint, Loadout };
 
 /** What the mission needs from whoever moves the civilians. */
 export interface Shepherd { send(w: World, to: Vec2, spacing?: number, group?: Unit[]): void; settled(w: World): boolean }
 
-/** Text with {action} where a button name goes, so it can follow the device in use. */
-export type Hint = string;
-
 const COMMAND = 'Command', DRIVER = 'Ines, bus driver';
 
 /** Mission 1 from the drop-off to the helicopter. Knows the rules of each beat and nothing about the screen. */
-export class LastStop {
+export class LastStop extends Story {
   beat: Beat = 'dropoff';
-  phase: 'play' | 'won' | 'failed' = 'play';
   failure: 'squad' | 'civilians' | null = null;
-  objective = '';
-  /** Where the objective arrow points. */
-  target: Vec2 | null = null;
-  hint: Hint | null = null;
-  /** The line on the radio right now. */
-  radio: { who: string; text: string; left: number } | null = null;
   /** Interact would bring the civilians up now. */
   canCall = false;
   callPrompt: Hint = '';
@@ -57,11 +42,6 @@ export class LastStop {
   /** The Humvee, from the drive in until it has backed away. */
   ride: Ride | null = null;
   aboard = 0;
-  seconds = 0;
-  kills = 0;
-  /** Seconds since it was won or lost. */
-  since = 0;
-  lost: MateRole[] = [];
   save: Save | null = null;
   /** Which stretch of the walk they are on. */
   leg = 0;
@@ -75,10 +55,9 @@ export class LastStop {
   /** Seconds left of telling the player why the civilians will not come yet. */
   private refused = 0;
   private nextWave = 0;
-  private readonly lines: { who: string; text: string }[] = [];
-  private readonly counted = new Set<number>();
 
-  constructor(private readonly w: World, private readonly horde: Horde, private readonly civ: Shepherd, start: Loadout | Save) {
+  constructor(w: World, horde: Horde, private readonly civ: Shepherd, start: Loadout | Save) {
+    super(w, horde);
     const t = w.tuning.mission;
     this.hueys = places.pads.map((p) => new Huey(w, p));
     w.medics = 'corpsman';
@@ -88,11 +67,7 @@ export class LastStop {
     horde.tempo = t.tempo;
     if ('at' in start) this.resume(start);
     else {
-      w.spawnPlayer(places.start.x, places.start.z, places.start.yaw, start.weapon);
-      const gun = w.player!.weapon!;
-      if (start.extra === 'ammo') gun.reserve = Math.round(gun.reserve * w.tuning.units.loadout.extraAmmo);
-      w.restock(w.player!);
-      w.spawnSquad(places.start, places.start.yaw);
+      muster(w, start, places.start);
       if (!start.onFoot) this.ride = new Ride(w);
       this.begin('dropoff');
     }
@@ -101,27 +76,12 @@ export class LastStop {
   get civilians(): Unit[] { return this.w.units.filter((u) => u.kind === 'civilian' && u.state === 'active' && !u.riding); }
   /** Civilians still alive, on the ground or in a helicopter. All ten until they leave the bus. */
   get alive(): number { return this.people ? this.civilians.length + this.aboard : this.w.tuning.mission.civilians.count; }
-  private get foes(): Unit[] { return this.w.units.filter((u) => u.kind === 'wader' && u.state === 'active'); }
 
   /* ---------- checkpoints ---------- */
 
   private resume(s: Save): void {
-    const { w } = this, t = w.tuning.mission.checkpoint, at = places.resume[s.at], p = w.spawnPlayer(at.x, at.z, at.yaw, s.player.weapon), gun = p.weapon!;
-    p.health = Math.max(t.health, s.player.health);
-    const mag = w.tuning.weapons[gun.id].magazine;
-    gun.ammo = Math.max(s.player.ammo, mag);
-    gun.reserve = Math.max(s.player.reserve, mag * (t.magazines - 1));
-    p.pouch.frag = Math.max(s.player.frag, t.frags);
-    p.pouch.smoke = s.player.smoke;
-    for (const u of w.spawnSquad(at, at.yaw, s.squad.map((m) => m.role).filter((role) => role in w.tuning.squad.roles))) {
-      const m = s.squad.find((o) => o.role === u.role)!;
-      u.health = Math.max(t.health, m.health);
-      if (Number.isFinite(u.skill!.uses)) u.skill!.uses = m.uses;
-      const own = u.weapon!, clip = w.tuning.weapons[own.id].magazine;
-      if (m.ammo !== undefined) own.reserve = Math.min(own.reserve, Math.max(m.ammo - clip, clip * (t.magazines - 1)));
-    }
-    // A save from when the squad was larger may name others.
-    this.lost = s.lost.filter((role) => role in w.tuning.squad.roles);
+    const { w } = this;
+    this.lost = unpack(w, s, places.resume[s.at]);
     this.seconds = s.seconds; this.kills = s.kills;
     this.save = s;
     if (s.civilians.length) {
@@ -134,67 +94,18 @@ export class LastStop {
   }
 
   private checkpoint(at: Checkpoint): void {
-    const { w } = this, p = w.player!, gun = (p.slung ?? p.weapon)!;
-    this.save = {
-      at, extra: w.extra, lost: [...this.lost], seconds: this.seconds, kills: this.kills,
-      player: { health: p.health, weapon: gun.id, ammo: gun.ammo, reserve: gun.reserve, frag: p.pouch.frag, smoke: p.pouch.smoke },
-      // JSON has no infinity. Jobs without a limit do not read this back.
-      squad: w.squad.filter((u) => u.state !== 'dead' && u.role && u.role !== 'leader').map((u) => ({ role: u.role as MateRole, health: u.health, uses: Number.isFinite(u.skill!.uses) ? u.skill!.uses : 0, ammo: u.weapon!.ammo + u.weapon!.reserve })),
-      civilians: this.civilians.map((u) => u.health),
-    };
+    const { w } = this;
+    this.save = { at, ...pack(w, this.lost, this.seconds, this.kills), civilians: this.civilians.map((u) => u.health) };
     w.emit({ type: 'checkpoint' });
-  }
-
-  /* ---------- small tools ---------- */
-
-  private say(who: string, text: string): void { this.lines.push({ who, text }); }
-  /** A line from whoever in the squad can say it. */
-  private call(role: MateRole, text: string): void {
-    const up = this.w.squad.filter((u) => u.state === 'active'), who = up.find((u) => u.role === role) ?? up[0];
-    if (who) this.say(this.w.tuning.squad.roles[who.role as MateRole].name, text);
-  }
-  private aim(text: string, target: Vec2 | null): void {
-    if (text === this.objective) { this.target = target; return; }
-    this.objective = text; this.target = target;
-    this.w.emit({ type: 'objective' });
-  }
-  private place(posts: readonly Post[], awake: boolean): Unit[] {
-    const p = this.w.player;
-    return posts.map((at) => {
-      const u = this.w.spawn('wader', at.x, at.z, at.yaw);
-      // Alerting it gives it a mind. Then it can be told to sleep.
-      this.horde.alert(u, p ?? at);
-      if (!awake) { u.brain!.asleep = true; u.brain!.known = null; }
-      return u;
-    });
-  }
-  private cleared(units: Unit[]): boolean { return units.every((u) => u.state !== 'active'); }
-  private near(at: Vec2, within: number): boolean { return dist(this.w.player!, at) <= within; }
-
-  private radioStep(): void {
-    const t = this.w.tuning.mission.radio;
-    if (this.radio && (this.radio.left -= STEP) > -t.gap) return;
-    this.radio = null;
-    const next = this.lines.shift();
-    if (!next) return;
-    this.radio = { ...next, left: t.base + next.text.length * t.perLetter };
-    this.w.emit({ type: 'say', ...next });
   }
 
   /* ---------- running ---------- */
 
   /** Call after every world step. */
   step(): void {
-    const { w } = this;
     this.radioStep();
     if (this.ride && this.driveIn(this.ride)) return;
-    for (const u of w.units) {
-      if (u.state !== 'dead' || this.counted.has(u.id)) continue;
-      this.counted.add(u.id);
-      if (u.kind === 'wader') this.kills++;
-      else if (u.role && u.role !== 'leader' && !this.lost.includes(u.role)) this.lost.push(u.role);
-      else if (u.kind === 'civilian' && this.phase === 'play') this.say(COMMAND, `We just lost a civilian. ${this.alive} left.`);
-    }
+    this.count();
     if (this.phase !== 'play') { this.since += STEP; for (const h of this.hueys) h.step(); return; }
     this.seconds += STEP;
     this.time += STEP;
@@ -210,9 +121,11 @@ export class LastStop {
     }
   }
 
+  protected override civilianLost(): void { if (this.phase === 'play') this.say(COMMAND, `We just lost a civilian. ${this.alive} left.`); }
+
   private lose(): boolean {
-    const { w } = this, p = w.player, medic = w.squad.some((u) => u.role === 'corpsman' && u.state === 'active');
-    this.failure = !p || p.state === 'dead' || (p.state === 'down' && !medic) ? 'squad' : this.alive < w.tuning.mission.civilians.needed ? 'civilians' : null;
+    const { w } = this;
+    this.failure = this.beaten ? 'squad' : this.alive < w.tuning.mission.civilians.needed ? 'civilians' : null;
     if (!this.failure) return false;
     this.phase = 'failed';
     this.hint = null;

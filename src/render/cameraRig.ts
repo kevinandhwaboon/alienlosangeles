@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clamp, rad, type Vec2 } from '../core/math';
+import { clamp, lerp, rad, type Vec2 } from '../core/math';
 import type { Tuning } from '../data';
 
 /** The angled follow camera. It never rotates. */
@@ -14,6 +14,12 @@ export class CameraRig {
   shakeEnabled = true;
   /** Its distance against the usual one: nearer on a vehicle ride, further off as the helicopters leave. */
   private zoom = 1;
+
+  /** Somewhere to look instead of at the player, for the story. */
+  shot: { x: number; z: number; distance: number; pitchDeg: number } | null = null;
+  /** How far it has swung over to that, 0 to 1, and the last place it was shown. */
+  lean = 0;
+  private held: NonNullable<CameraRig['shot']> | null = null;
 
   constructor(private readonly camera: T.PerspectiveCamera, private readonly tuning: Tuning) {}
 
@@ -40,7 +46,13 @@ export class CameraRig {
 
     this.shake *= Math.exp(-c.shakeDecay * dt);
     const s = this.shakeEnabled ? this.shake * this.shake : 0, t = performance.now() / 1000;
-    const pitch = rad(clamp(c.pitchDeg, 20, 89)), cam = this.camera, away = c.distance * (1 + c.throwPullBack * this.back) * this.zoom;
+    if (this.shot) this.held = { ...this.shot };
+    const swing = (snap && this.shot ? 1 : 0) || (1 - Math.exp((-3 * dt) / c.shotSeconds));
+    this.lean += ((this.shot ? 1 : 0) - this.lean) * swing;
+    if (!this.shot && this.lean < 0.002) this.lean = 0;
+    const g = this.held, q = g ? this.lean : 0;
+    if (g) this.focus.set(lerp(this.focus.x, g.x, q), 0, lerp(this.focus.z, g.z, q));
+    const pitch = lerp(rad(clamp(c.pitchDeg, 20, 89)), rad(g?.pitchDeg ?? 0), q), cam = this.camera, away = lerp(c.distance * (1 + c.throwPullBack * this.back) * this.zoom, g?.distance ?? 0, q);
     cam.position.set(this.focus.x, away * Math.sin(pitch), this.focus.z + away * Math.cos(pitch));
     cam.lookAt(this.focus);
     cam.position.x += Math.sin(t * 71) * s * 0.6;

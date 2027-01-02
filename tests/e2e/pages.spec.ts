@@ -22,7 +22,8 @@ test('the title page offers the mission first and opens the sandbox', async ({ p
   const errors = watch(page);
   await page.goto('');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('link', { name: 'Play Last Stop' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Play High Tide' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Last Stop' })).toBeVisible();
   await page.getByRole('link', { name: 'Sandbox' }).click();
   await expect(page).toHaveURL(/\/alienlosangeles\/sandbox\//);
   await ready(page);
@@ -396,5 +397,72 @@ test('guns play their recordings after the first press', async ({ page }) => {
   await page.waitForFunction(() => (window as any).sandbox.session.sound.guns.clips.size === 28);
   const played = await read(page, (x) => Object.keys(x.session.tuning.weapons).map((id) => x.session.sound.guns.shot(id, 1, { mine: false, dx: 9, dz: 4 })));
   expect(played).toEqual(Array(6).fill(true));
+  expect(errors).toEqual([]);
+});
+
+/** A checkpoint partway through High Tide, as the browser keeps it. */
+const tideSave = (at: string) => JSON.stringify({ at, extra: null, lost: [], seconds: 300, kills: 12, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 2, smoke: 2 }, squad: ['corpsman', 'gunner', 'rifleman'].map((role) => ({ role, health: 100, uses: 2 })) });
+
+test('High Tide: briefing, the drive in, a checkpoint, and up the ramp to the next place', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('high-tide/?seed=5');
+  await missionReady(page);
+  await page.getByRole('button', { name: 'Start mission' }).click();
+  await page.waitForFunction('mission.run !== null');
+  expect(await mission(page, (m) => [m.run.beat, m.run.ground, m.session.world.units.filter((u: { ally: boolean }) => u.ally).length])).toEqual(['drive', 'beach', 4]);
+  await page.keyboard.press('KeyE');
+  await expect.poll(() => mission(page, (m) => m.run.beat), { timeout: 20_000 }).toBe('pods');
+  await expect(page.locator('.objective')).toBeVisible();
+
+  // Carry on from the retreat after a reload, and walk up the ramp.
+  await page.evaluate(`localStorage.setItem('saltline.high-tide', ${JSON.stringify(tideSave('retreat'))})`);
+  await page.reload();
+  await missionReady(page);
+  await page.getByRole('button', { name: 'Continue from the retreat' }).click();
+  await expect.poll(() => mission(page, (m) => m.run.beat)).toBe('retreat');
+  await expect.poll(() => mission(page, (m) => {
+    const w = m.session.world, to = m.run.target, p = w.player;
+    if (to && !m.run.next && m.run.ground === 'beach') for (const u of [p, ...w.squad]) { u.x = u.px = to.x; u.z = u.pz = to.z; }
+    return m.run.ground;
+  }), { timeout: 30_000 }).toBe('colorado');
+  await expect(page.getByRole('heading', { name: 'Colorado Avenue' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/travel.png' });
+  await expect(page.locator('.travel')).toBeHidden({ timeout: 20_000 });
+  expect(await mission(page, (m) => [m.run.beat, m.session.held, m.session.world.squad.length, JSON.parse(localStorage.getItem('saltline.high-tide')!).at])).toEqual(['street', false, 3, 'street']);
+  expect(errors).toEqual([]);
+});
+
+test('High Tide: every place stays in the draw budget and has all it needs before play', async ({ page }) => {
+  test.slow();
+  const errors = watch(page);
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, w = window as unknown as { built: number };
+    w.built = 0;
+    P.linkProgram = function (x) { w.built++; return link.call(this, x); };
+  });
+  await page.goto('high-tide/?seed=5');
+  await missionReady(page);
+  await page.waitForFunction('mission.session.view.humvee.gate');
+  // Every place played by hand for a while, nobody dying, with a picture now and then.
+  const play = (at: string, seconds: number) => page.evaluate(`{
+    const s = mission.session, { info } = s.view.stage.renderer, worst = { calls: 0, triangles: 0 };
+    s.view.stage.renderer.setAnimationLoop(null);
+    mission.begin(${tideSave(at)}); s.held = true;
+    const before = built;
+    for (let i = 0; i < 60 * ${seconds}; i++) {
+      for (const u of s.world.units) if (u.kind === 'marine') { if (u.state === 'down') s.world.heal(u); else if (u.state === 'active') u.health = u.maxHealth; }
+      s.step();
+      if (i % 240) continue;
+      s.seen = s.last = performance.now() - 16; s.frame(performance.now());
+      worst.calls = Math.max(worst.calls, info.render.calls); worst.triangles = Math.max(worst.triangles, info.render.triangles);
+    }
+    ({ ...worst, built: built - before });
+  }`) as Promise<{ calls: number; triangles: number; built: number }>;
+  for (const [at, seconds] of [['hold', 130], ['retreat', 8], ['street', 30], ['station', 20], ['bergamot', 40], ['culver', 40], ['usc', 16]] as const) {
+    const r = await play(at, seconds);
+    expect(r.calls, at).toBeLessThan(300);
+    expect(r.triangles, at).toBeLessThan(500_000);
+    expect(r.built, at).toBe(0);
+  }
   expect(errors).toEqual([]);
 });

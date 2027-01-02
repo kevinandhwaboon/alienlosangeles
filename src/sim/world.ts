@@ -80,7 +80,7 @@ export class World {
       weapon: weapon ? this.freshWeapon(weapon) : null,
       pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
       suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
-      bleed: 0, revive: 0, tendedBy: null, tending: null, stocking: null, skill: null, dragging: null, slung: null, riding: null, waved: false,
+      bleed: 0, revive: 0, tendedBy: null, tending: null, stocking: null, skill: null, dragging: null, slung: null, riding: null, waved: false, ally: false, serving: false, outfit: null, spared: false,
     };
     this.units.push(u);
     this.restock(u);
@@ -118,7 +118,15 @@ export class World {
     this.crew.push(u);
     return u;
   }
-  get squad(): Unit[] { return this.units.filter((u) => u.kind === 'marine' && u !== this.player); }
+  get squad(): Unit[] { return this.units.filter((u) => u.kind === 'marine' && u !== this.player && !u.ally); }
+
+  /** A Marine of another team, with their own ammunition and their own orders. */
+  spawnAlly(role: Role, x: number, z: number, yaw: number): Unit {
+    const u = this.spawn('marine', x, z, yaw, role === 'leader' ? 'carbine' : this.tuning.squad.roles[role].weapon as WeaponId, role);
+    u.ally = u.aiming = true;
+    u.weapon!.reserve = Infinity;
+    return u;
+  }
 
   /** One of the people the squad has come for. */
   spawnCivilian(x: number, z: number, yaw: number): Unit { return this.spawn('civilian', x, z, yaw); }
@@ -438,7 +446,7 @@ export class World {
 
   /** Sends one squadmate to the casualty nearest the aimed spot, or calls them off if they are already going. */
   private sendHelp(p: Unit, at: Vec2): void {
-    const s = this.orders, down = this.units.filter((u) => u.state === 'down');
+    const s = this.orders, down = this.units.filter((u) => u.state === 'down' && !u.ally);
     const patient = p.state === 'down' ? p : down.sort((a, b) => dist(a, at) - dist(b, at))[0];
     const able = this.squad.filter((u) => u.state === 'active'), say = (u: Unit | undefined, text: string) => { if (u) this.events.push({ type: 'bark', unit: u.id, text }); };
     if (!patient) return say(able.sort((a, b) => dist(a, p) - dist(b, p))[0], 'Nobody is down');
@@ -724,7 +732,7 @@ export class World {
   }
 
   /** Nobody fights a passenger. */
-  hostile(a: Unit, b: Unit): boolean { return !a.riding && !b.riding && (a.faction === 'alien') !== (b.faction === 'alien'); }
+  hostile(a: Unit, b: Unit): boolean { return !a.riding && !b.riding && !a.spared && !b.spared && (a.faction === 'alien') !== (b.faction === 'alien'); }
 
   /** Applies one bullet, with armor by direction. Returns the zone it struck. */
   hitByBullet(u: Unit, damage: number, dirX: number, dirZ: number, x = u.x, z = u.z): ArmorZone {
@@ -746,7 +754,7 @@ export class World {
   }
 
   hurt(u: Unit, amount: number): void {
-    if (u.state !== 'active' || u.riding || (u === this.player && this.cheats.noDamage)) return;
+    if (u.state !== 'active' || u.riding || u.spared || (u === this.player && this.cheats.noDamage)) return;
     u.health -= amount;
     u.sinceDamage = 0;
     this.events.push({ type: 'damage', unit: u.id, amount });
@@ -764,6 +772,14 @@ export class World {
     u.stun = u.rising = 0;
     u.bleed = this.tuning.squad.bleedSeconds; u.revive = 0; u.tendedBy = null;
     this.events.push({ type: u.state === 'down' ? 'down' : 'death', unit: u.id });
+  }
+
+  /** Past saving, whoever they are. For what the story does to people, not for weapons. */
+  kill(u: Unit): void {
+    if (u.state === 'dead') return;
+    this.hurt(u, u.maxHealth * 10);
+    u.state = 'dead'; u.stateTime = 0; u.health = 0;
+    if (u.kind === 'marine') this.events.push({ type: 'lost', unit: u.id });
   }
 
   heal(u: Unit): void {
@@ -854,7 +870,7 @@ export class World {
       if (g.age < g.flight) {
         const k = g.age / g.flight;
         g.x = lerp(g.from.x, g.land.x, k); g.z = lerp(g.from.z, g.land.z, k);
-        if (!g.flat) g.y = lerp(f.releaseHeight, g.floor + rest, k) + f.arcHeight * 4 * k * (1 - k);
+        if (!g.flat) g.y = lerp(g.arc === undefined ? f.releaseHeight : g.from.y ?? f.releaseHeight, g.floor + rest, k) + (g.arc ?? f.arcHeight) * 4 * k * (1 - k);
       } else {
         const k = fuse > 0 ? Math.min(1, (g.age - g.flight) / fuse) : 1, slide = 1 - (1 - k) ** 2;
         g.x = lerp(g.land.x, g.to.x, slide); g.z = lerp(g.land.z, g.to.z, slide);
@@ -866,6 +882,12 @@ export class World {
       if (g.age >= g.flight + fuse) this.goOff(g);
     }
     this.frags = this.frags.filter((g) => g.age < g.flight + g.fuse);
+  }
+
+  /** Something heavy comes down on a spot, in full view all the way. Arc 0 means it strikes without flying. */
+  lob(blast: Blast, from: Vec2, height: number, to: Vec2, flight: number, arc: number, ownerId: number): void {
+    const at = { x: from.x, z: from.z, y: height }, end = { x: to.x, z: to.z };
+    this.frags.push({ kind: 'frag', fuse: 0, blast, flat: false, arc, ownerId, from: at, land: end, to: end, floor: 0, x: at.x, y: height, z: at.z, px: at.x, py: height, pz: at.z, age: 0, flight });
   }
 
   private goOff(g: Frag): void {
@@ -896,17 +918,17 @@ export class World {
 
   /** Explosions ignore armor and hurt everyone, friendlies included. Tall walls stop them. */
   explode(x: number, z: number, blast: Blast = 'frag', by?: Unit): void {
-    const f = this.tuning.units[blast];
+    const f = this.tuning.units[blast], theirs = blast === 'shell' || blast === 'lance';
     this.events.push({ type: 'explosion', x, z, blast });
     for (const u of [...this.units]) {
       const d = Math.max(0, dist(u, { x, z }) - u.radius);
-      if (u.state !== 'active' || d > f.radius) continue;
+      if (u.state !== 'active' || d > f.radius || (theirs && u.faction === 'alien')) continue;
       if (d > 0.01) {
         const dx = (u.x - x) / (d + u.radius), dz = (u.z - z) / (d + u.radius);
         if (rayWalls(x, z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, d) < d) continue;
       }
       const k = Math.max(0, (d - f.fullDamageRadius) / (f.radius - f.fullDamageRadius));
-      this.credit(by, u, u.x, u.z, () => { this.hurt(u, f.damage * lerp(1, f.edgeDamage, k)); return 'flank'; });
+      this.credit(by, u, u.x, u.z, () => { this.hurt(u, f.damage * lerp(1, f.edgeDamage, k) * (theirs && u !== this.player ? (u.kind === 'civilian' ? this.tuning.units.civilian.boltScale : this.tuning.squad.boltScale) : 1)); return 'flank'; });
       if (u !== this.player) this.suppress(u, f.suppression);
     }
   }

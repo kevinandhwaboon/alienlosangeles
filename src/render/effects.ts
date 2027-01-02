@@ -2,7 +2,7 @@ import * as T from 'three';
 import { send } from './upload';
 
 const RING = new T.Color(0xff5a2b), CALM = new T.Color(0xf2eadb);
-const MAX = 900, TRACERS = 96, DECALS = 24;
+const MAX = 900, TRACERS = 96, DECALS = 32;
 
 interface Decal { x: number; y: number; z: number; from: number; to: number; age: number; life: number; hold: number; color: T.Color; alpha: number; glow: number; ring: number }
 
@@ -153,6 +153,23 @@ export class Effects {
     }
   }
 
+  /** White water thrown up by something that breaks the surface. */
+  splash(x: number, z: number): void {
+    for (let i = 0; i < 9; i++) this.puff({ x: x + (Math.random() - 0.5) * 0.8, y: 0.1, z: z + (Math.random() - 0.5) * 0.8, color: i % 3 ? 0xf2f6f2 : 0xbfd4d2, vx: (Math.random() - 0.5) * 2.6, vz: (Math.random() - 0.5) * 2.6, vy: 1.6 + Math.random() * 3, size: 0.2 + Math.random() * 0.25, grow: 0.7, life: 0.5 + Math.random() * 0.35, alpha: 0.6, gravity: 9 });
+    this.decal({ x, z, y: 0.1, color: 0xf2f6f2, from: 0.6, to: 3, life: 0.9, alpha: 0.5, ring: 0.16 });
+  }
+  /** A mortar lets go: a cough of amber light and a ring of dust. */
+  lob(x: number, z: number): void {
+    this.puff({ x, y: 2.3, z, color: 0xffa03a, size: 1.1, grow: 6, life: 0.13, glow: 1 });
+    for (let i = 0; i < 9; i++) this.puff({ x, y: 2.2, z, color: 0xb9ab92, vx: (Math.random() - 0.5) * 1.6, vz: (Math.random() - 0.5) * 1.6, vy: 1.5 + Math.random() * 2.5, size: 0.4, grow: 1.2, life: 1 + Math.random() * 0.6, alpha: 0.4, drag: 1.2 });
+    for (let i = 0; i < 8; i++) this.puff({ x, y: 0.2, z, color: 0xc9b795, vx: Math.cos(i * 0.785) * 3, vz: Math.sin(i * 0.785) * 3, vy: 0.3, size: 0.4, grow: 1.4, life: 0.6, alpha: 0.35, drag: 3 });
+  }
+  /** What a falling shell leaves behind it, seen from far off. */
+  shellTrail(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, color: 0xff9a35, size: 0.75, grow: -1.2, life: 0.34, alpha: 0.55, glow: 1 });
+    this.puff({ x, y, z, color: 0x8a7a66, size: 0.3, grow: 0.5, life: 0.9, alpha: 0.2 });
+  }
+
   armorHit(x: number, z: number, dx: number, dz: number): void {
     this.spray(6, x, 1.4, z, dx, dz, 0xc9d2d6, { speed: 5, size: 0.09, life: 0.22, glow: 0.8 });
     this.puff({ x, y: 1.4, z, color: 0x8b9194, size: 0.22, grow: 1.6, life: 0.3, alpha: 0.5 });
@@ -194,7 +211,7 @@ export class Effects {
     this.puff({ x, y: 0.08, z, color: 0xc9b795, size: 0.25, grow: 0.8, life: 0.4, alpha: 0.28, vy: 0.2 });
   }
   private decal(d: Partial<Omit<Decal, 'color'>> & { x: number; z: number; color: number }): void {
-    if (this.decals.length >= DECALS - 6) this.decals.shift();
+    if (this.decals.length >= DECALS - 14) this.decals.shift();
     this.decals.push({ y: 0.02, from: 1, to: 1, life: 1, hold: 0, alpha: 1, glow: 0, ring: 0, age: 0, ...d, color: new T.Color(d.color) });
   }
 

@@ -12,6 +12,10 @@ export const ROLE_COLORS: Record<Role,number>={leader:0xff5a2b,corpsman:0x55c4b4
 type Arm='carbine'|'rifle'|'shotgun'|'scoped'|'lmg';
 /** What a Marine is seen holding: the real length of the weapon they carry. */
 export const armFor=(id: WeaponId): Arm|null=>id==='sidearm'?null:id;
+const SHAPES=new Map<string,T.BufferGeometry[]>();
+/** Gives everything built under one name the same shapes, so they can be drawn together. */
+function share(name: string,root: T.Object3D){const parts: T.Mesh[]=[],known=SHAPES.get(name);root.traverse(o=>{if(o instanceof T.Mesh)parts.push(o)});
+ if(known)parts.forEach((o,i)=>{o.geometry=known[i]!});else SHAPES.set(name,parts.map(o=>o.geometry))}
 function weapon(kind: Arm){const g=new T.Group(),mag=new T.Group(),port=new T.Group();let muzzle=.5,fore=.25;
  const rifle=(long: boolean)=>{const e=long?.66:.5;box(g,M.metal,.048,.075,.23,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);cyl(g,M.metal,.02,.02,.1,0,.062,-.09,Q);
   if(long)box(g,M.rubber,.044,.1,.22,0,.032,-.2,.08);else{box(g,M.rubber,.042,.1,.12,0,.035,-.2)}
@@ -30,6 +34,7 @@ function weapon(kind: Arm){const g=new T.Group(),mag=new T.Group(),port=new T.Gr
  bake(g,true);bake(mag,true);port.position.set(-.04,.07,.06);g.add(mag,port);
  const flash=new T.Group();g.add(flash);flash.position.set(0,.06,muzzle);
  for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),FLASH);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ share(kind,g);
  return{kind,g,mag,port,flash,home:mag.position.clone(),muzzle,fore}}
 const FLASH=new T.MeshBasicMaterial({color:0xffd27a});
 /** Puts another weapon in a Marine's hands. True if it changed. */
@@ -91,6 +96,7 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  const mag=prop(arms[0]!.h);box(mag,M.metal,.04,.2,.075,0,.03,.05,.12);box(mag,M.olive,.046,.03,.082,0,-.07,.04,.12);bake(mag);
  const wrap=prop(legs[1]!.a);for(const[i,y]of[-.02,.035,.09].entries())cyl(wrap,M.gauze,.126,.124,.05,0,y,0,0,0,i%2?.12:-.08,14);bake(wrap);
  const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
+ share(role,root);
  return{role,root,body,up,head,legs,arms,w,rack,pistol,frag,roll,jab,wrap,mag,ring,big,ph:rnd()*6}}
 export type MarineModel=ReturnType<typeof marine>;
 

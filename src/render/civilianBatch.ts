@@ -20,7 +20,10 @@ const OUTFITS: Outfit[] = [
   { top: 0xd2ccbc, legs: 0x4a5264, skin: 0xa8754f, hair: 0x8a8780, shoes: 0x3a332c, size: 0.98, cap: 0x7a6a52 },
   { top: 0x5a6a54, legs: 0x4c4a56, skin: 0xc08c66, hair: 0x6a4a30, shoes: 0xb8b2a6, size: 0.96, bag: 0x8c4f48 },
   { top: 0x7c6a9a, legs: 0x35404e, skin: 0x8f6040, hair: 0x241d19, shoes: 0xd0cabc, size: 1 },
+  // The train operator, in a hi-vis vest. Only worn when asked for.
+  { top: 0xb9cf4a, legs: 0x2f3a4a, skin: 0x9a6a48, hair: 0x4a4038, shoes: 0x26241f, size: 1.02, cap: 0x2c3540 },
 ];
+const OPERATOR = OUTFITS.length - 1;
 
 /** Every civilian from three shapes and three draw calls. */
 export class CivilianBatch {
@@ -83,7 +86,7 @@ export class CivilianBatch {
   add(u: Unit, pos: Vec2, yaw: number, time: number, dt: number, shadows: UnitShadows, y = 0): void {
     this.shadows = shadows;
     let look = this.looks.get(u.id);
-    if (look === undefined) this.looks.set(u.id, (look = this.looks.size % OUTFITS.length));
+    if (look === undefined) this.looks.set(u.id, (look = u.outfit ?? this.looks.size % OPERATOR));
     const o = OUTFITS[look]!, dead = u.state !== 'active', was = this.low.get(u.id) ?? 0, low = was + ((u.crouched && !dead ? 1 : 0) - was) * (1 - Math.exp(-11 * dt));
     this.low.set(u.id, low);
     // Lying face down, or standing on the ground.

@@ -28,8 +28,8 @@ export class SquadHud {
 
   event(e: SimEvent, w: World): void {
     if (e.type === 'bark') this.barks.set(e.unit, { text: e.text, left: 1.6 });
-    if (e.type === 'lost') { const r = w.byId(e.unit)?.role; if (r && r !== 'leader') this.gone.add(r); }
-    if (e.type === 'down') {
+    if (e.type === 'lost') { const u = w.byId(e.unit), r = u?.ally ? null : u?.role; if (r && r !== 'leader') this.gone.add(r); }
+    if (e.type === 'down' && !w.byId(e.unit)?.ally) {
       const near = w.squad.find((u) => u.state === 'active');
       if (near) this.barks.set(near.id, { text: 'Man down!', left: 1.6 });
     }
@@ -93,7 +93,7 @@ export class SquadHud {
 
     this.used = 0;
     const p = w.player;
-    for (const u of w.units) if (u.kind === 'marine' && u.state === 'down' && u !== p) this.point(u, `${roles[u.role as MateRole].name} ${Math.ceil(u.bleed)}`, 'casualty', true);
+    for (const u of w.units) if (u.kind === 'marine' && u.state === 'down' && u !== p && !u.ally) this.point(u, `${roles[u.role as MateRole].name} ${Math.ceil(u.bleed)}`, 'casualty', true);
     const aliens = seekAliens ? w.units.filter((u) => u.kind === 'wader' && u.state === 'active' && !u.brain?.asleep) : [];
     if (aliens.length <= 3) for (const u of aliens) this.point(u, 'Wader', 'alien', false);
     if (this.goal && p) {

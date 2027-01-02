@@ -228,7 +228,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - Limit active shooters aiming at the player to three at a time.
 - They try to flank only if the squad has stayed in one place for over 10 s.
 
-### Later enemies (short specs, build after mission 1 works)
+### Later enemies (short specs)
 
 **Signaler.** Slim frame, unarmed or lightly armed, stays 12 to 18 m behind its team. One tall single blade for a head and a ribbon of lights down the front. Links up to four Waders with visible light pulses. Linked Waders turn faster and coordinate. Killing it puts them all in the cut off state. It is worth a rocket.
 
@@ -239,6 +239,10 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - Kill the feeder: rate of fire drops by 70%. Kill the anchor: the weapon topples and must be re-rooted for 5 s by the survivor.
 - To move, they uproot it and carry it between them on a sling pole, unable to shoot.
 - It must look like neither a wheeled cart nor any film prop. Keep it squat, rooted and organic.
+
+**As built** (High Tide). Shells fly high for 2.7 s rather than 1.2 s, because they reach anywhere on the map and the player has to get out of the ring. A filled ring marks the spot and a second ring closes in on it until the shell lands. The first salvos land wide and the later ones close. The crew is out of sight, so the smoke trails lead back to it, and after 28 s without a find the objective marker points the way. Shells never hurt aliens. They do not yet destroy cover, and the crew does not carry the gun to a new place.
+
+**Breakwater (heavy vehicle).** A walking hull of pale plates, 10 m long, that climbs out of the surf on thick legs. Its lance burns a row of blasts across the ground, each marked before it lands. It cannot be destroyed. It is there to end the fight for the beach, and the camera shows its arrival, as it does the pier at the start.
 
 ---
 
@@ -270,10 +274,38 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 **As built.** The mission is its own page at `/last-stop/`. The squad does 1.1× its usual damage here, teams are two or three strong and only two Waders fire at once, to suit a squad of four. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopters do not leave while a Marine is down away from them. Purple smoke marks both landing spots from the start of the hold until they touch down, and the camera leans toward it for a few seconds as the hold begins. It is only a marker and blocks nobody's view. Each helicopter takes half the civilians and half the squad. The civilians climb in first, then the squad, then the player, and nobody can be hit once they have set off for the door. The helicopters then lift straight up, turn a quarter to the north and fly out side by side, and the camera backs off to show both. Each Huey has a gunner at both doors, who shoots at aliens on that side while it is low or on the ground. The field runs across the screen with American football lines and posts, drawn at half size. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
 
+### High Tide (comes before Last Stop)
+
+**Place:** the real Santa Monica waterfront and three real stops of the E Line, cut down to what a fight needs. Streets, landmarks and the order of stops are real. Distances are shortened, signs are our own plain lettering, and no agency or business logo appears.
+
+**Story:** the day before the evacuation. Three objects from orbit have come down on the beach. Bravo, a second fire team of four, is already dug in below the pier.
+
+| Beat | Where | What happens |
+|---|---|---|
+| 1. The drive in | Appian Way, by the pier | A wide look at the pier and its wheel, then the squad unloads. Interact skips it |
+| 2. Three pods | The sand | Look into each one. All are empty |
+| 3. Hold the beach | The sandbags | Three waves walk out of the surf. Anchor guns join in the second and third. **Checkpoint** |
+| 4. The Breakwater | The surf line | A heavy vehicle comes ashore and kills Bravo. Nothing the squad has can stop it |
+| 5. Retreat | Appian Way, Moomat Ahiko Way | Abandoned cars block both Humvees. Teo, a train operator, offers his train. **Checkpoint** |
+| 6. Colorado Avenue | Ocean Avenue to Fourth Street | Fight up the street between the cars. **Checkpoint** |
+| 7. Downtown Santa Monica | The end of the line | Hold the platform while Teo gets power, then board. **Checkpoint** |
+| 8. 26th Street/Bergamot | At street level | Aliens come from both sides, with an anchor gun to find. **Checkpoint** |
+| 9. Culver City | On the viaduct | Clear the platform, then whoever comes up the stairs at both ends. **Checkpoint** |
+| 10. Expo Park/USC | A small fortified base | Walk inside the wire. Command mentions a stranded bus, which is Last Stop |
+
+**Rules**
+
+- Aliens in the water cannot be hit, and do not shoot, until they are on the sand.
+- Bravo fights with the same squad AI but takes no orders, and nobody in it can be lost before the Breakwater arrives.
+- A growth across the rails stops the train at stops 8 and 9. It dies with the aliens around it.
+- The train leaves once everyone is aboard. A Marine who is down when it leaves is carried on and treated on the way.
+- Teo cannot be hurt and aliens ignore him.
+- A card with the line's stops covers the change of place. Interact brings the train in sooner.
+
 ### Later missions (concepts)
 
 - **Mission 2: Hillside.** Reach a Coast Guard signals technician hiding in a hillside suburb. She has worked out how the light signals are ordered. Introduces the signaler.
-- **Mission 3: Interchange.** Hold a jammed freeway interchange while families cross to the far side on foot. Introduces the anchor gun.
+- **Mission 3: Interchange.** Hold a jammed freeway interchange while families cross to the far side on foot. Uses the anchor gun, which High Tide introduces.
 - **Survival mode.** Moved ahead of the missions at the owner's request. One arena at `/survival/`, endless waves, short resupply breaks. Each wave is larger, lets more Waders shoot at once and shortens their pauses. Mixed units join when they exist. The full squad starts every run, and anyone who bleeds out is gone until the next run. Local high score.
 
 ---
@@ -284,6 +316,7 @@ The sandbox is its own page on the site:
 
 ```
 https://<user>.github.io/<repo>/            → title page
+https://<user>.github.io/<repo>/high-tide/  → High Tide
 https://<user>.github.io/<repo>/last-stop/  → mission 1
 https://<user>.github.io/<repo>/survival/   → survival
 https://<user>.github.io/<repo>/sandbox/    → sandbox
@@ -400,6 +433,7 @@ Vite's `base` must be set to `/<repo>/`, and all asset paths must respect it. Mo
 
 ```
 index.html               game entry
+high-tide/index.html     High Tide entry
 sandbox/index.html       sandbox entry
 src/
   core/                  loop, input, seeded random, events
@@ -473,9 +507,12 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 **M5. Mission 1.** Last Stop from start to finish with placeholder art, civilians, checkpoints, Huey pickup, HUD, menus.
 *Done when:* a new player can finish it in 10 to 15 minutes without instructions from you.
 
+**High Tide.** Built ahead of mission 2 at the owner's request, with the anchor gun and the Breakwater.
+*Done when:* a new player can hold the beach, find every anchor gun from its shells alone, and ride to Expo Park in 10 to 15 minutes.
+
 **M6. Art and sound pass.** Blender units, animation, effects, audio, lighting, performance pass.
 
-**M7 and beyond.** Signaler and anchor gun, missions 2 and 3, survival mode.
+**M7 and beyond.** Signaler, missions 2 and 3, survival mode.
 
 **The decision point is the end of M3.** If the squad loop is not fun in the sandbox with placeholder art, fix it there before building any mission.
 

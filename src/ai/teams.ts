@@ -43,7 +43,7 @@ export class Teams {
     }
     for (const u of w.units) {
       const b = u.brain;
-      if (!b || u.kind !== 'wader' || u.state !== 'active' || u.frozen) continue;
+      if (!b || u.kind !== 'wader' || u.state !== 'active' || u.frozen || u.serving) continue;
       // The last one of a team looks for another to join.
       const own = b.team === null ? undefined : this.teams.get(b.team);
       if (own && own.members.length > 1) continue;

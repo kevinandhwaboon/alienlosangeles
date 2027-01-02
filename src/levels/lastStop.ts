@@ -1,5 +1,8 @@
 import type { Vec2 } from '../core/math';
-import type { Level, Paint, Prop } from './types';
+import { barrier, barrierNS, car, fence, palm, planter, pole, tree, wall } from './pieces';
+import type { Level, Paint, Post, Prop } from './types';
+
+export type { Post };
 
 /**
  * Mission 1, Last Stop. A made-up neighborhood, 64 x 240 m, played from south (+z, bottom) to north.
@@ -16,15 +19,6 @@ const row = (side: 'w' | 'e', spans: [from: number, to: number, art?: Prop['art'
 }));
 /** The far rows, which only close off the map. */
 const back = (x: number, w: number, spans: [number, number][]): Prop[] => spans.map(([a, b], i) => ({ kind: 'building', x, z: (a + b) / 2, w, d: a - b, h: 4.4 + (i % 3) * 0.5, color: TONES[(i * 2 + 4) % TONES.length]! }));
-const barrier = (x: number, z: number, w = 2.2): Prop => ({ kind: 'barrier', x, z, w, d: 0.6, h: 0.9 });
-const barrierNS = (x: number, z: number, d = 2.2): Prop => ({ kind: 'barrier', x, z, w: 0.6, d, h: 0.9 });
-const car = (x: number, z: number, color: number, across = false): Prop => ({ kind: 'car', x, z, w: across ? 4.3 : 1.8, d: across ? 1.8 : 4.3, h: 1.4, color });
-const planter = (x: number, z: number, w = 1.8, d = 0.9): Prop => ({ kind: 'planter', x, z, w, d, h: 0.8 });
-const palm = (x: number, z: number): Prop => ({ kind: 'palm', x, z, w: 0.4, d: 0.4, h: 5.5 });
-const tree = (x: number, z: number): Prop => ({ kind: 'tree', x, z, w: 0.4, d: 0.4, h: 4.6 });
-const pole = (x: number, z: number): Prop => ({ kind: 'pole', x, z, w: 0.3, d: 0.3, h: 7 });
-const wall = (x: number, z: number, w: number, d: number, h = 3, color = 0xc9b48f): Prop => ({ kind: 'wall', x, z, w, d, h, color });
-const fence = (x: number, z: number, w: number, d: number): Prop => ({ kind: 'fence', x, z, w, d, h: 2.4 });
 /** Bars of a crossing for people walking north or south over a side street. */
 const crossing = (z: number): Paint[] => Array.from({ length: 9 }, (_, i) => ({ x: -5.2 + i * 1.3, z, w: 0.6, d: 2.4, color: 'rgba(232,224,204,.6)' }));
 
@@ -147,8 +141,6 @@ export const lastStop: Level = {
   streetLines: [{ x: 0, z0: 60, z1: 159 }, { x: 0, z0: 4, z1: 42 }, { x: 0, z0: -32, z1: -18 }, { x: 0, z0: -49, z1: -38 }, { x: 0, z0: -74, z1: -65 }],
   props,
 };
-
-export type Post = Vec2 & { yaw: number };
 
 /** Where things happen in the mission. */
 export const places = {

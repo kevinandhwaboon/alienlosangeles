@@ -1,65 +1,18 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Vec2 } from '../core/math';
 import type { Tuning } from '../data';
 import type { Level, Prop } from '../levels/types';
+import { Batch, noise, shade } from './batch';
 import { paintMural, paintSign, wireMaterial } from './paint';
-
-/** Collects coloured boxes and cylinders, then merges them into one draw. Lambert, because the street fills the screen and nothing on it shines. */
-class Batch {
-  private parts: T.BufferGeometry[] = [];
-  /** Set while building something in its own space, to put it in the world turned and moved. */
-  private frame: T.Matrix4 | null = null;
-  private put(g: T.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): void {
-    const geo = g.index ? g.toNonIndexed() : g;
-    geo.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), new T.Vector3(1, 1, 1)));
-    if (this.frame) geo.applyMatrix4(this.frame);
-    const n = geo.attributes.position!.count, c = new T.Color(color), co = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) co.set([c.r, c.g, c.b], i * 3);
-    geo.setAttribute('color', new T.BufferAttribute(co, 3));
-    geo.deleteAttribute('uv');
-    this.parts.push(geo);
-  }
-  box(color: number, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
-    this.put(new T.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
-    return this;
-  }
-  soft(color: number, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.08, rx = 0, ry = 0, rz = 0): this {
-    this.put(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) * 0.45)), color, x, y, z, rx, ry, rz);
-    return this;
-  }
-  cyl(color: number, r1: number, r2: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, n = 12): this {
-    this.put(new T.CylinderGeometry(r1, r2, h, n), color, x, y, z, rx, ry, rz);
-    return this;
-  }
-  blob(color: number, r: number, x: number, y: number, z: number, squash = 0.8): this {
-    this.put(new T.IcosahedronGeometry(r, 1).scale(1, squash, 1), color, x, y, z);
-    return this;
-  }
-  /** Builds something around its own origin, then sets it down at x, z with a turn. */
-  within(x: number, z: number, turn: number, build: (b: Batch) => void): this {
-    this.frame = new T.Matrix4().makeRotationY(turn).setPosition(x, 0, z);
-    build(this);
-    this.frame = null;
-    return this;
-  }
-  get empty(): boolean { return this.parts.length === 0; }
-  mesh(o: T.MeshLambertMaterialParameters = {}): T.Mesh<T.BufferGeometry, T.MeshLambertMaterial> {
-    const m = new T.Mesh(mergeGeometries(this.parts), new T.MeshLambertMaterial({ vertexColors: true, ...o }));
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  }
-}
+import { westside, type Site } from './westside';
 
 interface Fader { mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>; bounds: T.Box3; opacity: number }
 
-const shade = (color: number, k: number) => new T.Color(color).multiplyScalar(k).getHex();
-/** Cosmetic noise that is the same on every load. */
-const noise = (seed: number) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
-
 /** Metres of street per tile. Tiles off screen cost nothing. */
 const TILE = 40;
+/** Metres of street per merged piece, across the map. */
+const CHUNK = 30;
 /**
  * Solid things draw in this order: everything standing, then the street, then the plain ground under it.
  * The renderer sorts by material before distance, so left alone it can shade the whole screen twice.
@@ -76,20 +29,39 @@ export class LevelView {
 
   constructor(private readonly level: Level, private readonly tuning: Tuning) {
     this.ground();
-    for (const p of level.props) this.prop(p, this.chunk(p.z));
-    for (const c of level.caches) this.cache(c, this.chunk(c.z));
+    const site: Site = { level, root: this.root, fade: (mesh, p, y0, y1) => this.fade(mesh, p, y0, y1), wire: this.wire };
+    for (const p of level.props) if (!westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
+    for (const c of level.caches) this.cache(c, this.chunk(c.z, c.x));
     this.wires();
-    this.edges();
+    if (!level.open) this.edges();
+    westside.lie(site, (x, z) => this.chunk(z, x));
     for (const b of this.chunks.values()) if (!b.empty) this.root.add(b.mesh());
     if (this.wire.length) this.root.add(new T.Mesh(mergeGeometries(this.wire), wireMaterial()));
-    this.skyline();
+    if (!level.open) this.skyline();
+    if (level.late) {
+      const b = new Batch(true);
+      for (const p of level.late) this.car(p, b);
+      this.late = b.mesh();
+      this.late.visible = false;
+      this.root.add(this.late);
+    }
   }
 
+  /** Hands everything back to the graphics card. */
+  dispose(): void {
+    this.root.removeFromParent();
+    this.root.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); const m = o.material as T.MeshLambertMaterial; m.map?.dispose(); m.dispose(); } });
+  }
+
+  /** What only turns up once the story gets there. */
+  late: T.Mesh | null = null;
+
   /** Everything solid that never fades, merged by stretch of street. */
-  private chunk(z: number): Batch {
-    const i = Math.min(Math.ceil((this.level.half.z * 2) / TILE) - 1, Math.max(0, Math.floor((z + this.level.half.z) / TILE)));
+  private chunk(z: number, x = 0): Batch {
+    const across = this.level.open ? 100 * Math.floor((x + 400) / CHUNK) : 0;
+    const i = across + Math.min(Math.ceil((this.level.half.z * 2) / TILE) - 1, Math.max(0, Math.floor((z + this.level.half.z) / TILE)));
     let b = this.chunks.get(i);
-    if (!b) this.chunks.set(i, (b = new Batch()));
+    if (!b) this.chunks.set(i, (b = new Batch(this.level.open)));
     return b;
   }
 
@@ -129,34 +101,47 @@ export class LevelView {
   /* ---------- ground ---------- */
 
   private ground(): void {
-    const { x: hx, z: hz } = this.level.half, tiles = Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), far = new T.Mesh(new T.PlaneGeometry(200, hz * 2 + 160), new T.MeshLambertMaterial({ color: 0x74777a }));
+    const { half: { x: hx, z: hz }, apron: a, sea, viaduct } = this.level, rows = a ? Math.ceil((a.z1 - a.z0) / 64) : Math.round((hz * 2 + (this.level.roadIn?.length ?? 0)) / TILE), columns = a ? Math.ceil((a.x1 - a.x0) / 64) : 1;
+    const w = a ? (a.x1 - a.x0) / columns : hx * 2, d = a ? (a.z1 - a.z0) / rows : TILE;
+    const far = new T.Mesh(new T.PlaneGeometry(a ? 420 : 200, hz * 2 + (a ? 260 : 160)), new T.MeshLambertMaterial({ color: sea ? 0xcdb78f : 0x74777a }));
     far.rotation.x = -Math.PI / 2;
-    far.position.y = -0.03;
+    far.position.y = viaduct ? -viaduct.drop - 0.03 : this.level.tracks ? -1.02 : -0.03;
     far.receiveShadow = true;
     far.renderOrder = BEYOND;
     this.root.add(far);
-    for (let i = 0; i < tiles; i++) {
-      const near = new T.Mesh(new T.PlaneGeometry(hx * 2, TILE), new T.MeshLambertMaterial({ map: this.tile(-hz + i * TILE) }));
+    for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) {
+      const x0 = (a?.x0 ?? -hx) + j * w, z0 = (a?.z0 ?? -hz) + i * d;
+      const near = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshLambertMaterial({ map: this.tile(x0, z0, w, d), alphaTest: this.level.tracks ? 0.5 : 0 }));
       near.rotation.x = -Math.PI / 2;
-      near.position.z = -hz + (i + 0.5) * TILE;
+      near.position.set(x0 + w / 2, 0, z0 + d / 2);
       near.receiveShadow = true;
       near.renderOrder = STREET;
       this.root.add(near);
     }
   }
 
-  /** Paints one stretch of ground, starting at z0. Every tile replays the same dice, so marks carry on across the joins. */
-  private tile(z0: number): T.CanvasTexture {
-    const L = this.level, { x: hx, z: hz } = L.half, width = 2048, px = width / (hx * 2), height = Math.round(TILE * px), rnd = noise(11);
+  /** The slabs as painted: those that reach the edge of play carry on to the edge of the picture. */
+  private slabs(): Level['slabs'] {
+    const { slabs, apron: a, half: h } = this.level;
+    if (!a) return slabs;
+    return slabs.map((s) => {
+      const x0 = s.x - s.w / 2 <= -h.x + 0.01 ? a.x0 : s.x - s.w / 2, x1 = s.x + s.w / 2 >= h.x - 0.01 ? a.x1 : s.x + s.w / 2, z0 = s.z - s.d / 2 <= -h.z + 0.01 ? a.z0 : s.z - s.d / 2, z1 = s.z + s.d / 2 >= h.z - 0.01 ? a.z1 : s.z + s.d / 2;
+      return { ...s, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
+    });
+  }
+
+  /** Paints one stretch of ground, starting at x0, z0. Every tile replays the same dice, so marks carry on across the joins. */
+  private tile(x0: number, z0: number, tw: number, td: number): T.CanvasTexture {
+    const L = this.level, { x: hx, z: hz } = L.half, px = L.apron ? 26 : 2048 / tw, width = Math.round(tw * px), height = Math.round(td * px), rnd = noise(11);
     const cv = document.createElement('canvas');
     cv.width = width; cv.height = height;
-    const g = cv.getContext('2d')!;
-    const X = (x: number) => (x + hx) * px, Z = (z: number) => (z - z0) * px;
-    const rect = (x: number, z: number, w: number, d: number) => { if (Math.abs(z - z0 - TILE / 2) < (d + TILE) / 2) g.fillRect(X(x - w / 2), Z(z - d / 2), w * px, d * px); };
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    const X = (x: number) => (x - x0) * px, Z = (z: number) => (z - z0) * px;
+    const rect = (x: number, z: number, w: number, d: number) => { if (Math.abs(z - z0 - td / 2) < (d + td) / 2) g.fillRect(X(x - w / 2), Z(z - d / 2), w * px, d * px); };
     const blotches = (n: number, x: number, z: number, w: number, d: number, color: string, max: number) => {
       for (let i = 0; i < n; i++) {
         const bx = X(x + (rnd() - 0.5) * w), bz = Z(z + (rnd() - 0.5) * d), r = (0.3 + rnd() * max) * px;
-        if (bz < -r || bz > height + r) continue;
+        if (bz < -r || bz > height + r || bx < -r || bx > width + r) continue;
         const gr = g.createRadialGradient(bx, bz, 0, bx, bz, r);
         gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = gr; g.fillRect(bx - r, bz - r, r * 2, r * 2);
@@ -171,10 +156,11 @@ export class LevelView {
 
     g.fillStyle = '#63696b'; g.fillRect(0, 0, width, height);
     const long = hz / 20;
-    blotches(60 * long, 0, 0, 13, hz * 2, 'rgba(50,53,55,.2)', 2.4);
-    blotches(40 * long, 0, 0, 13, hz * 2, 'rgba(170,166,154,.13)', 3);
-    const slabColor = { walk: '#b3aea3', floor: '#94816c', alley: '#827f77', lot: '#73777a', road: '#63696b', grass: '#838b5c', dirt: '#a5916f' };
+    if (!L.apron) blotches(60 * long, 0, 0, 13, hz * 2, 'rgba(50,53,55,.2)', 2.4);
+    if (!L.apron) blotches(40 * long, 0, 0, 13, hz * 2, 'rgba(170,166,154,.13)', 3);
+    const slabColor = { walk: '#b3aea3', floor: '#94816c', alley: '#827f77', lot: '#73777a', road: '#63696b', grass: '#838b5c', dirt: '#a5916f', sand: '#d6c096', wet: '#a8936e', path: '#a7a296', deck: '#bdb6a8' };
     const street = () => {
+      if (L.apron) return;
       // Patched trenches and tar-sealed cracks.
       g.fillStyle = 'rgba(72,76,78,.7)';
       rect(-2.6, 8.4, 2.2, 5.2); rect(3.1, 1.6, 1.4, 6.4); rect(-0.8, -14.2, 5.4, 1.5);
@@ -185,6 +171,28 @@ export class LevelView {
     const under = (s: Level['slabs'][number]) => s.kind === 'road' || (s.kind === 'alley' && s.w >= hx * 2);
     const slab = (s: Level['slabs'][number]) => {
       g.fillStyle = slabColor[s.kind]; rect(s.x, s.z, s.w, s.d);
+      if (s.kind === 'sand' || s.kind === 'wet') {
+        // Hollows and crests left by feet and wind, and a darker, smoother skin where the tide has been.
+        for (let i = 0, n = Math.min(5200, s.w * s.d * (s.kind === 'wet' ? 0.25 : 0.7)); i < n; i++) {
+          const x = s.x + (rnd() - 0.5) * s.w, z = s.z + (rnd() - 0.5) * s.d, r = 0.12 + rnd() * 0.3, lit = rnd() > 0.5;
+          if (X(x) < -20 || X(x) > width + 20 || Z(z) < -20 || Z(z) > height + 20) continue;
+          g.fillStyle = lit ? 'rgba(246,232,198,.3)' : 'rgba(150,122,82,.26)';
+          g.beginPath(); g.ellipse(X(x), Z(z), r * px * 1.5, r * px * 0.6, lit ? 0.3 : 0.2, 0, 7); g.fill();
+        }
+        blotches(Math.round(s.w * s.d * 0.06), s.x, s.z, s.w, s.d, 'rgba(150,126,88,.2)', 3);
+        if (s.kind === 'wet') for (let i = 0, n = s.d * 14; i < n; i++) {
+          // It dries in patches.
+          const x = s.x + s.w / 2 + 0.6 - rnd() ** 1.7 * 6, z = s.z + (rnd() - 0.5) * s.d, r = (0.5 + rnd() * 1.1) * px;
+          g.fillStyle = 'rgba(214,192,150,.3)'; g.beginPath(); g.ellipse(X(x), Z(z), r, r * 1.4, 0, 0, 7); g.fill();
+        }
+        return;
+      }
+      if (s.kind === 'deck') {
+        // Cast slabs with a broom finish.
+        g.strokeStyle = 'rgba(92,86,76,.4)'; g.lineWidth = px * 0.03;
+        for (let x = Math.ceil((s.x - s.w / 2) / 3) * 3; x < s.x + s.w / 2; x += 3) { g.beginPath(); g.moveTo(X(x), Z(s.z - s.d / 2)); g.lineTo(X(x), Z(s.z + s.d / 2)); g.stroke(); }
+        g.beginPath(); g.moveTo(X(s.x - s.w / 2), Z(s.z)); g.lineTo(X(s.x + s.w / 2), Z(s.z)); g.stroke();
+      }
       blotches(Math.round(s.w * s.d * 0.22), s.x, s.z, s.w, s.d, 'rgba(60,58,54,.12)', 1.9);
       blotches(Math.round(s.w * s.d * 0.1), s.x, s.z, s.w, s.d, 'rgba(226,218,200,.1)', 2.2);
       if (s.kind === 'grass') {
@@ -206,13 +214,16 @@ export class LevelView {
         }
       }
     };
-    L.slabs.filter(under).forEach(slab);
+    const slabs = this.slabs();
+    const shore = (s: Level['slabs'][number]) => s.kind === 'sand' || s.kind === 'wet';
+    slabs.filter(shore).forEach(slab);
+    slabs.filter(under).forEach(slab);
     street();
-    L.slabs.filter((s) => !under(s)).forEach(slab);
+    slabs.filter((s) => !under(s) && !shore(s)).forEach(slab);
     for (const p of L.paint ?? []) {
       g.fillStyle = p.color;
       if (p.text === undefined) { rect(p.x, p.z, p.w, p.d); continue; }
-      if (Math.abs(p.z - z0 - TILE / 2) > (p.d + TILE) / 2 + 1) continue;
+      if (Math.abs(p.z - z0 - td / 2) > (p.d + td) / 2 + 1) continue;
       const turned = p.w < p.d, tall = turned ? p.w : p.d, long = turned ? p.d : p.w;
       g.save();
       g.translate(X(p.x), Z(p.z));
@@ -223,7 +234,8 @@ export class LevelView {
       g.fillText(p.text, 0, tall * px * 0.47);
       g.restore();
     }
-    for (const p of L.props) if (p.kind === 'wreck') for (let i = 0; i < 3; i++) blotches(4, p.x, p.z, 2.4, 4, 'rgba(28,26,24,.75)', 3);
+    for (const p of L.props) if (p.kind === 'pod') { blotches(5, p.x, p.z, 1.6, 1.6, 'rgba(74,58,38,.7)', 2.4); for (let i = 0; i < 9; i++) blotches(2, p.x - 1.4 - i * 0.9, p.z - 0.3 * i, 1, 1, 'rgba(112,90,58,.5)', 1.3); }
+    for (const p of L.props) if (p.kind === 'wreck' && !L.sea) for (let i = 0; i < 3; i++) blotches(4, p.x, p.z, 2.4, 4, 'rgba(28,26,24,.75)', 3);
     // Centre line: worn dashes.
     for (const l of L.streetLines) for (let z = l.z0 + 1; z < l.z1; z += 4) {
       g.fillStyle = `rgba(226,214,184,${0.45 + rnd() * 0.3})`; rect(l.x, z, 0.13, 1.8);
@@ -235,6 +247,10 @@ export class LevelView {
       for (let x = -5.8; x < 5.8; x += 0.8) rect(x + 0.2, z, 0.4, 0.07);
       g.fillText(`${m} m`, X(0.5), Z(z - 0.1));
     }
+    // What lies below the ground shows through: the track beds, the stairs, and everything beside a viaduct.
+    for (const t of L.tracks ?? []) g.clearRect(X(t.x0), Z(t.z - t.d / 2), (t.x1 - t.x0) * px, t.d * px);
+    for (const p of L.props) if (p.kind === 'stairwell') g.clearRect(X(p.x - p.w / 2), Z(p.z - p.d / 2), p.w * px, p.d * px);
+    if (L.viaduct) { const { z0: a, z1: c } = L.viaduct; g.clearRect(0, 0, width, Math.max(0, Z(a))); g.clearRect(0, Z(c), width, Math.max(0, height - Z(c))); }
     const img = g.getImageData(0, 0, width, height), d = img.data;
     for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i]! += n; d[i + 1]! += n; d[i + 2]! += n; }
     g.putImageData(img, 0, 0);

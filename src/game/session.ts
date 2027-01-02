@@ -11,7 +11,8 @@ import type { Level } from '../levels/types';
 import { GameView } from '../render/gameView';
 import type { Huey } from '../sim/huey';
 import type { Ride } from '../sim/ride';
-import type { SimEvent } from '../sim/types';
+import type { Train } from '../sim/train';
+import { idleCommand, type SimEvent } from '../sim/types';
 import { World } from '../sim/world';
 import { FrameRate } from '../ui/frameRate';
 import { Hud } from '../ui/hud';
@@ -40,6 +41,9 @@ export class Session {
   standUp = true;
   /** Point arrows at the last few aliens when they are off screen. */
   seekAliens = false;
+  /** The story has the controls for a moment: nobody moves, nobody shoots. */
+  watching = false;
+  train: Train | null = null;
   /** Something in the air that the picture and the sound follow. */
   hueys: readonly Huey[] = [];
   ride: Ride | null = null;
@@ -63,9 +67,10 @@ export class Session {
   private readonly rateToggle: HTMLButtonElement;
   private snap = true;
 
-  constructor(readonly host: HTMLElement, readonly level: Level, seed: number) {
+  /** What High Tide has and no other level does. Giving it makes ready for all of it. */
+  constructor(readonly host: HTMLElement, public level: Level, seed: number, tide = false) {
     this.sound = new Sound(this.tuning);
-    this.view = new GameView(host, level, this.tuning);
+    this.view = new GameView(host, level, this.tuning, tide);
     this.input = new Input(this.view.stage.renderer.domElement, this.tuning);
     this.control = new PlayerControl(this.input, this.view.stage.camera);
     this.hud = new Hud(host, this.input, this.tuning);
@@ -103,6 +108,14 @@ export class Session {
     this.input.clearPresses();
     this.snap = true;
     return this.world;
+  }
+
+  /** Moves everyone to another place and starts clean there. Takes a moment, so cover the screen first. */
+  enter(level: Level, seed: number): World {
+    if (level !== this.level) { this.level = level; this.view.enter(level); }
+    const w = this.restart(seed);
+    this.view.warm();
+    return w;
   }
 
   setPaused(on: boolean): void {
@@ -147,8 +160,10 @@ export class Session {
     this.squadHud.update(this.world, dt, this.seekAliens, this.control.crate);
     const f = this.view.rig.focus;
     this.sound.rotor(still ? 0 : Math.max(0, ...this.hueys.filter((h) => h.phase !== 'away').map((h) => Math.min(1, 22 / (12 + Math.hypot(h.x - f.x, h.y, h.z - f.z))))));
-    const r = this.ride, engine = r && r.phase !== 'gone' && !still ? Math.min(1, 14 / (8 + Math.hypot(r.x - f.x, r.z - f.z))) : 0;
+    const r = this.ride, engine = r && r.phase !== 'gone' && r.phase !== 'parked' && !still ? Math.min(1, 14 / (8 + Math.hypot(r.x - f.x, r.z - f.z))) : 0;
     this.sound.engine(engine, r?.moving ? Math.abs(r.speed) / 10 : 0);
+    const t = this.train;
+    this.sound.train(t && !still ? Math.min(1, 18 / (10 + Math.hypot(t.x - f.x, t.z - f.z))) : 0, t?.moving ? t.speed / this.tuning.hightide.train.cruise : 0);
     this.view.stage.adapt(dt);
     this.onFrame?.(dt);
     if (this.frames === 0) this.view.warm();
@@ -157,7 +172,7 @@ export class Session {
   }
 
   private step(): void {
-    const c = this.control.command(), p = this.world.player;
+    const c = this.watching ? idleCommand() : this.control.command(), p = this.world.player;
     if (this.standUp && p && p.state !== 'active' && c.interact && p.stateTime > this.tuning.sandbox.standUpAfter) this.world.heal(p);
     this.world.step(c);
     this.onStep?.();
@@ -196,6 +211,10 @@ export class Session {
       case 'launch': return s.rocket();
       case 'say': return s.radio();
       case 'checkpoint': return s.waveClear();
+      case 'lob': return s.lob();
+      case 'lanceCharge': return s.lanceCharge(e.seconds);
+      case 'lance': return s.lance();
+      case 'splash': return s.splash();
       case 'wave': return s.wave();
       case 'waveClear': return s.waveClear();
       case 'down': case 'lost': return s.down();

@@ -1,7 +1,7 @@
 import { STEP } from '../core/loop';
 import { dist, lerpAngle, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
 import { armorZone, incomingAngleDeg } from '../sim/armor';
-import type { MateBrain, MateRole, Stocking, Unit } from '../sim/types';
+import type { Frag, MateBrain, MateRole, SquadOrders, Stocking, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { perform } from './abilities';
 import { Nav } from './nav';
@@ -19,14 +19,17 @@ export class SquadAI {
   /** How long each one has been left far behind. */
   private readonly behind = new Map<number, number>();
 
-  constructor(world: World, half?: Vec2) {
+  /** Another fire team runs on the same mind, with orders of its own. */
+  constructor(world: World, half?: Vec2, private readonly other: { nav: Nav; orders: SquadOrders } | null = null) {
     const u = world.tuning.units;
-    this.nav = new Nav([...world.boxes, ...world.keepClear], u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
+    this.nav = other?.nav ?? new Nav([...world.boxes, ...world.keepClear], u.marine.radius, { minHeight: u.cover.minHeight, maxHeight: u.muzzleHeight }, half);
     world.minds.push((w) => this.think(w));
   }
 
+  private orders(w: World): SquadOrders { return this.other?.orders ?? w.orders; }
+
   private think(w: World): void {
-    const squad = w.squad, p = w.player;
+    const squad = this.other ? w.units.filter((u) => u.ally) : w.squad, p = w.player;
     this.sinceBark += STEP;
     if (p) {
       // The wedge points the way the player walks, and swings slowly so nobody runs circles.
@@ -45,7 +48,7 @@ export class SquadAI {
 
   /** Left far behind while following: turns up again at the player's back, as if they had kept pace. */
   private catchUp(w: World, u: Unit, b: MateBrain): void {
-    const t = w.tuning.squad, p = w.player, far = p !== null && w.orders.type === 'follow' && b.patient === null && b.crate === null && dist(u, p) > t.catchUpOver;
+    const t = w.tuning.squad, p = w.player, far = p !== null && this.orders(w).type === 'follow' && b.patient === null && b.crate === null && dist(u, p) > t.catchUpOver;
     const time = far ? (this.behind.get(u.id) ?? 0) + STEP : 0;
     this.behind.set(u.id, time);
     if (!p || time < t.catchUpAfter) return;
@@ -61,7 +64,7 @@ export class SquadAI {
   }
 
   private bark(w: World, u: Unit, text: string): void {
-    if (this.sinceBark < w.tuning.squad.barkGap) return;
+    if (this.other || this.sinceBark < w.tuning.squad.barkGap) return;
     this.sinceBark = 0;
     w.emit({ type: 'bark', unit: u.id, text });
   }
@@ -85,10 +88,10 @@ export class SquadAI {
       if (perform(w, this.nav, u)) return;
     }
     this.catchUp(w, u, b);
-    const fresh = b.order !== w.orders.number, blast = this.blast(w, u);
+    const fresh = b.order !== this.orders(w).number, blast = this.blast(w, u);
     const thought = fresh || blast !== null || b.think <= 0;
     if (thought) {
-      b.order = w.orders.number;
+      b.order = this.orders(w).number;
       b.think = t.thinkSeconds * w.rng.range(0.8, 1.2);
       this.choose(w, u, b, index, fresh, blast);
     }
@@ -119,9 +122,11 @@ export class SquadAI {
   /* ---------- where to stand ---------- */
 
   /** The spot of a live grenade this one has to get away from. */
-  private blast(w: World, u: Unit): Vec2 | null {
-    return w.frags.find((g) => g.kind !== 'smoke' && dist(g.to, u) < w.tuning.units[g.kind].radius + w.tuning.squad.fragMargin)?.to ?? null;
+  private blast(w: World, u: Unit): Frag | null {
+    return w.frags.find((g) => g.kind !== 'smoke' && dist(g.to, u) < this.reach(w, g) + w.tuning.squad.fragMargin) ?? null;
   }
+
+  private reach(w: World, g: Frag): number { return w.tuning.units[g.blast === 'shell' || g.blast === 'lance' ? g.blast : g.kind].radius; }
 
   /** Throws a flashbang at a knot of aliens, if no Marine is near enough to be caught by it. */
   private flash(w: World, u: Unit, b: MateBrain): boolean {
@@ -135,10 +140,10 @@ export class SquadAI {
     return true;
   }
 
-  private choose(w: World, u: Unit, b: MateBrain, index: number, fresh: boolean, blast: Vec2 | null): void {
+  private choose(w: World, u: Unit, b: MateBrain, index: number, fresh: boolean, live: Frag | null): void {
     const t = w.tuning.squad, p = w.player;
-    if (blast) {
-      const out = w.tuning.units.frag.radius + t.fragMargin, away = yawOf(u.x - blast.x, u.z - blast.z);
+    if (live) {
+      const blast = live.to, out = this.reach(w, live) + t.fragMargin, away = yawOf(u.x - blast.x, u.z - blast.z);
       for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
         const spot = { x: blast.x + Math.sin(away + turn) * (out + 0.5), z: blast.z + Math.cos(away + turn) * (out + 0.5) };
         if (this.nav.open(spot) && this.nav.straight(u, spot)) { this.go(u, b, spot, null); break; }
@@ -146,13 +151,13 @@ export class SquadAI {
       return;
     }
     // Only on the player's order. Left to themselves they would run into the same fire.
-    const sent = w.orders.revive?.helper === u.id ? w.byId(w.orders.revive.patient) : undefined;
+    const rescue = this.orders(w).revive, sent = rescue?.helper === u.id ? w.byId(rescue.patient) : undefined;
     b.patient = sent?.id ?? null;
     if (sent) { if (!b.goal || dist(b.goal, sent) > 0.5 || !b.path.length) this.go(u, b, sent, null); return; }
-    if (!p || this.resupply(w, u, b, index)) return;
+    if (!p || (!this.other && this.resupply(w, u, b, index))) return;
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
-    const holding = w.orders.type === 'hold' && w.orders.at, anchor = holding ? w.orders.at! : this.slot(w, p, index);
+    const holding = this.orders(w).type === 'hold' && this.orders(w).at, anchor = holding ? holding : this.slot(w, p, index);
     const reach = holding ? t.holdRadius : t.coverSearch, foe = this.nearestFoe(w, holding ? anchor : p, t.sight + 4);
     // Settled squadmates stay put until the order changes or the player has moved on.
     if (!fresh && b.goal) {
@@ -207,7 +212,7 @@ export class SquadAI {
 
   /** The rifleman breaks a stalemate: when an alien stays dug in, they go round it. Only while following, so a hold order is kept. */
   private flank(w: World, u: Unit, b: MateBrain, p: Unit): boolean {
-    const t = w.tuning.squad, foe = w.orders.type === 'follow' ? this.nearestFoe(w, p, t.flankRange) : null;
+    const t = w.tuning.squad, foe = this.orders(w).type === 'follow' ? this.nearestFoe(w, p, t.flankRange) : null;
     const dug = foe !== null && foe.crouched && w.shieldedAt(foe, foe.radius, p.x, p.z) < Infinity;
     b.dugIn = dug ? b.dugIn + t.thinkSeconds : 0;
     // On the way, or in place with a clear shot.
@@ -295,7 +300,7 @@ export class SquadAI {
     if (!next || (u.pinned && !flee && b.patient === null)) {
       w.move(u, 0, 0, t.acceleration);
       u.sprinting = false;
-      if (!next && !b.arrived) { b.arrived = true; if (w.orders.type === 'hold' && b.patient === null) this.bark(w, u, 'Set'); }
+      if (!next && !b.arrived) { b.arrived = true; if (this.orders(w).type === 'hold' && b.patient === null) this.bark(w, u, 'Set'); }
       return false;
     }
     let left = dist(u, next);
@@ -314,7 +319,7 @@ export class SquadAI {
   /* ---------- shooting ---------- */
 
   private pickTarget(w: World, u: Unit): Unit | null {
-    const t = w.tuning.squad, focus = w.orders.focus && w.byId(w.orders.focus.target);
+    const t = w.tuning.squad, marked = this.orders(w).focus, focus = marked && w.byId(marked.target);
     if (focus && focus.state === 'active' && dist(focus, u) < t.sight * 1.3 && w.clear(u, focus)) return focus;
     let best: Unit | null = null, bestScore = Infinity;
     for (const o of w.units) {
@@ -330,12 +335,12 @@ export class SquadAI {
   }
 
   private shoot(w: World, u: Unit, b: MateBrain): void {
-    const t = w.tuning.squad, gun = t.roles[u.role as MateRole], wpn = u.weapon;
+    const t = w.tuning.squad, gun = t.roles[u.role === 'leader' ? 'rifleman' : u.role as MateRole], wpn = u.weapon;
     if (!wpn || !gun) return;
     u.aiming = !u.sprinting;
     b.pause = Math.max(0, b.pause - STEP);
     if (u.sprinting) { b.target = null; b.seen = 0; return; }
-    const old = b.target, target = b.think > 0 && old !== null && w.byId(old)?.state === 'active' && w.clear(u, w.byId(old)!) && !w.orders.focus ? w.byId(old)! : this.pickTarget(w, u);
+    const old = b.target, target = b.think > 0 && old !== null && w.byId(old)?.state === 'active' && w.clear(u, w.byId(old)!) && !this.orders(w).focus ? w.byId(old)! : this.pickTarget(w, u);
     b.target = target?.id ?? null;
     if (!target) {
       b.seen = 0;
@@ -352,6 +357,6 @@ export class SquadAI {
     if (b.seen < t.reactSeconds || b.pause > 0 || wpn.reload > 0 || Math.abs(wrap(want - u.yaw)) > rad(t.fireWithinDeg)) return;
     if (b.burst <= 0) b.burst = Math.max(1, Math.round(gun.burst * w.rng.range(0.7, 1.3)));
     if (!w.fire(u, still, u.yaw)) return;
-    if (--b.burst <= 0) b.pause = gun.pause * w.rng.range(0.7, 1.3) * (w.orders.focus ? 0.5 : 1);
+    if (--b.burst <= 0) b.pause = gun.pause * w.rng.range(0.7, 1.3) * (this.orders(w).focus ? 0.5 : 1);
   }
 }

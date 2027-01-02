@@ -1,8 +1,17 @@
 import type { Vec2 } from '../core/math';
 import type { Box } from '../sim/collision';
 
+/** A spot and which way to face there. */
+export type Post = Vec2 & { yaw: number };
+
 export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate' | 'dumpster' | 'palm' | 'pole'
-  | 'bus' | 'truck' | 'wreck' | 'rubble' | 'fence' | 'church' | 'stall' | 'shelter' | 'planter' | 'bleachers' | 'tree' | 'goal';
+  | 'bus' | 'truck' | 'wreck' | 'rubble' | 'fence' | 'church' | 'stall' | 'shelter' | 'planter' | 'bleachers' | 'tree' | 'goal'
+  // The beach and the pier.
+  | 'deck' | 'piling' | 'tower' | 'pod' | 'gym' | 'net' | 'berm' | 'bluff' | 'wheel' | 'coaster' | 'hippodrome' | 'arch' | 'solid'
+  // The E Line.
+  | 'canopy' | 'bench' | 'ticket' | 'elevator' | 'stairwell' | 'name'
+  // The base.
+  | 'hesco' | 'tent' | 'lights';
 
 export interface Prop extends Box {
   kind: PropKind;
@@ -11,6 +20,12 @@ export interface Prop extends Box {
   front?: 'e' | 'w' | 'n' | 's';
   /** Something painted on the south wall: one of our own murals, or a plain word over the door. */
   art?: 'sunrise' | 'garden' | `sign:${string}`;
+  /** Words on a station sign. */
+  text?: string;
+  /** Height it stands at, for things on the pier. */
+  y?: number;
+  /** Only to be looked at: out of reach, so nothing collides with it. */
+  scenery?: boolean;
 }
 
 /** Flat paint on the ground, on top of the slabs. */
@@ -34,8 +49,20 @@ export interface Level {
   caches: Vec2[];
   props: Prop[];
   /** Ground paint: asphalt is the base, slabs sit on top. */
-  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt'; /** Width of each mown band. */ bands?: number }[];
+  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt' | 'sand' | 'wet' | 'path' | 'deck'; /** Width of each mown band. */ bands?: number }[];
   paint?: Paint[];
+  /** How far the painted ground reaches, where that is further than anyone can walk. */
+  apron?: { x0: number; x1: number; z0: number; z1: number };
+  /** Open water west of this line. */
+  sea?: { x: number };
+  /** Track beds, sunk below the platforms so that train floors are level with them. The train runs on z. */
+  tracks?: { z: number; d: number; x0: number; x1: number }[];
+  /** For a station on a viaduct: how wide the deck is, and how far down the street lies. */
+  viaduct?: { z0: number; z1: number; drop: number };
+  /** Leaves out the rail round the edge and the rooftops beyond it. */
+  open?: boolean;
+  /** Cars that turn up later, out of sight. */
+  late?: Prop[];
   /** Dashed centre lines. */
   streetLines: { x: number; z0: number; z1: number }[];
 }
