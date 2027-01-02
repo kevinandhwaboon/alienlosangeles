@@ -35,6 +35,8 @@ export class World {
   readonly seen = new Set<string>();
   /** A door the squad is working on. */
   breach: Breach | null = null;
+  /** The squad closes up on the player, to climb aboard something. Otherwise it spreads out. */
+  muster = false;
   /** Told whenever a doorway shuts or opens, so nobody plans a way through a shut one. */
   readonly onGate: ((b: Box, shut: boolean) => void)[] = [];
   /** Told the moment a door gives way, before anything behind it is hurt or blinded. */
@@ -718,7 +720,8 @@ export class World {
       if (u.state !== 'active' || !this.hostile(from, u)) continue;
       const d = rayCircle(from.x, from.z, dx, dz, u, u.radius);
       if (d >= distance) continue;
-      const saved = this.ducked(u) ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
+      // Marines at a fixed post shoot down over the barrier at whoever crouches right against it. They cannot walk round.
+      const over = from.ally && d < this.tuning.units.cover.overWithin, saved = this.ducked(u) && !over ? this.shieldedAt(u, u.radius, from.x, from.z) : Infinity;
       if (saved < d) { distance = saved; target = null; stopped = true; } else { distance = d; target = u; }
     }
     return { distance, target, stopped };

@@ -2,13 +2,14 @@ import { STEP } from '../core/loop';
 import { dist, lerpAngle, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
 import { armorZone, incomingAngleDeg } from '../sim/armor';
 import type { Frag, MateBrain, MateRole, SquadOrders, Stocking, Unit } from '../sim/types';
+import { toEdge, viewCentre } from '../sim/view';
 import type { World } from '../sim/world';
 import { perform } from './abilities';
 import { breachPost, breachWork } from './breach';
 import { Nav } from './nav';
 
 const freshMate = (): MateBrain => ({
-  path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true, crate: null, crateWait: 0,
+  path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true, blind: 0, crate: null, crateWait: 0,
 });
 
 /** Another fire team, with a mind of its own. */
@@ -25,6 +26,8 @@ export class SquadAI {
   readonly nav: Nav;
   frozen = false;
   private heading: number | null = null;
+  /** The middle of the player's screen, smoothed so that a quick look around moves nobody. */
+  private view: Vec2 | null = null;
   private sinceBark = Infinity;
   /** How long each one has been left far behind. */
   private readonly behind = new Map<number, number>();
@@ -46,6 +49,8 @@ export class SquadAI {
       // The wedge points the way the player walks, and swings slowly so nobody runs circles.
       this.heading ??= p.yaw;
       if (Math.hypot(p.vx, p.vz) > 1) this.heading = lerpAngle(this.heading, yawOf(p.vx, p.vz), 1 - Math.exp(-2 * STEP));
+      const at = viewCentre(w.tuning.camera, p), k = 1 - Math.exp((-3 * STEP) / w.tuning.squad.viewSeconds);
+      this.view = this.view && dist(this.view, at) < 15 ? { x: this.view.x + (at.x - this.view.x) * k, z: this.view.z + (at.z - this.view.z) * k } : at;
     }
     squad.forEach((u, i) => {
       const stocking = u.stocking;
@@ -173,6 +178,8 @@ export class SquadAI {
     if (post) { if (!b.goal || (dist(b.goal, post) > 0.1)) this.go(u, b, post, post); return; }
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
+    if (!this.other && !w.muster && this.orders(w).type === 'follow') return this.roam(w, u, b, p, index, fresh);
+
     const holding = this.orders(w).type === 'hold' && this.orders(w).at, anchor = holding ? holding : this.slot(w, p, index);
     const reach = holding ? t.holdRadius : t.coverSearch, foe = this.nearestFoe(w, holding ? anchor : p, t.sight + 4);
     // Settled squadmates stay put until the order changes or the player has moved on.
@@ -183,8 +190,82 @@ export class SquadAI {
     }
     const spot = foe ? this.bestCover(w, u, p, anchor, reach, foe) : null;
     if (spot) { if (!b.goal || dist(spot, b.goal) > 0.3) this.go(u, b, spot, spot); return; }
-    const open = holding ? this.around(anchor, index) : this.clearSpot(p, anchor);
+    const open = holding ? this.around(anchor, index, this.other ? 1.6 : t.holdSpread) : this.clearSpot(p, anchor);
     if (!b.goal || b.cover || dist(b.goal, open) > (holding ? 0.5 : t.leash)) this.go(u, b, open, null);
+  }
+
+  /** Following loosely: each keeps to cover of their own, shifts round it as the aliens move, and only moves up when the player is about to leave them off screen. */
+  private roam(w: World, u: Unit, b: MateBrain, p: Unit, index: number, fresh: boolean): void {
+    const t = w.tuning.squad, c = w.tuning.camera, foes = w.units.filter((o) => o.state === 'active' && o.faction === 'alien' && !o.brain?.asleep && dist(o, u) < t.sight + 4);
+    const nearest = (from: Unit[], to: Vec2) => from.reduce<Unit | null>((a, o) => (a && dist(a, to) <= dist(o, to) ? a : o), null);
+    const seen = foes.filter((o) => w.clear(u, o));
+    b.blind = foes.length && !seen.length && !b.path.length ? b.blind + t.thinkSeconds : 0;
+    const blind = b.blind > t.blindAfter, foe = blind ? nearest(foes, p) : nearest(seen, u) ?? nearest(foes, u);
+    const moving = fresh || !b.goal || toEdge(c, this.view!, b.goal) > t.edge;
+    if (!moving && !blind) {
+      if (!foe || (b.cover && w.shieldedAt(b.goal!, u.radius, foe.x, foe.z) < Infinity)) return;
+      // Nothing to hide behind here the last time it looked, and still on the way there.
+      if (!b.cover && b.path.length) return;
+    }
+    if (blind) b.blind = 0;
+    // Where the player will be by the time they get there.
+    const ahead = { x: p.vx * t.lead, z: p.vz * t.lead }, view = { x: this.view!.x + ahead.x, z: this.view!.z + ahead.z }, slot = this.spread(w, { x: p.x + ahead.x, z: p.z + ahead.z }, view, index);
+    const spot = this.refuge(w, u, p, view, slot, moving, foe, t.apart) ?? this.refuge(w, u, p, view, slot, moving, foe, t.apartLeast);
+    if (spot) { if (!b.goal || dist(spot, b.goal) > 0.3) this.go(u, b, spot, spot); return; }
+    if (!moving && !(foe && this.inLane(w, p, b.goal!))) return;
+    const open = this.room(w, u, p, view, slot);
+    if (!b.goal || dist(b.goal, open) > 0.5) this.go(u, b, open, null);
+  }
+
+  /** Where the others stand or are going, and the player. */
+  private claims(w: World, u: Unit): Vec2[] { return w.units.filter((o) => o !== u && o.state === 'active' && !o.riding && (o === w.player || o.mate)).map((o) => o.mate?.goal ?? o); }
+
+  /** This one's place in the wide formation round the player, pulled in to where the screen shows it. */
+  private spread(w: World, at: Vec2, view: Vec2, index: number): Vec2 {
+    const t = w.tuning.squad, o = t.spread[index % t.spread.length]!, a = this.heading ?? 0, s = Math.sin(a), c = Math.cos(a);
+    const q = { x: at.x + o.x * c + o.z * s, z: at.z - o.x * s + o.z * c };
+    for (let i = 0; i < 20 && toEdge(w.tuning.camera, view, q) > t.inside; i++) { q.x += (view.x - q.x) * 0.1; q.z += (view.z - q.z) * 0.1; }
+    return q;
+  }
+
+  /** The player leads. Nobody moves up past them into ground that has not been looked at. */
+  private past(w: World, p: Unit, at: Vec2): boolean { const a = this.heading ?? p.yaw; return (at.x - p.x) * Math.sin(a) + (at.z - p.z) * Math.cos(a) > w.tuning.squad.past; }
+
+  /** The way there is no great detour, such as through a door at the far end. */
+  private handy(u: Vec2, to: Vec2): boolean {
+    let long = 0, at = u;
+    const path = this.nav.path(u, to);
+    for (const q of path) { long += dist(at, q); at = q; }
+    return path.length > 0 && long < dist(u, to) * 1.8 + 4;
+  }
+
+  /** The nearest cover: to where they stand, or when moving up to their place in the formation. Well on screen, and with room to the others. */
+  private refuge(w: World, u: Unit, p: Unit, view: Vec2, slot: Vec2, moving: boolean, foe: Unit | null, apart: number): Vec2 | null {
+    const t = w.tuning.squad, claims = this.claims(w, u), a = this.heading ?? p.yaw, found: { at: Vec2; score: number }[] = [];
+    for (const c of this.nav.covers) {
+      const off = dist(c, slot), walk = dist(c, u);
+      if ((moving ? off : walk) > t.coverWithin || toEdge(w.tuning.camera, view, c) > t.inside) continue;
+      const gap = Math.min(...claims.map((o) => dist(o, c)));
+      if (moving && this.past(w, p, c)) continue;
+      if (gap < apart || (foe && (w.shieldedAt(c, u.radius, foe.x, foe.z) === Infinity || !w.clear(c, foe)))) continue;
+      // Out of reach of what they carry, which matters for a shotgun.
+      const far = foe ? Math.max(0, dist(c, foe) - w.tuning.weapons[u.weapon!.id].range * 0.7) : 0;
+      // With nothing in view, the far side of whatever lies ahead.
+      const turned = !foe && c.nx * Math.sin(a) + c.nz * Math.cos(a) > -0.5 ? 3 : 0;
+      const score = -(moving ? off + walk * 0.3 : walk + off * 0.15) - Math.max(0, t.spacing - gap) * 2 - turned - far - (this.inLane(w, p, c) ? 5 : 0) - (foe && dist(c, foe) < 5 ? 6 : 0);
+      found.push({ at: c, score });
+    }
+    return found.sort((x, y) => y.score - x.score).slice(0, 4).find((f) => this.handy(u, f.at))?.at ?? null;
+  }
+
+  /** No cover about: open ground as near to their place as can be, still apart from the others. */
+  private room(w: World, u: Unit, p: Unit, view: Vec2, slot: Vec2): Vec2 {
+    const t = w.tuning.squad, claims = this.claims(w, u), a = yawOf(slot.x - p.x, slot.z - p.z), r = dist(slot, p);
+    for (const apart of [0.8, 0.45]) for (const k of [1, 0.75, 0.5]) for (const turn of [0, 0.4, -0.4, 0.8, -0.8]) {
+      const q = { x: p.x + Math.sin(a + turn) * r * k, z: p.z + Math.cos(a + turn) * r * k };
+      if (this.nav.open(q) && toEdge(w.tuning.camera, view, q) <= t.edge && !this.past(w, p, q) && claims.every((o) => dist(o, q) > t.spacing * apart) && !this.inLane(w, p, q) && this.handy(u, q)) return q;
+    }
+    return this.clearSpot(p, slot);
   }
 
   /** Sends one who is running low to a crate, or keeps them going there. True while that is what they are doing. */
@@ -266,9 +347,9 @@ export class SquadAI {
     return { x: p.x, z: p.z };
   }
 
-  private around(at: Vec2, index: number): Vec2 {
+  private around(at: Vec2, index: number, r: number): Vec2 {
     for (let k = 0; k < 8; k++) {
-      const a = ((index + k * 0.5) / 5) * Math.PI * 2, q = { x: at.x + Math.sin(a) * 1.6, z: at.z + Math.cos(a) * 1.6 };
+      const a = ((index + k * 0.5) / 5) * Math.PI * 2, q = { x: at.x + Math.sin(a) * r, z: at.z + Math.cos(a) * r };
       if (this.nav.open(q)) return q;
     }
     return at;
@@ -288,14 +369,14 @@ export class SquadAI {
   }
 
   private bestCover(w: World, u: Unit, p: Unit, anchor: Vec2, reach: number, foe: Unit): Vec2 | null {
-    const taken = w.units.filter((o) => o !== u && o.mate?.cover).map((o) => o.mate!.cover!);
+    const taken = w.units.filter((o) => o !== u && o.mate?.cover).map((o) => o.mate!.cover!), room = this.other || w.muster ? 0 : w.tuning.squad.spacing;
     taken.push(p);
     let best: Vec2 | null = null, bestScore = -Infinity;
     for (const c of this.nav.covers) {
       const off = dist(c, anchor);
       if (off > reach || taken.some((o) => dist(o, c) < 0.9)) continue;
       if (w.shieldedAt(c, u.radius, foe.x, foe.z) === Infinity || !w.clear(c, foe)) continue;
-      const score = -off - dist(c, u) * 0.4 - (this.inLane(w, p, c) ? 5 : 0) - (dist(c, foe) < 5 ? 6 : 0);
+      const score = -off - dist(c, u) * 0.4 - Math.max(0, room - Math.min(...taken.map((o) => dist(o, c)))) * 1.5 - (this.inLane(w, p, c) ? 5 : 0) - (dist(c, foe) < 5 ? 6 : 0);
       if (score > bestScore) { bestScore = score; best = c; }
     }
     return best;

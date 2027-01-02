@@ -21,7 +21,7 @@ export class Survival {
   private next = 0;
   private readonly counted = new Set<number>();
 
-  constructor(private readonly w: World, private readonly horde: Horde, private readonly entries: readonly Vec2[]) { this.timer = w.tuning.survival.firstBreak; }
+  constructor(private readonly w: World, private readonly horde: Horde, private readonly entries: readonly Vec2[]) { this.timer = w.tuning.survival.firstBreak; w.squadPower = w.tuning.survival.squadPower; }
 
   static size(n: number, t: World['tuning']['survival']): number { return Math.floor(t.count + t.countPerWave * (n - 1) + t.countGrowth * (n - 1) ** 2); }
 

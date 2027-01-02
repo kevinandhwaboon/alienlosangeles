@@ -253,6 +253,8 @@ export interface MateBrain {
   /** The order it last acted on, so a new one is noticed at once. */
   order: number;
   arrived: boolean;
+  /** How long it has been in place with aliens about and none in view. */
+  blind: number;
   /** The ammo crate this one is on the way to, or filling up at. */
   crate: Vec2 | null;
   /** Seconds until it looks for a crate again, after finding none it could use. */

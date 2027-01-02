@@ -1,5 +1,5 @@
 {
-  "squadPower": 1.1, "tempo": 0.85, "shooters": 2, "endSeconds": 1.8, "wonSeconds": 7,
+  "squadPower": 1.35, "tempo": 0.85, "shooters": 2, "endSeconds": 1.8, "wonSeconds": 7,
   "card": { "cover": 0.5, "short": 2, "seconds": 4, "clear": 0.7 },
   "emerge": { "depth": 2.5, "speed": 2, "gap": 1.3, "splashEvery": 0.45, "climbSpeed": 2.3, "climbDepth": 3.6 },
   "allies": { "floor": 40, "upAfter": 4, "shiftEvery": 8 },

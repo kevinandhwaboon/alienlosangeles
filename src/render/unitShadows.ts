@@ -17,6 +17,9 @@ export class UnitShadows {
     this.mesh = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 8), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), MAX);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
+    // Drawn for the sun only. In the picture itself it cannot be seen, so there it would be thousands of triangles for nothing.
+    this.mesh.onBeforeShadow = () => { this.mesh.count = this.n; };
+    this.mesh.onBeforeRender = () => { this.mesh.count = 0; };
   }
 
   /** The drum that fills a part, along its longest side. Thin bits that stick out are ignored. */
