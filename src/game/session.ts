@@ -174,6 +174,7 @@ export class Session {
     switch (e.type) {
       case 'shot': return s.shot(e.weapon, e.unit, this.place(e.unit));
       case 'hit': return e.zone === 'core' ? s.core() : e.zone === 'flank' ? s.flank() : s.armor();
+      case 'mark': return s.mark(e.kill);
       case 'wall': return s.wall();
       case 'explosion': return s.explosion();
       case 'death': return s.death();

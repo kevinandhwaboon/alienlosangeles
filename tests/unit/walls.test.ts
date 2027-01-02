@@ -28,6 +28,29 @@ describe('a weapon with no room', () => {
       expect(p.weapon!.shots).toBeGreaterThan(0);
     }
   });
+  it('leaves short weapons usable closer to a wall than long ones', () => {
+    // How near each can be brought to a wall before it has to be tucked away.
+    const nearest = (weapon: WeaponId) => {
+      const { w, p } = make([WALL], weapon);
+      let gap = 3;
+      for (; gap > 0.4; gap -= 0.01) { p.z = WALL.z + WALL.d / 2 + gap; if (w.muzzleRoom(p, Math.PI, w.tuning.weapons[weapon].length) < w.tuning.weapons[weapon].length) break; }
+      return gap;
+    };
+    const order = (['sidearm', 'carbine', 'shotgun', 'rifle', 'lmg', 'scoped'] as const).map(nearest);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[3]! - order[1]!).toBeGreaterThan(0.15);
+    // At the same spot, the carbine fires and the rifle cannot.
+    const shots = (weapon: WeaponId) => { const { p, go } = make([WALL], weapon, 0, WALL.z + WALL.d / 2 + 1.07); go(0.4, { fire: true }); return p.weapon!.shots; };
+    expect(shots('carbine')).toBeGreaterThan(0);
+    expect(shots('rifle')).toBe(0);
+  });
+  it('counts the barrel, which sits to the right of the body', () => {
+    // Facing north past the end of a wall: the body is clear of it, the right shoulder is not.
+    const end: Box = { x: 2.55, z: -1, w: 5, d: 0.5, h: 3 }, { p, go } = make([end], 'rifle');
+    p.x = -0.05;
+    go(0.1);
+    expect(p.tucked).toBe('up');
+  });
   it('still fires at an alien standing between it and the wall, and over low cover', () => {
     const near = make([WALL], 'carbine', 0, -0.9);
     near.w.spawn('wader', 0, -1.3, 0).frozen = true;

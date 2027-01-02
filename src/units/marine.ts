@@ -1,5 +1,6 @@
 // Marine builder, moved from reference/marine-study.html. Faces +z.
 import * as T from 'three';
+import type { WeaponId } from '../data';
 import type { Role } from '../sim/types';
 import { fragModel } from './frag';
 import { M, Q, V, add, bake, ball, box, cyl, ik, rnd, sleeve, span } from './kit';
@@ -8,21 +9,35 @@ export type{Role};
 export const ROLE_COLORS: Record<Role,number>={sergeant:0xff5a2b,corpsman:0x55c4b4,gunner:0xf0c33c,grenadier:0xb8d050,marksman:0x7fb0e8,rifleman:0xf4f0e4};
 
 /* ---------- weapons: origin is the grip, barrel runs along +z ---------- */
-function weapon(role: Role){const g=new T.Group();let muzzle=.5,fore=.25;
+type Arm='carbine'|'rifle'|'launcher'|'shotgun'|'scoped'|'lmg';
+/** What a Marine is seen holding: the real length of the weapon they carry. */
+export const armFor=(id: WeaponId,role: Role): Arm|null=>id==='sidearm'?null:id==='rifle'&&role==='grenadier'?'launcher':id;
+function weapon(kind: Arm){const g=new T.Group(),mag=new T.Group(),port=new T.Group();let muzzle=.5,fore=.25;
  const rifle=(long: boolean)=>{const e=long?.66:.5;box(g,M.metal,.048,.075,.23,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);cyl(g,M.metal,.02,.02,.1,0,.062,-.09,Q);
   if(long)box(g,M.rubber,.044,.1,.22,0,.032,-.2,.08);else{box(g,M.rubber,.042,.1,.12,0,.035,-.2)}
-  box(g,M.metal,.034,.17,.062,0,-.055,.1,-.18);const h=long?.29:.18;box(g,M.rubber,.06,.062,h,0,.06,.17+h/2);for(const s of[-1,1])box(g,M.metal,.012,.02,h*.92,s*.033,.06,.17+h/2);
+  box(mag,M.metal,.034,.17,.062,0,0,0,-.18);mag.position.set(0,-.055,.1);const h=long?.29:.18;box(g,M.rubber,.06,.062,h,0,.06,.17+h/2);for(const s of[-1,1])box(g,M.metal,.012,.02,h*.92,s*.033,.06,.17+h/2);
   cyl(g,M.metal,.011,.011,e-.3,0,.062,.3+(e-.3)/2,Q);cyl(g,M.metal,.016,.016,.05,0,.062,e,Q);box(g,M.metal,.012,.07,.03,0,.1,.19+h);
   box(g,M.metal,.026,.03,.1,0,.107,.04);cyl(g,M.metal,.024,.018,.12,0,.14,.04,Q);cyl(g,M.lens,.021,.021,.005,0,.14,.102,Q);box(g,M.metal,.05,.07,.045,0,.07,.1);muzzle=e+.03;fore=long?.3:.25};
- if(role==='gunner'){box(g,M.metal,.075,.1,.32,0,.055,.08);box(g,M.rubber,.036,.115,.048,0,-.03,-.03,.28);box(g,M.rubber,.05,.12,.2,0,.03,-.2);box(g,M.olive,.12,.14,.15,.03,-.07,.12);
+ if(kind==='lmg'){box(g,M.metal,.075,.1,.32,0,.055,.08);box(g,M.rubber,.036,.115,.048,0,-.03,-.03,.28);box(g,M.rubber,.05,.12,.2,0,.03,-.2);box(mag,M.olive,.12,.14,.15,0,0,0);mag.position.set(.03,-.07,.12);
   for(let i=0;i<5;i++)cyl(g,M.brass,.008,.008,.055,.05+i*.01,.07-i*.018,.12,Q);box(g,M.rubber,.065,.07,.2,0,.05,.33);cyl(g,M.metal,.015,.015,.4,0,.065,.6,Q);cyl(g,M.metal,.021,.021,.06,0,.065,.8,Q);cyl(g,M.metal,.011,.011,.22,0,.02,.54,Q);
   for(const s of[-1,1])cyl(g,M.metal,.007,.007,.24,s*.03,-.04,.6,.35,0,-s*.2);box(g,M.metal,.02,.025,.18,0,.135,.2);box(g,M.metal,.05,.045,.09,0,.13,.05);muzzle=.84;fore=.3}
- else if(role==='marksman'){box(g,M.metal,.045,.06,.26,0,.055,.06);box(g,M.wood,.05,.065,.6,0,.02,.12);box(g,M.wood,.045,.11,.26,0,-.01,-.19,.22);box(g,M.metal,.03,.11,.08,0,-.045,.12);cyl(g,M.metal,.012,.012,.42,0,.055,.6,Q);cyl(g,M.metal,.018,.018,.08,0,.055,.84,Q);
+ else if(kind==='scoped'){box(g,M.metal,.045,.06,.26,0,.055,.06);box(g,M.wood,.05,.065,.6,0,.02,.12);box(g,M.wood,.045,.11,.26,0,-.01,-.19,.22);box(mag,M.metal,.03,.11,.08,0,0,0);mag.position.set(0,-.045,.12);cyl(g,M.metal,.012,.012,.42,0,.055,.6,Q);cyl(g,M.metal,.018,.018,.08,0,.055,.84,Q);
   cyl(g,M.metal,.02,.02,.3,0,.135,.06,Q);cyl(g,M.metal,.031,.022,.09,0,.135,.24,Q);cyl(g,M.lens,.028,.028,.005,0,.135,.287,Q);cyl(g,M.metal,.026,.026,.06,0,.135,-.1,Q);box(g,M.metal,.02,.05,.12,0,.1,.06);muzzle=.89;fore=.3}
- else{rifle(role!=='sergeant'&&role!=='corpsman');if(role==='grenadier'){cyl(g,M.metal,.031,.031,.31,0,-.005,.34,Q);cyl(g,M.rubber,.036,.036,.16,0,-.005,.31,Q);box(g,M.metal,.035,.05,.07,0,-.005,.17);box(g,M.metal,.01,.07,.04,0,.135,.3)}}
- bake(g,true);return{g,muzzle,fore}}
+ else if(kind==='shotgun'){box(g,M.metal,.046,.07,.24,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);box(g,M.rubber,.045,.1,.24,0,.025,-.19,.1);
+  cyl(g,M.metal,.017,.017,.52,0,.075,.42,Q);cyl(g,M.metal,.016,.016,.42,0,.035,.37,Q);cyl(g,M.rubber,.032,.032,.17,0,.035,.33,Q);box(g,M.metal,.012,.03,.02,0,.1,.66);box(g,M.metal,.02,.02,.12,0,.1,.05);
+  for(let i=0;i<4;i++)cyl(g,M.olive,.013,.013,.06,.036,.05,-.02+i*.035);muzzle=.7;fore=.33}
+ else{rifle(kind!=='carbine');if(kind==='launcher'){cyl(g,M.metal,.031,.031,.31,0,-.005,.34,Q);cyl(g,M.rubber,.036,.036,.16,0,-.005,.31,Q);box(g,M.metal,.035,.05,.07,0,-.005,.17);box(g,M.metal,.01,.07,.04,0,.135,.3)}}
+ bake(g,true);bake(mag,true);port.position.set(-.04,.07,.06);g.add(mag,port);
+ const flash=new T.Group();g.add(flash);flash.position.set(0,.06,muzzle);
+ for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),FLASH);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ return{kind,g,mag,port,flash,home:mag.position.clone(),muzzle,fore}}
+const FLASH=new T.MeshBasicMaterial({color:0xffd27a});
+/** Puts another weapon in a Marine's hands. True if it changed. */
+export function equip(m: MarineModel,kind: Arm|null): boolean{if(!kind||m.w.kind===kind)return false;
+ m.up.remove(m.w.g);let w=m.rack.get(kind);if(!w)m.rack.set(kind,w=weapon(kind));m.up.add(w.g);m.w=w;return true}
 
 /* ---------- Marine ---------- */
+const OWN: Record<Role,Arm>={sergeant:'carbine',corpsman:'carbine',gunner:'lmg',grenadier:'launcher',marksman:'scoped',rifleman:'rifle'};
 export const TH=.45,SH=.45,UA=.31,FA=.31;
 export function marine(role: Role){const root=new T.Group(),body=new T.Group(),up=new T.Group(),head=new T.Group(),k=ROLE_COLORS[role],big=role==='gunner'?1.07:1,is=(...r: Role[])=>r.includes(role);
  root.add(body);body.add(up);up.position.y=.95;up.add(head);head.position.y=.6;
@@ -67,8 +82,7 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
   box(h,M.glove,.075,.06,.09,0,-.005,0);for(let i=0;i<4;i++)box(h,M.glove,.03,.05,.02,-s*.032,.018,-.033+i*.022);box(h,M.glove,.024,.05,.026,s*.032,.022,.012);
   [a,b,h].forEach(g=>bake(g));return{s,a,b,h}});
  [body,up,head].forEach(g=>bake(g));
- const w=weapon(role);up.add(w.g);const flash=new T.Group();w.g.add(flash);flash.position.set(0,.06,w.muzzle);
- const fm=new T.MeshBasicMaterial({color:0xffd27a});for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),fm);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
+ const w=weapon(OWN[role]),rack=new Map([[w.kind,w]]);up.add(w.g);
  // The sidearm, drawn only while dragging someone.
  const pistol=new T.Group();box(pistol,M.metal,.045,.055,.24,0,.05,.09);box(pistol,M.rubber,.038,.13,.055,0,-.03,.0,.2);bake(pistol,true);pistol.visible=false;up.add(pistol);
  const frag=fragModel();frag.visible=false;frag.position.set(0,.02,.07);arms[0]!.h.add(frag);
@@ -79,7 +93,7 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  const mag=prop(arms[0]!.h);box(mag,M.metal,.04,.2,.075,0,.03,.05,.12);box(mag,M.olive,.046,.03,.082,0,-.07,.04,.12);bake(mag);
  const wrap=prop(legs[1]!.a);for(const[i,y]of[-.02,.035,.09].entries())cyl(wrap,M.gauze,.126,.124,.05,0,y,0,0,0,i%2?.12:-.08,14);bake(wrap);
  const ring=new T.Mesh(new T.RingGeometry(.5,.55,40),new T.MeshBasicMaterial({color:k,transparent:true}));ring.rotation.x=-Q;ring.position.y=.015;root.add(ring);
- return{role,root,body,up,head,legs,arms,w,flash,pistol,frag,roll,jab,wrap,mag,ring,big,ph:rnd()*6}}
+ return{role,root,body,up,head,legs,arms,w,rack,pistol,frag,roll,jab,wrap,mag,ring,big,ph:rnd()*6}}
 export type MarineModel=ReturnType<typeof marine>;
 
 
@@ -131,6 +145,10 @@ const LOOK: [number,number][]=[[0,0],[.4,.35],[1.5,.4],[2,0]];
 const DRIVE: [number,number][]=[[0,0],[2,0],[3,-.13],[4,.16],[4.4,.22],[5,0]];
 const SINK: [number,number][]=[[0,0],[2,0],[3,.1],[4,.02],[4.4,.09],[5,0]];
 const STEP_: [number,number][]=[[0,0],[2,0],[3,.16],[4,.3],[4.6,.26],[5,0]];
+// A reload, in the weapon's own space: the empty falls, the hand goes to the belt, and a full one comes up into the well.
+const DROPPED=.18,BELT=V(.13,-.36,-.1);
+/** True while the weapon has no magazine in it. */
+export const magazineOut=(r: number)=>r>=DROPPED&&r<.7;
 const AID=new T.Matrix4(),LEVEL=new T.Quaternion();
 const smooth=(v: number)=>v*v*(3-2*v);
 function keyed<K>(keys: [number,K][],t: number): [K,K,number]{let i=0;while(i<keys.length-2&&t>keys[i+1]![0])i++;const a=keys[i]!,b=keys[i+1]!;return[a[1],b[1],smooth(Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))))]}
@@ -161,7 +179,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  m.frag.visible=(th!==null&&th>.5&&th<4)||(bag>.5&&a.bagGrenade&&bk>.24&&bk<.8);
  if(th!==null){const tw=curve(TWIST,th),ln=curve(LEAN,th);m.up.rotation.x+=ln;m.up.rotation.y+=tw;m.up.rotation.z+=curve(TILT,th);m.body.rotation.y=tw*.35;m.head.rotation.y-=tw*1.25;m.head.rotation.x+=th<2?curve(LOOK,th):-ln*.6;m.body.position.z+=curve(DRIVE,th);m.body.position.y-=curve(SINK,th)}
  m.pistol.visible=haul;if(haul){m.up.rotation.x+=.3;m.body.position.y-=.16;m.pistol.position.set(-.1,.42+br,.56-kick*.05);m.pistol.rotation.set(-.32-kick*.12,-yaw,0)}
- m.flash.visible=!down&&!haul&&a.sinceShot<.045;m.flash.rotation.z=a.shots*1.7;
+ m.w.flash.visible=!down&&!haul&&a.sinceShot<.045;m.w.flash.rotation.z=a.shots*1.7;
  if(down){m.w.g.position.set(-.55,.1,-.14);m.w.g.rotation.set(-Q,0,.25)}
  else{m.w.g.position.set(-.12,(low?.27:.4)+br-re*.06,.27-kick*.03);m.w.g.rotation.set((low?.42:-.02)-kick*.035-re*.35,-yaw+(low?.3:0)+re*.35,re*.5);
   if(sg>0){m.w.g.position.lerp(V(-.085,.55+a.crouch*.06+br,.33-kick*.03),sg);m.w.g.rotation.x+=(-m.up.rotation.x-kick*.035-m.w.g.rotation.x)*sg}
@@ -169,14 +187,18 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
   if(run){const lag=speed*Math.sin(ph-.7),hop=speed*Math.cos(ph*2-.9);m.w.g.position.x+=lag*.08;m.w.g.position.y+=.03+hop*.06;m.w.g.position.z+=lag*.03;m.w.g.rotation.x+=hop*.16;m.w.g.rotation.y+=lag*.2;m.w.g.rotation.z+=.12+lag*.28}}
  if(aid>0||bag>0){const b=Math.max(aid,bag);m.w.g.position.lerp(V(-.3,.12,-.1),b);m.w.g.rotation.x+=(1.2-m.w.g.rotation.x)*b;m.w.g.rotation.y+=(.3-m.w.g.rotation.y)*b;m.up.updateMatrix();AID.copy(m.up.matrix).invert()}
  if(!down&&!haul&&sit<=0&&aid<.05&&bag<.05){const u1=smooth(Math.min(1,a.tuckUp))*(1-carry),d1=smooth(Math.min(1,a.tuckDown))*(1-carry);
-  if(u1>0){m.w.g.position.lerp(V(-.11,.36+br-re*.06,.16),u1);m.w.g.rotation.x+=(-1.36-m.up.rotation.x+re*.3-m.w.g.rotation.x)*u1;m.w.g.rotation.y+=(.12-m.w.g.rotation.y)*u1;m.w.g.rotation.z+=(-.1-m.w.g.rotation.z)*u1}
-  if(d1>0){m.w.g.position.lerp(V(-.1,.44+br,.16),d1);m.w.g.rotation.x+=(1.46-m.up.rotation.x-m.w.g.rotation.x)*d1;m.w.g.rotation.y+=(.15-m.w.g.rotation.y)*d1}}
+  // Upright against the wall, or the lean would carry the weapon into it.
+  m.up.rotation.x*=1-Math.max(u1,d1)*.85;
+  if(u1>0){m.w.g.position.lerp(V(-.11,.36+br-re*.06,.13),u1);m.w.g.rotation.x+=(-1.36-m.up.rotation.x+re*.3-m.w.g.rotation.x)*u1;m.w.g.rotation.y+=(.12-m.w.g.rotation.y)*u1;m.w.g.rotation.z+=(-.1-m.w.g.rotation.z)*u1}
+  if(d1>0){m.w.g.position.lerp(V(-.13,.46+br,.1),d1);m.w.g.rotation.x+=(1.5-m.up.rotation.x-m.w.g.rotation.x)*d1;m.w.g.rotation.y+=(.15-m.w.g.rotation.y)*d1}}
  // The weapon hangs on its sling across the body, leaving both hands free.
  if(carry>0){const c=smooth(carry);m.w.g.position.lerp(V(.1,.14,.24),c);m.w.g.rotation.x+=(.75-m.w.g.rotation.x)*c;m.w.g.rotation.y+=(.75-m.w.g.rotation.y)*c}
  if(sit>0){m.w.g.position.lerp(V(-.03,.02,.36),sit);m.w.g.rotation.x+=(-1.42-m.w.g.rotation.x)*sit;m.w.g.rotation.y*=1-sit}
+ // Magazine: gone once it drops, then back in the left hand on its way up. A shotgun takes its shells one by one instead.
+ const r0=a.reload,tube=m.w.kind==='shotgun',fresh=smooth(Math.min(1,Math.max(0,(r0-.42)/.26)));m.w.mag.visible=r0<DROPPED||r0>.42;m.w.mag.position.copy(m.w.home);if(r0>.42&&fresh<1)m.w.mag.position.lerpVectors(BELT,m.w.home,fresh);
  m.w.g.updateMatrix();
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
-  if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12).applyMatrix4(m.w.g.matrix);
+  if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12);if(!down){if(r.s>0&&r0>0){const well=m.w.home.clone().add(V(.01,-.07,0)),rest=V(0,-.005,m.w.fore);if(tube){const c=.5-.5*Math.cos(r0*Math.PI*2*5);tg.copy(BELT).lerp(V(0,-.01,.16),c);if(r0<.1)tg.lerpVectors(rest,tg,r0/.1);if(r0>.9)tg.lerp(rest,(r0-.9)/.1)}else{const[p,q,k]=keyed([[0,rest],[.14,well],[.2,well],[.38,BELT],[.42,BELT],[.68,well],[.75,well],[.9,rest],[1,rest]],r0);tg=p.clone().lerp(q,k)}}tg.applyMatrix4(m.w.g.matrix)}
   const toss=th!==null;if(toss){const[p,q,k]=keyed(r.s<0?THROW:FREE,th);tg.lerp(p.clone().lerp(q,k),smooth(carry))}
   if(aid>0){const[p,q,k]=shot>0?keyed(r.s<0?JAB:HOLD,shot):[V(0,0,0),V(0,0,0),0],to=shot>0?p.clone().lerp(q,k):r.s<0?V(-.02+.17*Math.cos(spin),.52+.11*Math.sin(spin),.72+.07*Math.sin(spin)):V(.17,.44+.015*Math.sin(spin),.7);
    to.y-=m.body.position.y;tg.lerp(to.applyMatrix4(AID),aid)}

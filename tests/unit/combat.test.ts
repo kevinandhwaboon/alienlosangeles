@@ -338,3 +338,25 @@ it('dead waders are cleared away after 20 seconds', () => {
   run(w, 1);
   expect(w.units).not.toContain(e);
 });
+
+describe('hit marks', () => {
+  const marks = (w: World) => w.takeEvents().filter((e) => e.type === 'mark');
+  it("tell the player about their own hits, where they landed, and the kill", () => {
+    const w = new World({ boxes: [], tuning: createTuning(), seed: 2 }), p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), u = w.spawn('wader', 0, -6, 0), seen: ReturnType<typeof marks> = [];
+    u.frozen = true;
+    for (let i = 0; i < 1200 && u.state === 'active'; i++) { w.takeEvents(); w.step({ ...idleCommand(), aim: { x: 0, z: -20 }, fire: true }); p.weapon!.reserve = 90; seen.push(...marks(w)); }
+    expect(u.state).toBe('dead');
+    expect(seen.filter((e) => e.type === 'mark' && e.kill)).toHaveLength(1);
+    expect(seen.length).toBeGreaterThan(3);
+    for (const e of seen) if (e.type === 'mark') expect(Math.hypot(e.x - u.x, e.z - u.z)).toBeLessThan(u.radius + 0.05);
+  });
+  it('stay quiet for anyone else, for friends and for walls', () => {
+    const w = new World({ boxes: [], tuning: createTuning(), seed: 2 }), p = w.spawnPlayer(0, 0, 0, 'rifle'), u = w.spawn('wader', 3, 0, 0);
+    w.takeEvents();
+    w.explode(1.5, 0, 'frag', u);
+    expect(marks(w)).toHaveLength(0);
+    w.heal(p); w.heal(u);
+    w.explode(1.5, 0, 'frag', p);
+    expect(marks(w)).toMatchObject([{ unit: u.id }]);
+  });
+});

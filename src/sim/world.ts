@@ -369,7 +369,7 @@ export class World {
     w.shots++; w.sinceShot = 0; w.cooldown = 1 / this.tuning.weapons[w.id].roundsPerSecond;
     this.events.push({ type: 'shot', unit: u.id, weapon: w.id }, { type: 'tracer', unit: u.id, yaw, distance: d });
     this.events.push({ type: 'hit', unit: target.id, zone: 'core', damage: this.tuning.squad.priorityDamage, x: target.x, z: target.z, dirX: Math.sin(yaw), dirZ: Math.cos(yaw) });
-    this.hurt(target, this.tuning.squad.priorityDamage);
+    this.credit(u, target, target.x, target.z, () => { this.hurt(target, this.tuning.squad.priorityDamage); return 'core'; });
   }
 
   /* ---------- dragging ---------- */
@@ -455,22 +455,37 @@ export class World {
   /** Tucked down behind whatever is there. Shooting over it shows enough to be hit, until a moment after the last round. */
   ducked(u: Unit): boolean { return u.crouched && (u.weapon?.sinceShot ?? 9) > this.tuning.units.cover.exposedAfterShot; }
 
+  /** How far the line of the weapon runs before it meets something it cannot be held over, up to `length`. It sits at the right shoulder, so it is not quite the line of the shot. */
+  muzzleRoom(u: Unit, yaw: number, length: number): number {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw), c = this.tuning.units.cover, high = this.tuning.units.muzzleHeight, low = this.ducked(u) && !u.sighted;
+    let room = length;
+    for (const off of [0, c.weaponSide]) {
+      const x = u.x - dz * off, z = u.z + dx * off;
+      // Down behind low cover, the weapon would poke into that too.
+      for (const b of this.boxes) if (b.h > high || (low && this.isLow(b))) room = Math.min(room, rayBox(x, z, dx, dz, b));
+    }
+    return room;
+  }
+
   /** A wall stands closer than the muzzle would reach, and nobody hostile is in front of it. */
   private cramped(u: Unit, yaw: number, length: number): boolean {
     const dx = Math.sin(yaw), dz = Math.cos(yaw), d = rayWalls(u.x, u.z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, length);
-    return d < length && !this.units.some((o) => o.state === 'active' && this.hostile(u, o) && rayCircle(u.x, u.z, dx, dz, o, o.radius) < d);
+    return d < length && !this.facing(u, yaw, d);
+  }
+  private facing(u: Unit, yaw: number, within: number): boolean {
+    return this.units.some((o) => o.state === 'active' && this.hostile(u, o) && rayCircle(u.x, u.z, Math.sin(yaw), Math.cos(yaw), o, o.radius) < within);
   }
 
-  /** Which way a Marine points the weapon when it does not fit in front of them: short ones up, long ones down. */
+  /** Short weapons point up when there is no room, long ones down. */
+  tuckWay(u: Unit): 'up' | 'down' { return u.weapon && this.tuning.weapons[u.weapon.id].tuck === 'down' && !u.crouched ? 'down' : 'up'; }
+
+  /** Which way a Marine points the weapon when it does not fit in front of them. */
   private tuck(u: Unit): 'up' | 'down' | null {
     const w = u.weapon;
     if (!w || u.state !== 'active' || u.throwing || u.riding || u.dragging !== null) return null;
     if (u.hug && !u.aiming) return 'up';
-    const s = this.tuning.weapons[w.id], reach = s.length + (u.tucked ? this.tuning.units.cover.tuckSlack : 0), dx = Math.sin(u.yaw), dz = Math.cos(u.yaw);
-    // Down behind low cover, the weapon would poke into that too.
-    const low = this.ducked(u) && !u.sighted && this.boxes.some((b) => this.isLow(b) && rayBox(u.x, u.z, dx, dz, b) < reach);
-    if (!low && !this.cramped(u, u.yaw, reach)) return null;
-    return s.tuck === 'down' && !u.crouched ? 'down' : 'up';
+    const reach = this.tuning.weapons[w.id].length + (u.tucked && w.sinceShot > 0.2 ? this.tuning.units.cover.tuckSlack : 0), room = this.muzzleRoom(u, u.yaw, reach);
+    return room < reach && !this.facing(u, u.yaw, room) && !(w.sinceShot < 0.2 && !this.cramped(u, u.yaw, reach)) ? this.tuckWay(u) : null;
   }
 
   /** Distance from the shot's origin to the low cover that would save a crouched unit, or Infinity. */
@@ -650,7 +665,7 @@ export class World {
     for (const u of this.units) if (u.state === 'active' && this.hostile(from, u) && this.missDistance(u, from.x, from.z, dx, dz, best) <= near) shaken.add(u);
     this.events.push({ type: 'tracer', unit: from.id, yaw, distance: best });
     const x = from.x + dx * best, z = from.z + dz * best;
-    if (target) this.hitByBullet(target, damage, dx, dz, x, z);
+    if (target) this.credit(from, target, x, z, () => this.hitByBullet(target, damage, dx, dz, x, z));
     else if (stopped) this.events.push({ type: 'wall', x, z, dirX: dx, dirZ: dz });
   }
 
@@ -702,6 +717,12 @@ export class World {
     this.events.push({ type: 'hit', unit: u.id, zone, damage: amount, x, z, dirX, dirZ });
     this.hurt(u, amount);
     return zone;
+  }
+
+  /** Does the harm, and tells the player when it was theirs and landed on an enemy. */
+  private credit(by: Unit | undefined, u: Unit, x: number, z: number, harm: () => ArmorZone): void {
+    const before = u.state, zone = harm();
+    if (by && by === this.player && before === 'active' && this.hostile(by, u)) this.events.push({ type: 'mark', unit: u.id, x, z, zone, kill: u.state === 'dead' });
   }
 
   hurt(u: Unit, amount: number): void {
@@ -827,7 +848,7 @@ export class World {
   }
 
   private goOff(g: Frag): void {
-    if (g.kind === 'frag') this.explode(g.to.x, g.to.z, g.blast);
+    if (g.kind === 'frag') this.explode(g.to.x, g.to.z, g.blast, this.byId(g.ownerId));
     else if (g.kind === 'flash') this.flashbang(g.to.x, g.to.z);
     else { this.clouds.push({ x: g.to.x, z: g.to.z, floor: g.floor, age: 0 }); this.events.push({ type: 'smoke', x: g.to.x, z: g.to.z }); }
   }
@@ -853,7 +874,7 @@ export class World {
   }
 
   /** Explosions ignore armor and hurt everyone, friendlies included. Tall walls stop them. */
-  explode(x: number, z: number, blast: Blast = 'frag'): void {
+  explode(x: number, z: number, blast: Blast = 'frag', by?: Unit): void {
     const f = this.tuning.units[blast];
     this.events.push({ type: 'explosion', x, z, blast });
     for (const u of [...this.units]) {
@@ -864,7 +885,7 @@ export class World {
         if (rayWalls(x, z, dx, dz, this.boxes, this.tuning.units.muzzleHeight, d) < d) continue;
       }
       const k = Math.max(0, (d - f.fullDamageRadius) / (f.radius - f.fullDamageRadius));
-      this.hurt(u, f.damage * lerp(1, f.edgeDamage, k));
+      this.credit(by, u, u.x, u.z, () => { this.hurt(u, f.damage * lerp(1, f.edgeDamage, k)); return 'flank'; });
       if (u !== this.player) this.suppress(u, f.suppression);
     }
   }

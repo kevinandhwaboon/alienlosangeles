@@ -115,8 +115,10 @@ Player loadout: one primary, two frags, two smoke grenades, and one extra (two m
 
 - Low cover blocks shots from the far side while a unit is crouched against it. A standing unit gets no protection from it. The player crouches with a button and must stay crouched while shooting. Shooting over cover leaves a unit exposed until 0.4 s after the last round, so cover is for waiting and reloading, not for free shots. Throwing and sprinting stand the player up. Aliens and squadmates crouch by themselves.
 - High cover blocks everything.
-- **No room to aim:** when a wall is closer than the muzzle, the weapon must point up (short weapons) or down (long ones) so it never clips, and it cannot fire until there is room.
+- **No room to aim:** when a wall is closer than the muzzle, the weapon must point up (short weapons) or down (long ones) so it never clips, and it cannot fire until there is room. The room a weapon needs is its real length, so a carbine still fires about 0.2 m closer to a wall than a service rifle and about 0.4 m closer than a marksman rifle. That is what short weapons are for.
 - **Taking cover:** let go of the stick, then push into a wall or an object again. The player puts their back to it and slides along it. Behind low cover they crouch and shoot over it. Near the corner of a tall wall, aiming or firing past it leans them out, and letting go brings them back. Pulling away, sprinting, or pushing on past the end leaves cover.
+- **Hit mark:** when the player's own shot or blast hurts an enemy, four short strokes around an open middle snap in at the point of impact, with a dry tick. Small on armor, larger on the core, larger and hot orange-red for a kill. Squadmates' hits never show one.
+- **What is left behind:** spent shells and empty magazines fall, bounce and stay where they land for 3 minutes, then shrink away. They are only for looks and come from a fixed pool.
 - Cars, barriers and planters are cover. Some light cover breaks under heavy weapons.
 
 ### Suppression

@@ -78,6 +78,8 @@ export class Sound {
   flank(): void { if (this.ready('flank', 0.04)) { this.hiss(1300, 1.2, 0.25, 0.07); this.tone(420, 150, 0.16, 0.09, 'triangle'); } }
   /** A bright crack: this is the spot. */
   core(): void { if (this.ready('core', 0.04)) { this.tone(1900, 520, 0.24, 0.13, 'square'); this.hiss(5200, 1.5, 0.3, 0.09); this.tone(2850, 1900, 0.13, 0.3); } }
+  /** The player's own hit: a small dry tick, lower and longer when it kills. */
+  mark(kill: boolean): void { if (this.ready(kill ? 'markKill' : 'mark', 0.05)) { this.hiss(4200, 7, 0.3, 0.025); if (kill) this.tone(880, 440, 0.13, 0.12, 'triangle', 0.03); } }
   wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
   death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
   explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }

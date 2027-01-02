@@ -104,6 +104,15 @@ test('mouse and keyboard: walk, and shoot the Wader that shows its back', async 
     return read(page, (s) => s.session.world.units[3]?.state);
   }, { timeout: 40_000 }).toBe('dead');
   await page.mouse.up();
+  // The brass stays on the ground, and a reload leaves the empty magazine there too.
+  expect(await read(page, (s) => s.session.view.litter.counts.shells)).toBeGreaterThan(3);
+  await page.evaluate('sandbox.session.world.player.weapon.ammo = 5');
+  await page.keyboard.press('KeyR');
+  await expect.poll(() => read(page, (s) => s.session.view.litter.counts.magazines), { timeout: 20_000 }).toBeGreaterThan(0);
+  // A hit of the player's own shows its mark, which then goes away by itself.
+  await page.evaluate(`{ const w = sandbox.session.world, p = w.player; w.emit({ type: 'mark', unit: p.id, x: p.x, z: p.z - 2, zone: 'core', kill: true }); window.marked = false; const look = () => { if (sandbox.session.view.marks.count) window.marked = true; else requestAnimationFrame(look); }; look(); }`);
+  await page.waitForFunction('window.marked');
+  await expect.poll(() => read(page, (s) => s.session.view.marks.count), { timeout: 20_000 }).toBe(0);
   expect(errors).toEqual([]);
 });
 

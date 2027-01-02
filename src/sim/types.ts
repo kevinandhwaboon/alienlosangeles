@@ -255,6 +255,8 @@ export type SimEvent =
   | { type: 'shot'; unit: number; weapon: WeaponId }
   | { type: 'tracer'; unit: number; yaw: number; distance: number }
   | { type: 'hit'; unit: number; zone: ArmorZone; damage: number; x: number; z: number; dirX: number; dirZ: number }
+  /** The player's own shot or blast hurt an enemy, at this spot. */
+  | { type: 'mark'; unit: number; zone: ArmorZone; kill: boolean; x: number; z: number }
   | { type: 'wall'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number; blast: Blast }
