@@ -6,20 +6,20 @@ export type Device = 'keyboard' | 'gamepad';
 /** The specialists' jobs, in the order of the number keys. */
 export type Skill = 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'skill5';
 export const SKILLS: Record<Skill, MateRole> = { skill1: 'gunner', skill2: 'grenadier', skill3: 'marksman', skill4: 'rifleman', skill5: 'corpsman' };
-export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'smoke' | 'interact' | 'holdHere' | 'follow' | 'focusFire' | 'sendHelp' | 'ability' | Skill | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
+export type Action = 'fire' | 'focus' | 'sprint' | 'crouch' | 'reload' | 'frag' | 'smoke' | 'interact' | 'holdHere' | 'follow' | 'focusFire' | 'sendHelp' | 'squadSupply' | 'ability' | Skill | 'pause' | 'panel' | 'up' | 'down' | 'left' | 'right' | 'accept' | 'back' | 'prevTab' | 'nextTab';
 
 // Keyboard menu movement is left to the browser, so only gamepad buttons map to it.
-const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyT: 'smoke', KeyE: 'interact', Space: 'holdHere', KeyF: 'follow', KeyQ: 'focusFire', KeyH: 'sendHelp', Digit1: 'skill1', Digit2: 'skill2', Digit3: 'skill3', Digit4: 'skill4', Digit5: 'skill5', Escape: 'pause', Backquote: 'panel' };
+const KEYS: Record<string, Action> = { ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyG: 'frag', KeyT: 'smoke', KeyE: 'interact', Space: 'holdHere', KeyF: 'follow', KeyQ: 'focusFire', KeyH: 'sendHelp', KeyV: 'squadSupply', Digit1: 'skill1', Digit2: 'skill2', Digit3: 'skill3', Digit4: 'skill4', Digit5: 'skill5', Escape: 'pause', Backquote: 'panel' };
 const MOUSE: Record<number, Action> = { 0: 'fire', 2: 'focus' };
 const PAD: Record<number, Action[]> = {
   0: ['interact', 'accept'], 1: ['crouch', 'back'], 2: ['reload'], 3: ['ability'], 4: ['smoke', 'prevTab'], 5: ['frag', 'nextTab'], 6: ['focus'], 7: ['fire'],
   8: ['panel'], 9: ['pause'], 10: ['sprint'], 11: ['focusFire'],
-  12: ['holdHere', 'up'], 13: ['follow', 'down'], 14: ['left'], 15: ['sendHelp', 'right'],
+  12: ['holdHere', 'up'], 13: ['follow', 'down'], 14: ['squadSupply', 'left'], 15: ['sendHelp', 'right'],
 };
 
 export const PROMPTS: Record<Device, Partial<Record<Action, string>>> = {
-  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', smoke: 'T', sendHelp: 'H', reload: 'R', frag: 'G', interact: 'E', holdHere: 'Space', follow: 'F', focusFire: 'Q', ability: '1 to 5', skill1: '1', skill2: '2', skill3: '3', skill4: '4', skill5: '5', pause: 'Esc', panel: '`' },
-  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'B', smoke: 'LB', sendHelp: 'D-pad right', reload: 'X', frag: 'RB', interact: 'A', holdHere: 'D-pad up', follow: 'D-pad down', focusFire: 'R3', ability: 'Hold Y', pause: 'Menu', panel: 'View' },
+  keyboard: { fire: 'Left click', focus: 'Right click', sprint: 'Shift', crouch: 'C', smoke: 'T', sendHelp: 'H', squadSupply: 'V', reload: 'R', frag: 'G', interact: 'E', holdHere: 'Space', follow: 'F', focusFire: 'Q', ability: '1 to 5', skill1: '1', skill2: '2', skill3: '3', skill4: '4', skill5: '5', pause: 'Esc', panel: '`' },
+  gamepad: { fire: 'RT', focus: 'LT', sprint: 'L3', crouch: 'B', smoke: 'LB', sendHelp: 'D-pad right', squadSupply: 'D-pad left', reload: 'X', frag: 'RB', interact: 'A', holdHere: 'D-pad up', follow: 'D-pad down', focusFire: 'R3', ability: 'Hold Y', pause: 'Menu', panel: 'View' },
 };
 
 /** Reads every device into one set of actions. Presses are kept until something uses them. */

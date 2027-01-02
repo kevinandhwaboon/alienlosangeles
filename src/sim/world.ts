@@ -93,8 +93,6 @@ export class World {
 
   spawnMate(role: MateRole, x: number, z: number, yaw: number): Unit {
     const u = this.spawn('marine', x, z, yaw, this.tuning.squad.roles[role].weapon as WeaponId, role);
-    // Squadmates never run dry of rifle ammunition.
-    u.weapon!.reserve = Infinity;
     u.aiming = true;
     u.skill = { uses: 0, wait: 0, task: null };
     this.restock(u);
@@ -301,8 +299,11 @@ export class World {
     if (!first) return;
     let text = 'On you';
     if (o.type === 'revive') return this.sendHelp(p, o.at);
+    if (o.type === 'supply') return this.sendToCrate(o.at);
     // Any other place to be calls off a rescue.
     if (o.type !== 'focus') s.revive = null;
+    // So does it call back anyone on the way to a crate. Those who are low soon go again.
+    if (o.type !== 'focus') for (const u of squad) if (u.mate) u.mate.crate = null;
     if (o.type === 'follow') { s.type = 'follow'; s.at = null; s.focus = null; }
     else if (o.type === 'hold') { s.type = 'hold'; s.at = { x: o.at.x, z: o.at.z }; s.focus = null; text = 'Moving'; }
     else {
@@ -313,6 +314,17 @@ export class World {
     s.number++;
     this.events.push({ type: 'bark', unit: first.id, text });
   }
+
+  /** Everyone who is short of anything goes to the crate and fills up, however much they have left. */
+  private sendToCrate(at: Vec2): void {
+    const crate = this.caches.find((c) => dist(c, at) < 0.5), up = this.squad.filter((u) => u.state === 'active');
+    if (!crate || !up[0]) return;
+    const go = up.filter((u) => u.mate && (this.missing(u) || this.topUp(u)));
+    for (const u of go) { u.mate!.crate = { x: crate.x, z: crate.z }; u.mate!.think = 0; u.mate!.goal = null; }
+    this.events.push({ type: 'bark', unit: (go[0] ?? up[0]).id, text: go.length ? 'Filling up' : 'We are full' });
+  }
+  /** Rounds are missing from the gun itself. */
+  topUp(u: Unit): boolean { return u.weapon !== null && u.weapon.ammo < this.tuning.weapons[u.weapon.id].magazine; }
 
   /** The alien the player means: the one on the aim line, or the closest to the aimed spot. */
   private targetAt(p: Unit, at: Vec2): Unit | null {
@@ -330,6 +342,7 @@ export class World {
     const s = able.skill!;
     if (s.task || able.throwing || able.stun > 0) return say(able, 'Busy!');
     if (s.uses <= 0) return say(able, "I'm out!");
+    if ((role === 'gunner' || role === 'marksman') && able.weapon!.ammo + able.weapon!.reserve <= 0) return say(able, "I'm out!");
     if (s.wait > 0) return say(able, `${Math.ceil(s.wait)} seconds!`);
     const target = role === 'marksman' ? this.targetAt(p, at) : null;
     if (role === 'marksman' && !target) return say(able, 'No target!');
@@ -368,6 +381,7 @@ export class World {
   priorityShot(u: Unit, target: Unit): void {
     const d = dist(u, target), yaw = yawOf(target.x - u.x, target.z - u.z), w = u.weapon!;
     w.shots++; w.sinceShot = 0; w.cooldown = 1 / this.tuning.weapons[w.id].roundsPerSecond;
+    if (!this.cheats.unlimitedAmmo) { if (w.ammo > 0) w.ammo--; else w.reserve = Math.max(0, w.reserve - 1); }
     this.events.push({ type: 'shot', unit: u.id, weapon: w.id }, { type: 'tracer', unit: u.id, yaw, distance: d });
     this.events.push({ type: 'hit', unit: target.id, zone: 'core', damage: this.tuning.squad.priorityDamage, x: target.x, z: target.z, dirX: Math.sin(yaw), dirZ: Math.cos(yaw) });
     this.credit(u, target, target.x, target.z, () => { this.hurt(target, this.tuning.squad.priorityDamage); return 'core'; });
@@ -898,19 +912,28 @@ export class World {
     return Math.round(s.magazine * s.spareMagazines * (this.extra === 'ammo' ? this.tuning.units.loadout.extraAmmo : 1));
   }
 
-  /** What the player would take from a crate next: magazines, then grenades, then whatever the squad has used. */
+  /** Uses of their own ability a specialist sets out with, when it is counted at all. */
+  private charges(u: Unit): number { return (u.skill && u.role && u.role !== 'sergeant' && this.tuning.squad.abilities[u.role].uses) || 0; }
+
+  /** What a Marine would take from a crate next: magazines, then grenades, then what their ability uses. */
   missing(u: Unit): Stocking['item'] | null {
     if (!u.weapon) return null;
-    const full = this.load(u);
     if (u.weapon.reserve < this.maxReserve(u)) return 'magazine';
-    if (u.pouch.frag < full.frag) return 'frag';
-    if (u.pouch.smoke < full.smoke) return 'smoke';
-    const short = (o: Unit) => o.pouch.flash < this.load(o).flash || (o.skill !== null && o.role !== null && o.role !== 'sergeant' && o.skill.uses < (this.tuning.squad.abilities[o.role].uses ?? 0));
-    return this.squad.some((o) => o.state === 'active' && short(o)) ? 'squad' : null;
+    const full = this.load(u);
+    for (const k of ['frag', 'smoke', 'flash'] as const) if (u.pouch[k] < full[k]) return k;
+    return u.skill && u.skill.uses < this.charges(u) ? 'charge' : null;
   }
 
+  /** How full a Marine is, 0 to 1. Grenades and ability uses are counted together. */
+  supplies(u: Unit): { ammo: number; grenades: number } {
+    const w = u.weapon, full = this.load(u), most = full.frag + full.smoke + full.flash + this.charges(u);
+    const held = u.pouch.frag + (full.smoke ? u.pouch.smoke : 0) + u.pouch.flash + (this.charges(u) ? u.skill!.uses : 0);
+    return { ammo: w ? (w.ammo + w.reserve) / (this.maxReserve(u) + this.tuning.weapons[w.id].magazine) : 1, grenades: most ? held / most : 1 };
+  }
+  runningLow(u: Unit): boolean { const s = this.supplies(u); return Math.min(s.ammo, s.grenades) < this.tuning.squad.resupplyBelow; }
+
   /** One step of filling pouches at a crate. False when there is no crate, or nothing left to take. */
-  private stock(u: Unit, was: Stocking | null): boolean {
+  stock(u: Unit, was: Stocking | null): boolean {
     const t = this.tuning.units.stocking, crate = this.caches.filter((c) => dist(c, u) <= this.tuning.units.interactRange).sort((a, b) => dist(a, u) - dist(b, u))[0], item = this.missing(u);
     if (!crate || !item) return false;
     const d = Math.max(0.01, dist(u, crate)), k = Math.min(1, t.standOff / d);
@@ -921,7 +944,7 @@ export class World {
     now.time += STEP;
     if (now.time < now.seconds) return true;
     if (item === 'magazine') u.weapon!.reserve = Math.min(this.maxReserve(u), u.weapon!.reserve + this.tuning.weapons[u.weapon!.id].magazine);
-    else if (item === 'squad') { for (const o of this.squad) if (o.state === 'active') this.restock(o); }
+    else if (item === 'charge') u.skill!.uses++;
     else u.pouch[item]++;
     now.time = 0; now.count++;
     this.events.push({ type: this.missing(u) ? 'stow' : 'resupply', unit: u.id });

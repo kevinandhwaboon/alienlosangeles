@@ -1,11 +1,11 @@
-import type { Input } from '../core/input';
+import { PROMPTS, type Input } from '../core/input';
 import { clamp, type Vec2 } from '../core/math';
 import type { MateRole, SimEvent, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';
 
 export type Project = (x: number, y: number, z: number) => { x: number; y: number };
-interface Row { root: HTMLElement; fill: HTMLElement; state: HTMLElement }
+interface Row { root: HTMLElement; fill: HTMLElement; ammo: HTMLElement; state: HTMLElement }
 
 /** Squad list, short calls above their heads, and arrows to anyone who needs finding. */
 export class SquadHud {
@@ -40,6 +40,8 @@ export class SquadHud {
     const s = u.skill;
     if (!s || !u.role || u.role === 'sergeant') return '';
     if (s.task) return 'On it';
+    if (u.mate?.crate) return 'Refilling';
+    if (w.supplies(u).ammo <= 0) return 'No ammo';
     if (s.uses <= 0) return 'Empty';
     if (s.wait > 0) return `${Math.ceil(s.wait)} s`;
     return Number.isFinite(s.uses) && w.tuning.squad.abilities[u.role].uses !== null ? `${s.uses} left` : 'Ready';
@@ -61,8 +63,8 @@ export class SquadHud {
   private row(role: MateRole, name: string): Row {
     let r = this.rows.get(role);
     if (!r) {
-      const fill = h('i'), state = h('b');
-      r = { root: h('div.mate', { data: { role } }, h('span', {}, name), h('div.bar', {}, fill), state), fill, state };
+      const fill = h('i'), ammo = h('i'), state = h('b');
+      r = { root: h('div.mate', { data: { role } }, h('span', {}, name), h('div.bars', {}, h('div.bar', {}, fill), h('div.bar.ammo', {}, ammo)), state), fill, ammo, state };
       this.rows.set(role, r);
       this.list.append(r.root);
     }
@@ -71,13 +73,16 @@ export class SquadHud {
 
   private set(el: HTMLElement, text: string): void { if (el.textContent !== text) el.textContent = text; }
 
-  update(w: World, dt: number, seekAliens: boolean): void {
+  update(w: World, dt: number, seekAliens: boolean, crate: Vec2 | null = null): void {
     const roles = w.tuning.squad.roles, squad = w.squad;
     this.list.hidden = squad.length === 0 && this.gone.size === 0;
     for (const u of squad) {
       if (!u.role || u.role === 'sergeant') continue;
       const r = this.row(u.role, roles[u.role].name), dead = u.state === 'dead';
       r.fill.style.transform = `scaleX(${u.state === 'active' ? u.health / u.maxHealth : u.state === 'down' ? u.bleed / w.tuning.squad.bleedSeconds : 0})`;
+      const ammo = w.supplies(u).ammo;
+      r.ammo.style.transform = `scaleX(${u.state === 'active' ? Math.min(1, ammo) : 0})`;
+      r.root.classList.toggle('short', ammo < w.tuning.squad.resupplyBelow);
       this.set(r.state, dead ? 'Lost' : u.state === 'down' ? `Down ${Math.ceil(u.bleed)}` : this.job(w, u));
       r.root.classList.toggle('down', u.state === 'down');
       r.root.classList.toggle('lost', dead);
@@ -94,6 +99,11 @@ export class SquadHud {
     if (this.goal && p) {
       const metres = Math.round(Math.hypot(this.goal.at.x - p.x, this.goal.at.z - p.z));
       if (metres > 4) this.point(this.goal.at, `${this.goal.text} ${metres} m`, 'goal', true);
+    }
+    if (crate) {
+      const at = this.project(crate.x, 0.9, crate.z), el = this.tag('supply');
+      this.set(el, squad.every((u) => u.state !== 'active' || u.mate?.crate) ? 'Squad resupplying' : `${PROMPTS[this.input.device].squadSupply}: squad resupply`);
+      el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
     }
     for (const [id, b] of this.barks) {
       b.left -= dt;

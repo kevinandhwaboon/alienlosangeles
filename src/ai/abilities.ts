@@ -78,7 +78,7 @@ export function perform(w: World, nav: Nav, u: Unit): boolean {
   if (role === 'gunner') {
     const gun = u.weapon!;
     // A fresh belt before a long burst, never a reload in the middle of one.
-    if (k.left === a.seconds) { gun.ammo = w.tuning.weapons[gun.id].magazine; gun.reload = 0; }
+    if (k.left === a.seconds) { const n = Math.min(w.tuning.weapons[gun.id].magazine - gun.ammo, gun.reserve); gun.ammo += n; gun.reserve -= n; gun.reload = 0; }
     k.left -= STEP;
     w.fire(u, true, u.yaw);
     if (k.left <= 0) w.spend(u);

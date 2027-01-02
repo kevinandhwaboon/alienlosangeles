@@ -17,6 +17,8 @@ export class PlayerControl {
   readonly look: Vec2 = { x: 0, z: 0 };
   /** True when a straight shot would hit an enemy. */
   onTarget = false;
+  /** The ammo crate the player is pointing at, if the squad could be sent there. */
+  crate: Vec2 | null = null;
   /** The aimed spot on the ground, for orders. */
   readonly ground: Vec2 = { x: 0, z: 0 };
   /** Direction of the aim line. */
@@ -74,11 +76,27 @@ export class PlayerControl {
     this.closeWheel();
   }
 
+  /** A mouse has to be on the crate. A stick only has to point its way. */
+  private aimedCrate(world: World, p: Unit): Vec2 | null {
+    if (!world.squad.some((u) => u.state === 'active')) return null;
+    const t = world.tuning.input.crate, pad = this.input.device === 'gamepad';
+    let best: Vec2 | null = null, least = pad ? rad(t.coneDeg) : t.pointer;
+    for (const c of world.caches) {
+      const d = dist(c, p);
+      if (d > t.range || !this.visible(world, p, c)) continue;
+      // Up close the crate fills more of the view.
+      const off = pad ? Math.max(0, Math.abs(wrap(yawOf(c.x - p.x, c.z - p.z) - this.heading)) - Math.atan2(t.halfWidth, d)) : dist(c, this.ground);
+      if (off < least) { least = off; best = c; }
+    }
+    return best;
+  }
+
   private readOrders(): void {
     const i = this.input, at = { x: this.ground.x, z: this.ground.z };
     if (i.take('holdHere')) this.request = { type: 'hold', at };
     if (i.take('follow')) this.request = { type: 'follow' };
     if (i.take('focusFire')) this.request = { type: 'focus', at };
+    if (i.take('squadSupply') && this.crate) this.request = { type: 'supply', at: { x: this.crate.x, z: this.crate.z } };
     if (i.take('sendHelp')) this.request = { type: 'revive', at };
   }
 
@@ -98,8 +116,9 @@ export class PlayerControl {
     if (!this.placing) this.readThrow(p);
     if (this.input.device === 'gamepad') this.fromStick(dt, world, p);
     else this.fromMouse(world, p);
-    if (!this.placing) { this.readOrders(); this.readWheel(world); }
     this.onTarget = p.weapon !== null && world.trace(p, this.heading, world.tuning.weapons[p.weapon.id].range).target !== null;
+    this.crate = this.placing || this.wheel.open || this.onTarget || p.state !== 'active' || p.riding ? null : this.aimedCrate(world, p);
+    if (!this.placing) { this.readOrders(); this.readWheel(world); }
   }
 
   private fromMouse(world: World, p: Vec2): void {

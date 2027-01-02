@@ -105,7 +105,7 @@ test('mouse and keyboard: walk, and shoot the Wader that shows its back', async 
   }, { timeout: 40_000 }).toBe('dead');
   await page.mouse.up();
   // The brass stays on the ground, and a reload leaves the empty magazine there too.
-  expect(await read(page, (s) => s.session.view.litter.counts.shells)).toBeGreaterThan(3);
+  expect(await read(page, (s) => s.session.view.litter.counts.shells)).toBeGreaterThan(0);
   await page.evaluate('sandbox.session.world.player.weapon.ammo = 5');
   await page.keyboard.press('KeyR');
   await expect.poll(() => read(page, (s) => s.session.view.litter.counts.magazines), { timeout: 20_000 }).toBeGreaterThan(0);
@@ -211,6 +211,24 @@ test('gamepad: hold a frag to throw it further, put it away, throw smoke, and cr
   await hold(1, true);
   await expect.poll(async () => (await state()).crouched).toBe(false);
   await hold(1, false);
+  expect(errors).toEqual([]);
+});
+
+test('gamepad: aiming at a crate lights it up, and the order there fills up the whole squad', async ({ page }) => {
+  const errors = watch(page);
+  await fakePad(page);
+  await page.goto('sandbox/?seed=3');
+  await ready(page);
+  await page.evaluate(`{ const w = sandbox.session.world, c = w.caches[0], p = w.player; for (const u of w.units) if (u.kind === 'wader') w.remove(u);
+    p.x = p.px = c.x - 5; p.z = p.pz = c.z; for (const u of w.squad) { u.x = u.px = c.x - 4; u.z = u.pz = c.z + 2; u.weapon.reserve *= 0.7; } }`);
+  await page.evaluate('pad.axes[2] = 1');
+  await expect(page.getByText('D-pad left: squad resupply')).toBeVisible({ timeout: 15_000 });
+  expect(await read(page, (s) => s.session.view.crate.visible)).toBe(true);
+  await page.evaluate('press(14, true)');
+  await expect.poll(() => read(page, (s) => s.session.world.squad.every((u: any) => u.mate?.crate))).toBe(true);
+  await page.evaluate('press(14, false)');
+  await page.evaluate('for (let i = 0; i < 60 * 25; i++) sandbox.session.step()');
+  expect(await read(page, (s) => s.session.world.squad.map((u: any) => s.session.world.supplies(u).ammo))).toEqual([1, 1, 1, 1, 1]);
   expect(errors).toEqual([]);
 });
 

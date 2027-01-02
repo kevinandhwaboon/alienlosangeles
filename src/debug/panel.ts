@@ -91,7 +91,7 @@ export class Panel {
     this.nav.update(i);
     if (i.take('back')) this.toggle(false);
     // The same buttons mean something else in play.
-    if (i.device === 'gamepad') for (const a of ['frag', 'smoke', 'interact', 'reload', 'crouch', 'holdHere', 'follow', 'focusFire', 'sendHelp'] as const) i.take(a);
+    if (i.device === 'gamepad') for (const a of ['frag', 'smoke', 'interact', 'reload', 'crouch', 'holdHere', 'follow', 'focusFire', 'sendHelp', 'squadSupply'] as const) i.take(a);
   }
 
   load(p: Preset): void {

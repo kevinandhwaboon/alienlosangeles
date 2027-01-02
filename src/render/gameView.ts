@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
@@ -30,6 +31,15 @@ export interface ViewState {
   aim: Vec2; look: Vec2; heading: number; focusAim: boolean; onTarget: boolean; showAim: boolean;
   /** Show the aimed spot on the ground, for putting something there. */
   placing: boolean;
+  /** An ammo crate to light up. */
+  crate?: Vec2 | null;
+}
+
+/** The twelve edges of a box as thin bars, since lines are only a pixel wide. */
+function outline(w: number, h: number, d: number, thick: number): T.Mesh {
+  const parts: T.BufferGeometry[] = [], bar = (a: number, b: number, c: number, x: number, y: number, z: number) => parts.push(new T.BoxGeometry(a, b, c).translate(x, y, z));
+  for (const i of [-0.5, 0.5]) for (const j of [-0.5, 0.5]) { bar(w + thick, thick, thick, 0, i * h, j * d); bar(thick, h, thick, i * w, 0, j * d); bar(thick, thick, d, i * w, j * h, 0); }
+  return new T.Mesh(mergeGeometries(parts), new T.MeshBasicMaterial({ color: 0xfff6dc, fog: false, depthTest: false, transparent: true, opacity: 0.95 }));
 }
 
 /** Maps the throw clock onto the pose: 0 pouch, 1 pin, 2 coil, 3 waiting fully coiled, 4 release, 5 done. */
@@ -85,6 +95,8 @@ export class GameView {
   private heading = 0;
   readonly litter: Litter;
   readonly marks: HitMarks;
+  /** Bright edges round the crate the player points at. */
+  readonly crate = outline(1.3, 0.62, 0.82, 0.045);
   private lastStep = 0;
 
   constructor(host: HTMLElement, level: Level, private readonly tuning: Tuning) {
@@ -105,7 +117,9 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh, this.litter.root, this.marks.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh, this.litter.root, this.marks.mesh, this.crate);
+    this.crate.visible = false;
+    this.crate.renderOrder = 19;
   }
 
   /**
@@ -194,6 +208,8 @@ export class GameView {
 
     this.rings.end();
     this.drawAim(world, s, p && at(p), dt);
+    this.crate.visible = s.crate != null;
+    if (s.crate) { this.crate.position.set(s.crate.x, 0.26, s.crate.z); this.crate.scale.setScalar(1 + 0.05 * Math.sin(performance.now() / 130)); }
     this.smoke.update(world.clouds, (c) => world.cloudRadius(c), this.tuning.units.smoke.radius, world.time, this.stage.camera);
     this.level.updateFades(dt, this.stage.camera.position, watched);
     this.litter.update(simDt, world.boxes);
@@ -313,10 +329,10 @@ export class GameView {
     near.aid += ((patient ? 1 : 0) - near.aid) * (1 - Math.exp(-9 * dt));
     if (patient) { near.done = patient.revive; near.reach = Math.hypot(patient.x - u.x, patient.z - u.z); }
     near.bag += ((u.stocking ? 1 : 0) - near.bag) * (1 - Math.exp(-11 * dt));
-    if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' ? 'smoke' : 'frag'); }
+    if (u.stocking) { near.item = u.stocking.time / u.stocking.seconds; near.count = u.stocking.count; m.frag.geometry = grenadeGeometry(u.stocking.item === 'smoke' || u.stocking.item === 'flash' ? u.stocking.item : 'frag'); }
     this.near.set(m, near);
     const a: MarineAnim = {
-      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking?.item === 'frag' || u.stocking?.item === 'smoke', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
+      bag: near.bag, bagDone: near.item, bagCount: near.count, bagGrenade: u.stocking != null && u.stocking.item !== 'magazine', aid: near.aid, aidDone: near.done, aidReach: near.reach, bandaged: u.state === 'down' ? u.revive : 0,
       tuckUp: near.up, tuckDown: near.down, back: near.back, glance: braced ? clamp(wrap(this.heading - yaw), -1.25, 1.25) : 0,
       crouch: dip, sit: u.riding?.sit ?? 0,
       down: u.state !== 'active', aiming: u.aiming, sight, sprinting: u.sprinting,

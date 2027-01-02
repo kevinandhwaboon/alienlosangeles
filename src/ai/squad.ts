@@ -1,13 +1,13 @@
 import { STEP } from '../core/loop';
 import { dist, lerpAngle, rad, turnToward, wrap, yawOf, type Vec2 } from '../core/math';
 import { armorZone, incomingAngleDeg } from '../sim/armor';
-import type { MateBrain, MateRole, Unit } from '../sim/types';
+import type { MateBrain, MateRole, Stocking, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { perform } from './abilities';
 import { Nav } from './nav';
 
 const freshMate = (): MateBrain => ({
-  path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true,
+  path: [], goal: null, cover: null, target: null, patient: null, flashWait: 0, flanking: null, dugIn: 0, burst: 0, pause: 0, think: 0, seen: 0, stuck: 0, order: -1, arrived: true, crate: null, crateWait: 0,
 });
 
 /** Runs the player's squadmates: where to stand, what to shoot, and who needs help. */
@@ -34,16 +34,18 @@ export class SquadAI {
       if (Math.hypot(p.vx, p.vz) > 1) this.heading = lerpAngle(this.heading, yawOf(p.vx, p.vz), 1 - Math.exp(-2 * STEP));
     }
     squad.forEach((u, i) => {
+      const stocking = u.stocking;
+      u.stocking = null;
       if (u.state !== 'active' || u.riding) { u.mate = null; return; }
       const b = (u.mate ??= freshMate());
       if (this.frozen || u.frozen || u.waved) { w.move(u, 0, 0, w.tuning.squad.acceleration); return; }
-      this.one(w, u, b, i);
+      this.one(w, u, b, i, stocking);
     });
   }
 
   /** Left far behind while following: turns up again at the player's back, as if they had kept pace. */
   private catchUp(w: World, u: Unit, b: MateBrain): void {
-    const t = w.tuning.squad, p = w.player, far = p !== null && w.orders.type === 'follow' && b.patient === null && dist(u, p) > t.catchUpOver;
+    const t = w.tuning.squad, p = w.player, far = p !== null && w.orders.type === 'follow' && b.patient === null && b.crate === null && dist(u, p) > t.catchUpOver;
     const time = far ? (this.behind.get(u.id) ?? 0) + STEP : 0;
     this.behind.set(u.id, time);
     if (!p || time < t.catchUpAfter) return;
@@ -64,11 +66,12 @@ export class SquadAI {
     w.emit({ type: 'bark', unit: u.id, text });
   }
 
-  private one(w: World, u: Unit, b: MateBrain, index: number): void {
+  private one(w: World, u: Unit, b: MateBrain, index: number, stocking: Stocking | null): void {
     const t = w.tuning.squad;
     u.sighted = false;
     b.think -= STEP;
     b.flashWait = Math.max(0, b.flashWait - STEP);
+    b.crateWait = Math.max(0, b.crateWait - STEP);
     if (u.stun > 0) { w.move(u, 0, 0, t.acceleration); u.sprinting = u.aiming = u.crouched = false; b.target = null; b.seen = 0; return; }
     if (u.throwing) {
       // Feet planted, body turned to the throw.
@@ -98,6 +101,13 @@ export class SquadAI {
       u.crouched = true;
       w.tend(u, patient, u.role === 'corpsman' ? t.corpsmanSeconds : t.marineSeconds);
       return;
+    }
+
+    if (b.crate && !blast && b.patient === null && dist(u, b.crate) <= w.tuning.units.interactRange * 0.85) {
+      if (w.stock(u, stocking)) { u.crouched = false; return; }
+      // The pouches are full. Then a fresh magazine for the gun, one more from the crate, and back to where they were.
+      if (w.topUp(u)) { w.startReload(u); w.move(u, 0, 0, t.acceleration); u.sprinting = false; return; }
+      b.crate = null; b.goal = null; b.think = 0;
     }
 
     if (thought && u.pouch.flash > 0 && b.flashWait <= 0 && !u.pinned && this.flash(w, u, b)) return;
@@ -139,7 +149,7 @@ export class SquadAI {
     const sent = w.orders.revive?.helper === u.id ? w.byId(w.orders.revive.patient) : undefined;
     b.patient = sent?.id ?? null;
     if (sent) { if (!b.goal || dist(b.goal, sent) > 0.5 || !b.path.length) this.go(u, b, sent, null); return; }
-    if (!p) return;
+    if (!p || this.resupply(w, u, b, index)) return;
     if (u.role === 'rifleman' && this.flank(w, u, b, p)) return;
 
     const holding = w.orders.type === 'hold' && w.orders.at, anchor = holding ? w.orders.at! : this.slot(w, p, index);
@@ -154,6 +164,45 @@ export class SquadAI {
     if (spot) { if (!b.goal || dist(spot, b.goal) > 0.3) this.go(u, b, spot, spot); return; }
     const open = holding ? this.around(anchor, index) : this.clearSpot(p, anchor);
     if (!b.goal || b.cover || dist(b.goal, open) > (holding ? 0.5 : t.leash)) this.go(u, b, open, null);
+  }
+
+  /** Sends one who is running low to a crate, or keeps them going there. True while that is what they are doing. */
+  private resupply(w: World, u: Unit, b: MateBrain, index: number): boolean {
+    const t = w.tuning.squad;
+    if (!b.crate && b.crateWait <= 0 && w.runningLow(u)) {
+      b.crateWait = t.crateRetry;
+      // Nobody walks up to a crate with aliens round it unless told to.
+      const safe = w.caches.filter((c) => dist(c, u) <= t.resupplyWithin && !w.units.some((o) => o.faction === 'alien' && o.state === 'active' && dist(o, c) < t.crateSafe));
+      b.crate = safe.sort((a, c) => dist(a, u) - dist(c, u)).find((c) => this.beside(w, u, c, index)) ?? null;
+      if (b.crate) { b.goal = null; this.bark(w, u, 'Low on ammo, resupplying'); }
+      else this.share(w, u);
+    }
+    if (!b.crate) return false;
+    if (b.goal && dist(b.goal, b.crate) <= w.tuning.units.interactRange) return true;
+    const spot = this.beside(w, u, b.crate, index);
+    if (!spot) { b.crate = null; b.crateWait = t.crateRetry; return false; }
+    this.go(u, b, spot, null);
+    return true;
+  }
+
+  /** A free place next to a crate that can be walked to. Each takes another side, so they do not stand in each other. */
+  private beside(w: World, u: Unit, crate: Vec2, index: number): Vec2 | null {
+    for (let k = 0; k < 10; k++) {
+      const a = (((index * 2 + k) % 10) / 10) * Math.PI * 2, r = w.tuning.squad.crateStand, q = { x: crate.x + Math.sin(a) * r, z: crate.z + Math.cos(a) * r };
+      if (this.nav.open(q) && !w.units.some((o) => o !== u && o.mate?.goal && o.mate.crate && dist(o.mate.goal, q) < 0.6) && this.nav.path(u, q).length) return q;
+    }
+    return null;
+  }
+
+  /** No crate to go to: whoever is near and has plenty hands over a magazine. */
+  private share(w: World, u: Unit): void {
+    const t = w.tuning.squad, gun = u.weapon!;
+    if (w.supplies(u).ammo >= t.resupplyBelow) return;
+    const giver = w.squad.filter((o) => o !== u && o.state === 'active' && o.weapon && dist(o, u) <= t.shareWithin && w.supplies(o).ammo >= t.shareAbove).sort((a, c) => w.supplies(c).ammo - w.supplies(a).ammo)[0];
+    if (!giver) return;
+    giver.weapon!.reserve = Math.max(0, giver.weapon!.reserve - w.tuning.weapons[giver.weapon!.id].magazine);
+    gun.reserve += w.tuning.weapons[gun.id].magazine;
+    this.bark(w, giver, 'Take one of mine');
   }
 
   /** The rifleman breaks a stalemate: when an alien stays dug in, they go round it. Only while following, so a hold order is kept. */

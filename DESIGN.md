@@ -69,6 +69,7 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Order: follow me | D-pad down | F |
 | Order: focus fire on aimed target | Right stick click | Q |
 | Order: send help to the casualty nearest the aimed spot, again to call it off | D-pad right | H |
+| Order: everyone resupply, while aiming at a crate | D-pad left | V |
 | Machine gunner: suppress area | Hold Y, left stick up, let go | 1 |
 | Grenadier: launch grenade | Hold Y, left stick to the grenadier | 2 |
 | Marksman: priority shot | Hold Y, left stick to the marksman | 3 |
@@ -109,7 +110,7 @@ Player loadout: one primary, two frags, two smoke grenades, and one extra (two m
 
 - Bullets are fast tracers resolved by raycast. Alien bolts are slow, visible projectiles the player can dodge.
 - **Friendly fire:** bullets never hurt friendlies or civilians. The player's own explosives do. Squadmates must not fire explosives when a friendly or civilian is in the blast area.
-- **Ammo:** limited for the player, with caches placed through each mission. Squadmates have unlimited rifle ammo but limited special uses (section 5). Caches refill both. Refilling must take time: hold Interact and each magazine, then each grenade, goes into its pouch one by one, about 5 s for a full load. Letting go early keeps what was taken.
+- **Ammo:** limited for everyone, with caches placed through each mission. A squadmate whose ammo, or whose grenades and ability uses, fall below 20% must go to the nearest safe crate alone, fill up and come back. With no crate in reach, a squadmate with plenty hands over a magazine. Aiming at a crate lights it up, and an order there sends everyone to fill up to 100%. Refilling must take time: hold Interact and each magazine, then each grenade, goes into its pouch one by one, about 5 s for a full load. Letting go early keeps what was taken.
 
 ### Cover
 

@@ -31,6 +31,6 @@
   "litter": { "shells": 1600, "magazines": 64, "seconds": 180, "fadeSeconds": 4 },
   "loadout": { "extraFrags": 2, "extraAmmo": 1.5 },
   "muzzleHeight": 1.35,
-  "stocking": { "magazine": 0.55, "frag": 0.75, "smoke": 0.75, "squad": 0.9, "standOff": 0.95 },
+  "stocking": { "magazine": 0.55, "frag": 0.75, "smoke": 0.75, "flash": 0.75, "charge": 0.9, "standOff": 0.95 },
   "interactRange": 1.8
 }

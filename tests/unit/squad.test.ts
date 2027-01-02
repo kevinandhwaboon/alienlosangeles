@@ -6,7 +6,7 @@ import { createTuning } from '../../src/data';
 import { arena } from '../../src/levels/arena';
 import { levelBoxes } from '../../src/levels/collide';
 import { Survival } from '../../src/sim/survival';
-import { idleCommand, type PlayerCommand, type SimEvent } from '../../src/sim/types';
+import { idleCommand, type MateRole, type PlayerCommand, type SimEvent } from '../../src/sim/types';
 import { World } from '../../src/sim/world';
 
 const make = (level = false, seed = 1) => {
@@ -212,5 +212,60 @@ describe('a Wader facing a crouched Marine', () => {
     w.spawn('wader', 0, -9, 0);
     run(w, 40, { crouch: true });
     expect(p.state).not.toBe('active');
+  });
+});
+
+describe('squad ammo', () => {
+  const setup = (caches = [{ x: 8, z: 0 }], roles: MateRole[] = ['rifleman', 'gunner']) => {
+    const w = new World({ boxes: [], caches, tuning: createTuning(), seed: 4 }); new SquadAI(w);
+    w.spawnPlayer(0, 0, Math.PI, 'carbine');
+    const go = (seconds: number, cmd: Partial<PlayerCommand> = {}) => { for (let i = 0; i < Math.round(seconds * 60); i++) w.step({ ...idleCommand(), aim: { x: 0, z: -20 }, ...(i ? {} : cmd) }); };
+    return { w, squad: w.spawnSquad({ x: 0, z: 0 }, Math.PI, roles), go };
+  };
+  it('runs out', () => {
+    const { w, squad: [u] } = setup([], ['rifleman']), gun = u!.weapon!;
+    let shots = 0;
+    for (let i = 0; i < 60 * 60; i++) { if (w.fire(u!, false)) shots++; w.step(idleCommand()); }
+    expect([shots, gun.ammo, gun.reserve]).toEqual([210, 0, 0]);
+    expect(w.supplies(u!).ammo).toBe(0);
+  });
+  it('sends one below 20% to a crate alone, fills them up over time and brings them back', () => {
+    const { w, squad: [u, other], go } = setup();
+    u!.weapon!.reserve = 20; u!.weapon!.ammo = 20; other!.weapon!.reserve = 100;
+    go(1);
+    expect([u!.mate!.crate, other!.mate!.crate]).toEqual([{ x: 8, z: 0 }, null]);
+    go(3);
+    expect(w.supplies(u!).ammo).toBeLessThan(1);
+    go(12);
+    expect([w.supplies(u!), w.missing(u!), u!.mate!.crate]).toEqual([{ ammo: 1, grenades: 1 }, null, null]);
+    expect(Math.hypot(u!.x, u!.z)).toBeLessThan(5);
+    expect(other!.weapon!.reserve).toBe(100);
+  });
+  it('goes for grenades and rockets as well', () => {
+    const { w, squad: [u], go } = setup();
+    u!.pouch.flash = 0; u!.skill!.uses = 0;
+    go(12);
+    expect(w.supplies(u!).grenades).toBe(1);
+  });
+  it('stays away from a crate with aliens round it, and borrows a magazine instead', () => {
+    const { w, squad: [u, other], go } = setup();
+    w.spawn('wader', 12, 0, 0).frozen = true;
+    w.units.at(-1)!.stun = 99;
+    u!.weapon!.reserve = 0; u!.weapon!.ammo = 5; other!.weapon!.reserve = 300;
+    go(0.5);
+    expect(u!.mate!.crate).toBe(null);
+    expect(u!.weapon!.reserve + u!.weapon!.ammo).toBeGreaterThan(20);
+    expect(other!.weapon!.reserve).toBeLessThan(300);
+  });
+  it('all fill up to 100% on the order, and another order calls them back', () => {
+    const { w, squad, go } = setup();
+    for (const u of squad) { u.weapon!.reserve -= w.tuning.weapons[u.weapon!.id].magazine; u.weapon!.ammo -= 5; }
+    go(0.1);
+    go(1, { order: { type: 'supply', at: { x: 8, z: 0 } } });
+    expect(squad.every((u) => u.mate!.crate)).toBe(true);
+    go(0.1, { order: { type: 'follow' } });
+    expect(squad.some((u) => u.mate!.crate)).toBe(false);
+    go(14, { order: { type: 'supply', at: { x: 8, z: 0 } } });
+    for (const u of squad) expect([w.supplies(u), u.mate!.crate]).toEqual([{ ammo: 1, grenades: 1 }, null]);
   });
 });

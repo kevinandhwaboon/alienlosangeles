@@ -27,6 +27,9 @@
 .hud .squad .order { font-weight: 600; }
 .hud .mate { display: grid; grid-template-columns: 1fr calc(100 * var(--u)) calc(100 * var(--u)); align-items: center; gap: calc(10 * var(--u)); }
 .hud .mate .bar { height: calc(10 * var(--u)); }
+.hud .mate .bar.ammo { height: calc(5 * var(--u)); margin-top: calc(3 * var(--u)); }
+.hud .mate:not(.down, .lost) .bar.ammo i { background: var(--pale); }
+.hud .mate.short:not(.down, .lost) .bar.ammo i { background: var(--hot); }
 .hud .mate b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hud .mate.down { color: #ff8a66; }
 .hud .mate.down .bar i { background: var(--hot); }
@@ -88,6 +91,7 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .unit-label { white-space: pre; text-align: center; font-size: max(12px, calc(22 * var(--u))); line-height: 1.15; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .overlay :is(.bark, .casualty, .alien) { font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .overlay .casualty { color: #ff8a66; }
+.overlay .supply { padding: calc(6 * var(--u)) calc(16 * var(--u)); background: var(--panel); font-weight: 600; white-space: nowrap; }
 
 .pause .extra { display: contents; }
 

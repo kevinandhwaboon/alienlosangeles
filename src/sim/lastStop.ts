@@ -15,7 +15,7 @@ export interface Save {
   at: Checkpoint;
   player: { health: number; weapon: WeaponId; ammo: number; reserve: number; frag: number; smoke: number };
   extra: World['extra'];
-  squad: { role: MateRole; health: number; uses: number }[];
+  squad: { role: MateRole; health: number; uses: number; /** Missing from older saves. */ ammo?: number }[];
   lost: MateRole[];
   /** Health of each civilian still alive. Empty before they are off the bus. */
   civilians: number[];
@@ -113,6 +113,8 @@ export class LastStop {
       const m = s.squad.find((o) => o.role === u.role)!;
       u.health = Math.max(t.health, m.health);
       if (Number.isFinite(u.skill!.uses)) u.skill!.uses = m.uses;
+      const own = u.weapon!, clip = w.tuning.weapons[own.id].magazine;
+      if (m.ammo !== undefined) own.reserve = Math.min(own.reserve, Math.max(m.ammo - clip, clip * (t.magazines - 1)));
     }
     this.lost = [...s.lost];
     this.seconds = s.seconds; this.kills = s.kills;
@@ -132,7 +134,7 @@ export class LastStop {
       at, extra: w.extra, lost: [...this.lost], seconds: this.seconds, kills: this.kills,
       player: { health: p.health, weapon: gun.id, ammo: gun.ammo, reserve: gun.reserve, frag: p.pouch.frag, smoke: p.pouch.smoke },
       // JSON has no infinity. Jobs without a limit do not read this back.
-      squad: w.squad.filter((u) => u.state !== 'dead' && u.role && u.role !== 'sergeant').map((u) => ({ role: u.role as MateRole, health: u.health, uses: Number.isFinite(u.skill!.uses) ? u.skill!.uses : 0 })),
+      squad: w.squad.filter((u) => u.state !== 'dead' && u.role && u.role !== 'sergeant').map((u) => ({ role: u.role as MateRole, health: u.health, uses: Number.isFinite(u.skill!.uses) ? u.skill!.uses : 0, ammo: u.weapon!.ammo + u.weapon!.reserve })),
       civilians: this.civilians.map((u) => u.health),
     };
     w.emit({ type: 'checkpoint' });

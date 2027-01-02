@@ -60,7 +60,7 @@ export interface Cloud { x: number; z: number; floor: number; age: number }
 
 /** One item on its way from an ammo crate to a pouch. */
 export interface Stocking {
-  item: 'magazine' | 'frag' | 'smoke' | 'squad';
+  item: 'magazine' | 'frag' | 'smoke' | 'flash' | 'charge';
   time: number; seconds: number;
   /** How many items came before it, so each goes into the next pouch along. */
   count: number;
@@ -194,9 +194,13 @@ export interface MateBrain {
   /** The order it last acted on, so a new one is noticed at once. */
   order: number;
   arrived: boolean;
+  /** The ammo crate this one is on the way to, or filling up at. */
+  crate: Vec2 | null;
+  /** Seconds until it looks for a crate again, after finding none it could use. */
+  crateWait: number;
 }
 
-export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 } | { type: 'revive'; at: Vec2 };
+export type OrderRequest = { type: 'follow' } | { type: 'hold'; at: Vec2 } | { type: 'focus'; at: Vec2 } | { type: 'revive'; at: Vec2 } | { type: 'supply'; at: Vec2 };
 export interface SquadOrders {
   type: 'follow' | 'hold';
   at: Vec2 | null;
