@@ -257,7 +257,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 | 3. Man down | A scripted ambush downs the rifleman | Corpsman, smoke, drag. **Checkpoint** |
 | 4. The bus | Clear two teams around the bus. Ammo cache | Specialist abilities. **Checkpoint** |
 | 5. The walk | Escort the driver and nine passengers three blocks | Protecting a moving group |
-| 6. Landing zone | Hold a school sports field for 3 minutes until a Huey lands, then load everyone | Everything together. **Checkpoint at start** |
+| 6. Landing zone | Hold a school football field for 3 minutes until two Hueys land, then load everyone | Everything together. **Checkpoint at start** |
 
 **Civilians**
 
@@ -267,7 +267,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 **Checkpoints** restore the squad as it was, with at least two magazines and one frag. Bled-out Marines stay lost until the mission is restarted. The last one is kept in the browser, so the briefing can offer to continue after the page is closed.
 
-**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopter does not leave while a Marine is down away from it. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
+**As built.** The mission is its own page at `/last-stop/`. The squad does 0.75× damage here so the player decides the fight. The walk only moves on once the aliens around a safe point are dead. In missions only the corpsman can be sent to a casualty. The helicopters do not leave while a Marine is down away from them. Each takes half the civilians and half the squad. The civilians climb in first, then the squad, then the player, and nobody can be hit once they have set off for the door. Each Huey has a gunner at both doors, who shoots at aliens on that side while it is low or on the ground. The field runs across the screen with American football lines and posts, drawn at half size. The ride in plays when the mission starts from the beginning, not from a checkpoint. If the Humvee model cannot be loaded, the squad starts on foot.
 
 ### Later missions (concepts)
 

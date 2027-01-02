@@ -8,13 +8,17 @@ export interface Prop extends Box {
   kind: PropKind;
   color?: number;
   /** Which side of a building faces the street. */
-  front?: 'e' | 'w';
+  front?: 'e' | 'w' | 'n' | 's';
   /** Something painted on the south wall: one of our own murals, or a plain word over the door. */
   art?: 'sunrise' | 'garden' | `sign:${string}`;
 }
 
 /** Flat paint on the ground, on top of the slabs. */
-export interface Paint { x: number; z: number; w: number; d: number; color: string }
+export interface Paint {
+  x: number; z: number; w: number; d: number; color: string;
+  /** Letters instead of a block, `d` metres tall. Turned a quarter when `w` is less than `d`: then they are `w` tall. */
+  text?: string;
+}
 
 export interface Level {
   name: string;
@@ -30,7 +34,7 @@ export interface Level {
   caches: Vec2[];
   props: Prop[];
   /** Ground paint: asphalt is the base, slabs sit on top. */
-  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt' }[];
+  slabs: { x: number; z: number; w: number; d: number; kind: 'walk' | 'floor' | 'alley' | 'lot' | 'road' | 'grass' | 'dirt'; /** Width of each mown band. */ bands?: number }[];
   paint?: Paint[];
   /** Dashed centre lines. */
   streetLines: { x: number; z0: number; z1: number }[];

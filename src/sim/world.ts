@@ -34,6 +34,8 @@ export class World {
   clouds: Cloud[] = [];
   bolts: Bolt[] = [];
   /** Whoever decides for the aliens and the squad each step. Left out, they stand still. */
+  /** Crew of a vehicle. They fire through the same rules, but are not part of the fight. */
+  readonly crew: Unit[] = [];
   readonly minds: ((w: World) => void)[] = [];
   orders: SquadOrders = { type: 'follow', at: null, focus: null, revive: null, number: 0 };
   player: Unit | null = null;
@@ -61,7 +63,7 @@ export class World {
 
   emit(e: SimEvent): void { this.events.push(e); }
 
-  byId(id: number): Unit | undefined { return this.units.find((u) => u.id === id); }
+  byId(id: number): Unit | undefined { return this.units.find((u) => u.id === id) ?? this.crew.find((u) => u.id === id); }
 
   /* ---------- setup ---------- */
 
@@ -110,6 +112,14 @@ export class World {
     });
   }
 
+  /** Someone who mans a weapon on a vehicle: they shoot, but nobody can hit, order or follow them. */
+  addCrew(weapon: WeaponId): Unit {
+    const u = this.spawn('marine', 0, 0, 0, weapon);
+    this.remove(u);
+    u.weapon!.reserve = Infinity;
+    this.crew.push(u);
+    return u;
+  }
   get squad(): Unit[] { return this.units.filter((u) => u.kind === 'marine' && u !== this.player); }
 
   /** One of the people the squad has come for. */
@@ -141,6 +151,7 @@ export class World {
       this.calm(u);
       this.mend(u);
     }
+    for (const u of this.crew) this.tickWeapon(u.weapon!, u);
     if (this.player) this.stepPlayer(this.player, cmd);
     this.tickOrders();
     for (const mind of this.minds) mind(this);
@@ -670,7 +681,7 @@ export class World {
       b.px = b.x; b.pz = b.z;
       let best = rayWalls(b.x, b.z, b.dx, b.dz, this.boxes, t.muzzleHeight, reach), stopped = best < reach, target: Unit | null = null;
       for (const u of this.units) {
-        if (u.state !== 'active' || u.faction === 'alien') continue;
+        if (u.state !== 'active' || u.faction === 'alien' || u.riding) continue;
         const d = rayCircle(b.x, b.z, b.dx, b.dz, u, u.radius + g.boltRadius);
         if (d < best) {
           stopped = true; best = d;
@@ -690,7 +701,8 @@ export class World {
     });
   }
 
-  hostile(a: Unit, b: Unit): boolean { return (a.faction === 'alien') !== (b.faction === 'alien'); }
+  /** Nobody fights a passenger. */
+  hostile(a: Unit, b: Unit): boolean { return !a.riding && !b.riding && (a.faction === 'alien') !== (b.faction === 'alien'); }
 
   /** Applies one bullet, with armor by direction. Returns the zone it struck. */
   hitByBullet(u: Unit, damage: number, dirX: number, dirZ: number, x = u.x, z = u.z): ArmorZone {
@@ -706,7 +718,7 @@ export class World {
   }
 
   hurt(u: Unit, amount: number): void {
-    if (u.state !== 'active' || (u === this.player && this.cheats.noDamage)) return;
+    if (u.state !== 'active' || u.riding || (u === this.player && this.cheats.noDamage)) return;
     u.health -= amount;
     u.sinceDamage = 0;
     this.events.push({ type: 'damage', unit: u.id, amount });

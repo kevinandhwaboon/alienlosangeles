@@ -50,7 +50,7 @@ export class Bot {
       }
     } else if (w.nearCache(p) && p.weapon!.reserve < 150) c.interact = true;
     const medicGone = !w.squad.some((u) => u.role === 'corpsman' && u.state === 'active');
-    let to = m.beat === 'field' && m.huey.phase !== 'down' ? { x: -1.4, z: -85.7 } : m.target;
+    let to = m.beat === 'field' && !m.landed ? { x: -1.4, z: -85.7 } : m.target;
     if (down && medicGone && !foe) to = down;
     if (down && medicGone && !foe && dist(down, p) < 1.3) { c.tend = true; return c; }
     if (!to) return c;

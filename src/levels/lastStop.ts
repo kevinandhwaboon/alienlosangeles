@@ -4,7 +4,7 @@ import type { Level, Paint, Prop } from './types';
 /**
  * Mission 1, Last Stop. A made-up neighborhood, 64 x 240 m, played from south (+z, bottom) to north.
  * A main street with low storefronts, an alley behind the west row for flanking, a church with a walled
- * yard, a stranded bus, a market lot, and a school field where the helicopter lands.
+ * yard, a stranded bus, a market lot, and a school football field where the helicopters land.
  */
 
 const TONES = [0xb9a592, 0xa9b5a6, 0xc2ad92, 0xb7a99a, 0xbfa08a, 0xaab0b0, 0xc9b48f];
@@ -27,7 +27,21 @@ const wall = (x: number, z: number, w: number, d: number, h = 3, color = 0xc9b48
 const fence = (x: number, z: number, w: number, d: number): Prop => ({ kind: 'fence', x, z, w, d, h: 2.4 });
 /** Bars of a crossing for people walking north or south over a side street. */
 const crossing = (z: number): Paint[] => Array.from({ length: 9 }, (_, i) => ({ x: -5.2 + i * 1.3, z, w: 0.6, d: 2.4, color: 'rgba(232,224,204,.6)' }));
-const line = (x: number, z: number, w: number, d: number): Paint => ({ x, z, w, d, color: 'rgba(240,236,222,.7)' });
+
+/** The football field, long side across the map. Everything on it is to one scale: 56 m end to end instead of 110. */
+const FIELD = { x: 0, z: -102, goal: 23, end: 28, half: 12.5 };
+const gridiron = (): Paint[] => {
+  const { x, z, goal, end, half } = FIELD, yard = (goal * 2) / 100, out: Paint[] = [], chalk = (px: number, pz: number, w: number, d: number, a = 0.78): void => { out.push({ x: x + px, z: z + pz, w, d, color: `rgba(240,236,222,${a})` }); };
+  for (const s of [-1, 1]) {
+    out.push({ x: x + (s * (goal + end)) / 2, z, w: end - goal, d: half * 2, color: 'rgba(58,92,98,.62)' });
+    out.push({ x: x + (s * (goal + end)) / 2, z, w: 3, d: half * 2, color: 'rgba(240,236,222,.72)', text: 'HERONS' });
+    chalk(0, s * half, end * 2, 0.22); chalk(s * end, 0, 0.22, half * 2); chalk(s * goal, 0, 0.24, half * 2, 0.9);
+  }
+  for (let n = 5; n < 100; n += 5) chalk(n * yard - goal, 0, 0.11, half * 2, n % 10 ? 0.5 : 0.78);
+  for (let n = 1; n < 100; n++) if (n % 5) for (const row of [-half + 0.45, -2.6, 2.6, half - 0.45]) chalk(n * yard - goal, row, 0.06, 0.42, 0.55);
+  for (let n = 10; n < 100; n += 10) for (const s of [-1, 1]) out.push({ x: x + n * yard - goal, z: z + s * (half - 3.3), w: 3.4, d: 1.9, color: 'rgba(240,236,222,.78)', text: String(Math.min(n, 100 - n)).split('').join(' ') });
+  return out;
+};
 
 const props: Prop[] = [
   /* ---------- 1. the quiet street, z 118 to 57 ---------- */
@@ -98,9 +112,10 @@ const props: Prop[] = [
   // The equipment shed where everyone waits. Open to the south.
   wall(-9.5, -84.2, 9, 0.3, 2.6, 0xaab0b0), wall(-13.9, -81.6, 0.3, 5, 2.6, 0xaab0b0), wall(-5.1, -81.6, 0.3, 5, 2.6, 0xaab0b0), { kind: 'roof', x: -9.5, z: -82, w: 9.4, d: 4.9, h: 2.8, color: 0x8f9a94 },
   barrier(-1.4, -86.6, 2.6), barrier(3.4, -84.4, 2.6), barrier(9.8, -85.6, 2.6), barrierNS(-16.8, -87), barrier(-8.4, -88, 2.6), barrierNS(14.6, -83.4),
-  { kind: 'bleachers', x: 26.4, z: -84.4, w: 5, d: 9, h: 1.3 }, { kind: 'bleachers', x: -26.4, z: -101.4, w: 4.4, d: 9, h: 1.3 },
-  barrier(-12.6, -98.4, 2.6), barrier(16.8, -100, 2.6), barrier(-15, -110), barrier(12.4, -111.4), barrier(-3, -113.6), { kind: 'crate', x: 21.6, z: -94, w: 1.4, d: 1.4, h: 1 }, { kind: 'crate', x: -21.4, z: -92, w: 1.4, d: 1.4, h: 1 },
-  { kind: 'goal', x: 0, z: -117.2, w: 6, d: 1.6, h: 2.3 },
+  { kind: 'bleachers', x: 24.4, z: -84.8, w: 9, d: 3, h: 1.3, front: 'n' }, { kind: 'bleachers', x: -24.4, z: -84.8, w: 9, d: 3, h: 1.3, front: 'n' },
+  ...[-21.5, 0, 21.5].map((x): Prop => ({ kind: 'bleachers', x, z: -117.2, w: 10, d: 2.6, h: 1.3, front: 's' })),
+  barrier(-19.5, -99.4, 2.6), barrier(22, -101, 2.6), barrier(-15, -110), barrier(12.4, -111.4), barrier(-3, -113.6), { kind: 'crate', x: 21.6, z: -94, w: 1.4, d: 1.4, h: 1 }, { kind: 'crate', x: -21.4, z: -92, w: 1.4, d: 1.4, h: 1 },
+  ...[-1, 1].map((s): Prop => ({ kind: 'goal', x: s * FIELD.end, z: FIELD.z, w: 1.6, d: 4.8, h: 2.9 })),
 
   /* ---------- street furniture ---------- */
   palm(-6.9, 99), palm(6.9, 91), palm(-6.9, 79), palm(6.9, 70), palm(-6.9, 42.5), palm(6.9, 36), palm(-6.9, 17), palm(6.9, 8), palm(-6.9, -18.6), palm(6.9, -30), palm(6.9, -47), palm(-6.9, -64), palm(6.9, -73),
@@ -114,7 +129,7 @@ export const lastStop: Level = {
   roadIn: { x: 0, w: 14, length: 40 },
   playerSpawn: { x: -1.4, z: 110, yaw: north },
   caches: [{ x: -7.6, z: 8.6 }, { x: -7.5, z: -44 }, { x: -3.2, z: -82.2 }],
-  keepClear: [{ x: 4, z: -98, w: 5.6, d: 12, h: 0.5 }],
+  keepClear: [-7, 11].map((x) => ({ x: x - 3.2, z: -99, w: 13.4, d: 3.4, h: 0.5 })),
   slabs: [
     { x: 0, z: 20, w: 64, d: 280, kind: 'alley' },
     { x: 0, z: 43, w: 12, d: 234, kind: 'road' },
@@ -123,11 +138,11 @@ export const lastStop: Level = {
     { x: 14, z: 63.2, w: 10, d: 10.2, kind: 'floor' },
     { x: 20.4, z: 31, w: 22.4, d: 26, kind: 'dirt' }, { x: 12, z: 25.4, w: 6, d: 2.4, kind: 'walk' }, { x: 20, z: 32, w: 4, d: 4, kind: 'walk' },
     { x: -20.4, z: -42.6, w: 22.6, d: 16.6, kind: 'lot' },
-    { x: 0, z: -97.5, w: 64, d: 45, kind: 'grass' }, { x: -9.5, z: -81.6, w: 9, d: 5.2, kind: 'floor' }, { x: 0, z: -78, w: 6, d: 6, kind: 'dirt' },
+    { x: 0, z: -97.5, w: 64, d: 45, kind: 'grass' }, { x: FIELD.x, z: FIELD.z, w: FIELD.goal * 2, d: FIELD.half * 2, kind: 'grass', bands: 4.6 }, { x: -9.5, z: -81.6, w: 9, d: 5.2, kind: 'floor' }, { x: 0, z: -78, w: 6, d: 6, kind: 'dirt' },
   ],
   paint: [
     ...[58.8, 43, 2.2, -17.8, -49.6, -64.4].flatMap(crossing),
-    line(0, -88.5, 50, 0.14), line(0, -117.6, 50, 0.14), line(-25, -103, 0.14, 29.2), line(25, -103, 0.14, 29.2), line(0, -103, 50, 0.14),
+    ...gridiron(),
   ],
   streetLines: [{ x: 0, z0: 60, z1: 159 }, { x: 0, z0: 4, z1: 42 }, { x: 0, z0: -32, z1: -18 }, { x: 0, z0: -49, z1: -38 }, { x: 0, z0: -74, z1: -65 }],
   props,
@@ -162,9 +177,12 @@ export const places = {
     { at: { x: 6.6, z: -53.4 }, ahead: [{ x: -3, z: -46, yaw: 0 }, { x: -1.6, z: -57, yaw: 0 }, { x: 3.4, z: -62.8, yaw: 0 }], late: [{ x: -27.6, z: -57, yaw: 1.5 }, { x: -27.6, z: -54, yaw: 1.5 }] },
     { at: { x: -9.5, z: -80.8 }, ahead: [{ x: -3, z: -68, yaw: 0 }, { x: 2.6, z: -72.6, yaw: 0 }, { x: 3.4, z: -85.6, yaw: 0 }], late: [{ x: 27.6, z: -56, yaw: -1.5 }, { x: 27.6, z: -58.6, yaw: -1.5 }] },
   ] as { at: Vec2; ahead: Post[]; late: Post[] }[],
-  /** Beat 6: where they walk onto the field, and where the helicopter sets down. */
+  /** Beat 6: where they walk onto the field, and where the two helicopters set down, nose to tail. */
   entries: [{ x: -30.4, z: -90.4 }, { x: 30.4, z: -90.4 }, { x: -10, z: -118.6 }, { x: 10, z: -118.6 }] as Vec2[],
-  pad: { x: 4, z: -98, yaw: Math.PI / 2 } as Post,
+  pads: [{ x: -7, z: -99, yaw: Math.PI / 2 }, { x: 11, z: -99, yaw: Math.PI / 2 }] as Post[],
+  landing: { x: 0.5, z: -97 } as Vec2,
+  /** What to look at while they fly off. */
+  farewell: { x: 2.5, z: -102 } as Vec2,
   /** Where each checkpoint puts the squad down. */
   resume: { walk: { x: 0, z: 1, yaw: north }, bus: { x: 0, z: 19, yaw: north }, field: { x: -2, z: -81, yaw: north } } as Record<'bus' | 'walk' | 'field', Post>,
 };

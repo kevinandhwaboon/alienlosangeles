@@ -14,7 +14,8 @@ export function levelBoxes(level: Level): Box[] {
       // Wire stops people, not bullets, and nobody can hide behind it.
       boxes.push({ ...p, h: 0.5 });
     } else if (p.kind === 'goal') {
-      for (const s of [-1, 1]) boxes.push({ x: p.x + (s * p.w) / 2, z: p.z, w: 0.12, d: 0.12, h: 0.5 });
+      // One padded post, set back from the end line.
+      boxes.push({ x: p.x + Math.sign(p.x) * p.w, z: p.z, w: 0.5, d: 0.5, h: 0.5 });
     } else if (p.kind === 'stall') {
       // Only the counter. The canopy is overhead.
       boxes.push({ ...p, h: 1 });

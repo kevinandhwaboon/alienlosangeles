@@ -3,7 +3,7 @@ import { clamp, lerp, lerpAngle, wrap, yawOf, type Vec2 } from '../core/math';
 import { STEP } from '../core/loop';
 import type { Tuning } from '../data';
 import type { Level } from '../levels/types';
-import type { Huey } from '../sim/lastStop';
+import type { Huey } from '../sim/huey';
 import type { Frag, Role, SimEvent, ThrowKind, Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { FRAG_MATERIAL, grenadeGeometry } from '../units/frag';
@@ -48,9 +48,12 @@ export class GameView {
   readonly level: LevelView;
   readonly waders = new WaderBatch(48);
   readonly civilians = new CivilianBatch();
-  private readonly heli = new HueyView();
-  /** The helicopter, when the level has one. */
-  huey: Huey | null = null;
+  private readonly helis = [new HueyView(), new HueyView()];
+  /** The helicopters, when the level has any. */
+  hueys: readonly Huey[] = [];
+  /** What to watch once the player has climbed into one. */
+  farewell: Vec2 = { x: 0, z: 0 };
+  private readonly eye = { x: 0, z: 0 };
   readonly humvee = new HumveeView();
   /** The vehicle that brings the squad in, when there is one. */
   ride: Ride | null = null;
@@ -99,15 +102,15 @@ export class GameView {
     const dot = new T.Mesh(flat(new T.CircleGeometry(0.06, 12)), ring.material);
     this.marker.add(ring, dot);
     this.marker.renderOrder = ring.renderOrder = dot.renderOrder = 6;
-    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, this.heli.root, this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
+    this.stage.scene.add(this.level.root, this.waders.root, this.civilians.root, ...this.helis.map((o) => o.root), this.humvee.root, this.effects.root, ...Object.values(this.grenades), this.arc.mesh, this.smoke.mesh, this.bolts, this.marker, this.cone.mesh, this.rings.mesh, this.shadows.mesh);
   }
 
   /**
    * Draws one of everything, seen or not, so the graphics card has all it needs before play.
    * Left to the first time something appears, that work freezes the game for a moment.
    */
-  warm(helicopter = false): void {
-    if (helicopter) this.heli.prepare();
+  warm(helicopters = false): void {
+    if (helicopters) for (const o of this.helis) o.prepare();
     this.shadows.prepare([...this.waders.casters, ...this.civilians.casters]);
     const { scene } = this.stage, back: (() => void)[] = [];
     scene.traverse((o) => {
@@ -155,9 +158,12 @@ export class GameView {
   render(world: World, s: ViewState, dt: number, alpha: number, simDt: number, snap = false): void {
     this.heading = s.heading;
     const p = world.player, at = (u: Unit) => ({ x: lerp(u.px, u.x, alpha), z: lerp(u.pz, u.z, alpha) });
-    const riding = p !== null && p.riding !== null;
+    const riding = p !== null && p.riding !== null && this.ride !== null, leaving = p !== null && p.riding !== null && !riding;
+    // Aboard a helicopter, the camera drifts to where both can be seen leaving.
+    if (leaving) { const k = 1 - Math.exp(-1.2 * dt); this.eye.x += (this.farewell.x - this.eye.x) * k; this.eye.z += (this.farewell.z - this.eye.z) * k; }
+    else if (p) Object.assign(this.eye, at(p));
     // A passenger looks where the road goes.
-    this.rig.update(dt, p && at(p), riding ? { x: 0, z: -this.tuning.camera.rideLook } : s.look, s.focusAim && !riding, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null, riding);
+    this.rig.update(dt, p && this.eye, riding ? { x: 0, z: -this.tuning.camera.rideLook } : leaving ? { x: 0, z: 0 } : s.look, s.focusAim && !riding && !leaving, snap, p?.throwing && !p.throwing.released ? world.throwTarget(p).to : null, riding);
 
     const aliens: WaderPlacement[] = [], watched: Vec2[] = [];
     this.rings.begin();
@@ -166,7 +172,7 @@ export class GameView {
     for (const u of world.units) {
       const pos = at(u), yaw = lerpAngle(u.pyaw, u.yaw, alpha);
       if (u.kind === 'marine') { this.drawMarine(world, u, pos, yaw, dt, alpha); if (!u.riding) this.drawRing(u, pos); if (u.state !== 'dead') watched.push(pos); continue; }
-      if (u.kind === 'civilian') { this.civilians.add(u, pos, yaw, world.time, dt, this.shadows); if (u.state === 'active') { watched.push(pos); this.rings.add(pos.x, pos.z, 0.42, 0xffffff, u.health / u.maxHealth); } continue; }
+      if (u.kind === 'civilian') { this.civilians.add(u, pos, yaw, world.time, dt, this.shadows, u.riding ? lerp(u.riding.py, u.riding.y, alpha) : 0); if (u.state === 'active' && !u.riding) { watched.push(pos); this.rings.add(pos.x, pos.z, 0.42, 0xffffff, u.health / u.maxHealth); } continue; }
       let anim = this.anims.get(u.id);
       if (!anim) this.anims.set(u.id, (anim = WaderBatch.anim(u.id)));
       const b = u.brain, g = this.tuning.units.wader.gun, wait = (b?.state === 'pinned' ? g.pinnedInterval : g.interval) - g.warning;
@@ -183,7 +189,7 @@ export class GameView {
     this.waders.update(aliens, world.time - (1 - alpha) * STEP, simDt, this.stage.camera, this.shadows);
     this.civilians.end();
     this.shadows.end();
-    this.heli.update(this.huey, simDt, this.effects, this.rig);
+    this.helis.forEach((o, i) => o.update(this.hueys[i] ?? null, alpha, simDt, this.effects, this.rig));
     this.humvee.update(this.ride, alpha, simDt, this.effects, this.rig);
     if (simDt > 0) for (const s of this.smolder) if (Math.hypot(s.x - this.rig.focus.x, s.z - this.rig.focus.z) < 26) this.effects.smolder(s.x, s.z, simDt);
 
@@ -327,7 +333,12 @@ export class GameView {
         return;
       case 'tracer': {
         const u = world.byId(e.unit), m = u && this.marines.get(u.id);
-        if (!u || !m) return;
+        if (!u) return;
+        if (!m) {
+          if (!this.helis.some((o, i) => o.muzzle(this.hueys[i] ?? null, u.id, this.from))) return;
+          this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
+          return fx.tracer(this.from, this.to);
+        }
         (u.dragging === null ? m.flash : m.pistol).getWorldPosition(this.from);
         this.to.set(u.x + Math.sin(e.yaw) * e.distance, world.tuning.units.muzzleHeight, u.z + Math.cos(e.yaw) * e.distance);
         // At arm's length the muzzle is already past the target.

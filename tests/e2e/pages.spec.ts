@@ -313,8 +313,8 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
       s.step();
     }
   }`);
-  const huey = () => mission(page, (m) => m.run.huey.phase);
-  const stand = (z: number) => page.evaluate(`{ const p = mission.session.world.player; if (p) { p.x = p.px = 3; p.z = p.pz = ${z}; } }`);
+  const huey = () => mission(page, (m) => m.run.hueys[0].phase);
+  const stand = (x: number, z: number) => page.evaluate(`{ const p = mission.session.world.player; p.x = p.px = ${x}; p.z = p.pz = ${z}; }`);
   const drawn = async () => { const f = await mission(page, (m) => m.session.frames); await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(f + 1); };
   await ahead(170);
   expect(await huey()).toBe('in');
@@ -325,14 +325,22 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
   expect(seen.triangles).toBeLessThan(500_000);
   await ahead(12);
   expect(await huey()).toBe('down');
-  await stand(-94);
+  await stand(2, -95);
   await ahead(0.1);
   await page.keyboard.press('KeyE');
-  await ahead(12);
+  await ahead(20);
   expect(await mission(page, (m) => m.run.aboard)).toBe(10);
-  // The downwash pushes people off the spot, so walk back up to the door.
-  await stand(-95);
-  await ahead(8);
+  // The squad climbs in once the last civilian has sat down. The player goes last.
+  await ahead(12);
+  expect(await mission(page, (m) => m.run.objective)).toBe('Get aboard');
+  await stand(-7, -96.5);
+  await ahead(4);
+  await drawn();
+  await page.screenshot({ path: 'test-results/leaving.png' });
+  const full = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles }; });
+  expect(full.calls).toBeLessThan(300);
+  expect(full.triangles).toBeLessThan(500_000);
+  await ahead(4);
   expect(await mission(page, (m) => m.run.phase)).toBe('won');
   await expect(page.getByRole('heading', { name: 'Everyone made it out' })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: 'test-results/won.png' });
