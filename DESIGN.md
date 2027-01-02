@@ -309,7 +309,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 ### Extra Innings (after Last Stop)
 
-**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room that opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code.
+**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room that opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code. The team has its own mark, used wherever its name appears on a sign, a shirt or the grass: blue script with a baseball getting away to the left and its stripes behind it (`src/render/avoiders.ts`).
 
 **Story:** the alien commander for this part of the city has shut itself in the visitors' locker room.
 

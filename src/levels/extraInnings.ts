@@ -73,7 +73,7 @@ const diamond = (): Paint[] => {
   for (const [x, z] of [[LEG, HOME.z - LEG], [-LEG, HOME.z - LEG], [0, HOME.z - LEG * 2]] as const) out.push(disc(x, z, 2.7, clay));
   for (const s of [-1, 1]) { const c = along(s, 30); out.push(box(c.x, c.z, 58, 0.16, chalk, -s * Q)); out.push(box(s * 1.25, HOME.z, 0.12, 2.6, chalk), box(s * 2.55, HOME.z, 0.12, 2.6, chalk), box(s * 1.9, HOME.z - 1.3, 1.4, 0.12, chalk), box(s * 1.9, HOME.z + 1.3, 1.4, 0.12, chalk)); }
   for (const [x, z] of [[LEG, HOME.z - LEG], [-LEG, HOME.z - LEG], [0, HOME.z - LEG * 2]] as const) out.push(box(x, z, 0.75, 0.75, '#f6f2e6', Q));
-  out.push(box(0, HOME.z, 0.6, 0.6, '#f6f2e6', Q), { x: 0, z: -52, w: 17, d: 3.6, color: 'rgba(244,240,228,.5)', text: 'AVOIDERS' });
+  out.push(box(0, HOME.z, 0.6, 0.6, '#f6f2e6', Q), { x: 0, z: -52, w: 19, d: 5.7, color: 'rgba(244,240,228,.5)', text: 'AVOIDERS' });
   return out;
 };
 
@@ -178,7 +178,7 @@ export const extraInnings: Level = {
   ],
   paint: [
     ...[146, 133, 114.5, 107, 97].flatMap(stallLines),
-    { x: 0, z: 85, w: 12, d: 1.6, color: 'rgba(47,95,158,.55)', text: 'WELCOME TO AVOIDERS STADIUM' },
+    { x: 0, z: 86, w: 11.5, d: 3, color: 'rgba(47,95,158,.85)', text: 'WELCOME TO AVOIDERS' },
     { x: -9, z: 48.2, w: 9, d: 1.5, color: 'rgba(216,208,189,.5)', text: 'HALL OF NEAR MISSES' },
     { x: 9, z: 20, w: 7, d: 1.7, color: 'rgba(216,208,189,.35)', text: 'VISITORS' },
     ...diamond(),
