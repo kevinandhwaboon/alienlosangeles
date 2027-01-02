@@ -181,8 +181,10 @@ export const places = {
   entries: [{ x: -30.4, z: -90.4 }, { x: 30.4, z: -90.4 }, { x: -10, z: -118.6 }, { x: 10, z: -118.6 }] as Vec2[],
   pads: [{ x: -7, z: -99, yaw: Math.PI / 2 }, { x: 11, z: -99, yaw: Math.PI / 2 }] as Post[],
   landing: { x: 0.5, z: -97 } as Vec2,
+  /** What the camera leans toward as the hold begins: the smoke drifting off both spots. */
+  smoke: { x: 1, z: -94 } as Vec2,
   /** What to look at while they fly off. */
-  farewell: { x: 2.5, z: -102 } as Vec2,
+  farewell: { x: 2, z: -104 } as Vec2,
   /** Where each checkpoint puts the squad down. */
   resume: { walk: { x: 0, z: 1, yaw: north }, bus: { x: 0, z: 19, yaw: north }, field: { x: -2, z: -81, yaw: north } } as Record<'bus' | 'walk' | 'field', Post>,
 };

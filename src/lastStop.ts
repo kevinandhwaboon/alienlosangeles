@@ -64,13 +64,14 @@ try {
   session.onFrame = (dt) => {
     if (!run) return;
     session.ride = session.view.ride = run.ride;
+    session.view.signals = run.signals; session.view.glance = run.glance;
     const riding = session.world.player?.riding != null;
     if (session.hud.root.classList.toggle('riding', riding) !== wasRiding) { wasRiding = riding; if (!riding && run.phase === 'play') session.hud.remind(); }
     hud.update(run, dt);
     session.squadHud.mark(run.phase === 'play' ? run.target : null, run.beat === 'field' && run.target === places.landing ? 'Landing spot' : run.canCall ? 'Safe point' : 'Objective');
     session.seekAliens = run.phase === 'play' && run.beat !== 'field';
     session.notice = MissionHud.hint(run.canCall ? run.callPrompt : run.hint, session.input);
-    if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.liftSeconds + t.mission.huey.apart : t.mission.endSeconds)) return;
+    if (run.phase === 'play' || shown || run.since < (run.phase === 'won' ? t.mission.huey.out.seconds : t.mission.endSeconds)) return;
     shown = session.held = true;
     if (run.phase === 'won') writeSave(null);
     session.input.clearPresses();
