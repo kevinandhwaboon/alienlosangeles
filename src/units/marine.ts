@@ -98,6 +98,8 @@ export type MarineModel=ReturnType<typeof marine>;
 /** What the simulation tells the pose. Distances in metres, times in seconds. */
 export interface MarineAnim{
  down: boolean;
+ /** 0 flat on their back to 1 on their feet again, after a revive. */
+ rise: number;
  /** Weapon shouldered rather than at low ready. */
  aiming: boolean;
  /** 0 at the shoulder, 1 up at the eye, looking down the sights. */
@@ -156,6 +158,17 @@ const curve=(keys: [number,number][],t: number)=>{const[a,b,k]=keyed(keys,t);ret
 const SHOT=.6;
 const JAB: [number,T.Vector3][]=[[0,V(-.04,.44,.74)],[.2,V(-.27,.62,.2)],[.32,V(-.27,.6,.2)],[.46,V(-.06,.86,.5)],[.56,V(-.1,.95,.5)],[.66,V(-.06,.5,.74)],[.88,V(-.06,.49,.74)],[1,V(-.14,.66,.5)]];
 const HOLD: [number,T.Vector3][]=[[0,V(.16,.4,.74)],[.3,V(.16,.4,.74)],[.44,V(.02,.9,.5)],[.52,V(.26,.84,.42)],[.64,V(.2,.42,.74)],[1,V(.2,.42,.74)]];
+// Getting up: sit up off one hand, get a foot under, one knee on the ground, then stand off the other knee.
+const UPRIGHT: [number,number][]=[[0,-Q],[.3,0],[1,0]];
+const FOLD: [number,number][]=[[0,.1],[.3,-.22],[.46,.42],[.64,.5],[.82,.3],[1,.1]];
+const HIP_Y: [number,number][]=[[0,.2],[.3,.2],[.52,.5],[.64,.54],[.86,.82],[1,.86]];
+const HIP_Z: [number,number][]=[[0,-.07],[.3,-.05],[.52,.02],[1,0]];
+const FEET: [number,T.Vector3][][]=[[[0,V(-.19,.32,.55)],[.3,V(-.17,.145,.42)],[.42,V(-.2,.24,.1)],[.54,V(-.15,.17,-.36)],[.7,V(-.15,.17,-.34)],[.88,V(-.17,.145,-.16)],[1,V(-.18,.145,-.14)]],
+ [[0,V(.19,.2,.73)],[.3,V(.19,.145,.6)],[.44,V(.19,.15,.34)],[1,V(.18,.145,.16)]]];
+// The left hand, from the ground to the knee. The right one keeps the weapon.
+const PUSH: [number,T.Vector3][]=[[0,V(.3,.3,-.3)],[.16,V(.44,.07,-.3)],[.36,V(.4,.07,-.16)],[.5,V(.19,.56,.28)],[.74,V(.19,.62,.24)],[1,V(.19,.8,.2)]];
+const FLAT=new T.Quaternion().setFromEuler(new T.Euler(-Q,0,.25)),ROOT=new T.Matrix4(),UNBODY=new T.Matrix4();
+const path=(keys: [number,T.Vector3][],t: number)=>{const[p,q,k]=keyed(keys,t);return p.clone().lerp(q,k)};
 export function pose(m: MarineModel,t: number,a: MarineAnim){
  const{down}=a,speed=down?0:Math.min(1,Math.hypot(a.moveX,a.moveZ)),th=down?null:a.throwing,haul=!down&&a.dragging,carry=haul?1:th===null?0:Math.min(1,th/.4,(5-th)/.5),low=!a.aiming,run=a.sprinting;
  const ph=a.travel*(run?2.7:3.1)+m.ph,br=Math.sin(t*1.8+m.ph)*.006,kick=Math.max(0,1-a.sinceShot/Math.min(a.shotGap,.18)),re=Math.sin(Math.PI*a.reload);
@@ -169,7 +182,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  const sg=down||low||run||haul||sit>0?0:smooth(a.sight)*(1-carry)*(1-re);m.head.position.set(-.035*sg,.6-.025*sg,.035*sg);if(sg>0){m.up.rotation.x+=.07*sg;m.head.rotation.x+=(.08-m.up.rotation.x-m.head.rotation.x)*sg;m.head.rotation.z+=.2*sg}
  if(a.back>0&&!down&&th===null){const b=smooth(a.back);m.up.rotation.x+=(-.07+dip*.35-m.up.rotation.x)*b;m.up.rotation.y*=1-b;m.head.rotation.x+=(.02-dip*.2-m.head.rotation.x)*b;m.head.rotation.y+=(a.glance-m.head.rotation.y)*b;m.body.position.z+=.06*b}
  const aid=down||th!==null||haul?0:smooth(Math.min(1,a.aid)),shot=(a.aidDone-SHOT)/(1-SHOT),spin=t*6.5;
- m.roll.visible=aid>.6&&shot<.08;m.jab.visible=aid>.6&&shot>.24;m.wrap.visible=down&&a.bandaged>.06;
+ m.roll.visible=aid>.6&&shot<.08;m.jab.visible=aid>.6&&shot>.24;m.wrap.visible=a.bandaged>.06;
  if(aid>0){m.up.rotation.x+=(.58+(shot>0?.05*Math.sin(shot*9):.04*Math.sin(spin))-m.up.rotation.x)*aid;m.up.rotation.y+=(shot>0?0:.07*Math.sin(spin+.6))*aid-m.up.rotation.y*aid;m.head.rotation.x+=(.12-m.head.rotation.x)*aid;m.head.rotation.y*=1-aid;m.body.position.z+=Math.max(0,a.aidReach-.78)*aid}
  const bag=down||th!==null||haul||aid>.05?0:smooth(Math.min(1,a.bag)),bk=a.bagDone,stoop=bag*(1-smooth(Math.min(1,Math.max(0,(bk-.3)/.3)))+smooth(Math.min(1,Math.max(0,(bk-.85)/.15))));
  m.mag.visible=bag>.5&&!a.bagGrenade&&bk>.24&&bk<.8;
@@ -194,6 +207,13 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
  if(sit>0){m.w.g.position.lerp(V(-.03,.02,.36),sit);m.w.g.rotation.x+=(-1.42-m.w.g.rotation.x)*sit;m.w.g.rotation.y*=1-sit}
  // Magazine: gone once it drops, then back in the left hand on its way up. A shotgun takes its shells one by one instead.
  const r0=a.reload,tube=m.w.kind==='shotgun',fresh=smooth(Math.min(1,Math.max(0,(r0-.42)/.26)));m.w.mag.visible=r0<DROPPED||r0>.42;m.w.mag.position.copy(m.w.home);if(r0>.42&&fresh<1)m.w.mag.position.lerpVectors(BELT,m.w.home,fresh);
+ const rise=down?1:a.rise,rising=rise<1,stood=rising?smooth(Math.min(1,Math.max(0,(rise-.72)/.28))):1;
+ if(rising){const th0=curve(UPRIGHT,rise),hy=curve(HIP_Y,rise),hz=curve(HIP_Z,rise),mix=(from: number,to: number)=>from+(to-from)*stood;
+  m.body.rotation.x=th0;m.body.position.set(0,mix(hy-.92*Math.cos(th0),m.body.position.y),mix(hz-.92*Math.sin(th0),m.body.position.z));
+  m.up.rotation.x=mix(curve(FOLD,rise),m.up.rotation.x);m.up.rotation.y*=stood;m.head.rotation.x=mix(.1-.25*Math.min(1,rise*3),m.head.rotation.x);m.head.rotation.y=mix(.5*Math.max(0,1-rise*3),m.head.rotation.y);
+  // The weapon comes off the ground with them.
+  const g=smooth(Math.min(1,Math.max(0,(rise-.12)/.5)));m.w.g.position.lerp(V(-.55,.1,-.14),1-g);m.w.g.quaternion.slerp(FLAT,1-g);
+  m.body.updateMatrix();m.up.updateMatrix();UNBODY.copy(m.body.matrix).invert();ROOT.multiplyMatrices(m.body.matrix,m.up.matrix).invert()}
  m.w.g.updateMatrix();
  for(const r of m.arms){const sh=V(r.s*.25*m.big,.45,0);let tg: T.Vector3;
   if(down)tg=V(r.s*(r.s>0?.17:.62),r.s>0?.25:.12,r.s>0?.24:-.08);else tg=V(0,r.s<0?-.02:-.005-re*.12,r.s<0?-.01:m.w.fore-re*.12);if(!down){if(r.s>0&&r0>0){const well=m.w.home.clone().add(V(.01,-.07,0)),rest=V(0,-.005,m.w.fore);if(tube){const c=.5-.5*Math.cos(r0*Math.PI*2*5);tg.copy(BELT).lerp(V(0,-.01,.16),c);if(r0<.1)tg.lerpVectors(rest,tg,r0/.1);if(r0>.9)tg.lerp(rest,(r0-.9)/.1)}else{const[p,q,k]=keyed([[0,rest],[.14,well],[.2,well],[.38,BELT],[.42,BELT],[.68,well],[.75,well],[.9,rest],[1,rest]],r0);tg=p.clone().lerp(q,k)}}tg.applyMatrix4(m.w.g.matrix)}
@@ -204,6 +224,7 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
    // Each magazine goes into the next pouch along the rack, each grenade into one higher up.
    const slot=a.bagGrenade?V(a.bagCount%2?.14:-.1,.41,.2):V(-.135+.09*(a.bagCount%4),.27,.19),hand=r.s<0?keyed([[0,slot],[.25,crate],[.55,slot.clone().add(V(0,.17,.05))],[.78,slot],[1,slot]],bk):keyed([[0,V(.1,.3,.34)],[.25,V(.16,.16,.34)],[.5,slot.clone().add(V(.08,.03,.04))],[.85,slot.clone().add(V(.06,.02,.02))],[1,V(.1,.3,.34)]],bk);
    tg.lerp(hand[0].clone().lerp(hand[1],hand[2]),bag)}
+  if(rising){if(r.s>0){const hand=path(PUSH,rise).applyMatrix4(ROOT),lift=smooth(Math.min(1,rise/.14));tg.lerp(V(.17,.25,.24).lerp(hand,lift),1-stood)}else tg.lerp(V(-.62,.12,-.08),1-smooth(Math.min(1,rise/.22)))}
   if(haul)tg=r.s<0?V(-.1,.4+br,.54-kick*.05):V(.3,-.22,-.34);
   const[e,h]=ik(sh,tg,UA,FA,toss&&r.s<0?V(-.9,th!>2.3?.15:-.6,-.5):V(r.s*.75,-1,-.25));span(r.a,sh,e);span(r.b,e,h);r.h.position.copy(h);r.h.quaternion.copy(m.w.g.quaternion).slerp(LEVEL,Math.max(aid,bag))}
  for(const l of m.legs){const hp=V(l.s*.1,.92,0);let ft: T.Vector3,tilt=0;
@@ -213,4 +234,5 @@ export function pose(m: MarineModel,t: number,a: MarineAnim){
    if(sit>0)ft.lerp(V(l.s*.15,.145-br+dip,.42),sit);
    // Weight on the back foot in the coil, then a step through with the front one.
    if(th!==null){const st=curve(STEP_,th)*(1-speed);ft.z+=l.s*st;ft.x+=l.s*st*.15}}
+  if(rising)ft.lerp(path(FEET[l.s<0?0:1]!,rise).applyMatrix4(UNBODY),1-stood);
   const[kn,an]=ik(hp,ft,TH,SH,V(l.s*.2,0,1));span(l.a,hp,kn);span(l.b,kn,an);l.f.position.copy(an);l.f.rotation.set(tilt,l.s*.18,0)}}

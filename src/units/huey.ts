@@ -46,7 +46,7 @@ let figure: { parts: [T.Material, T.BufferGeometry][]; muzzle: T.Vector3 } | nul
 function doorGunner() {
   if (!figure) {
     const m = marine('gunner'), sets = new Map<T.Material, T.BufferGeometry[]>(), bare: T.Object3D[] = [m.w.flash, m.ring, m.pistol, m.frag, m.roll, m.jab, m.wrap, m.mag];
-    pose(m, 0, { down: false, aiming: true, sight: 0, sprinting: false, tuckUp: 0, tuckDown: 0, bag: 0, bagDone: 0, bagCount: 0, bagGrenade: false, aid: 0, aidDone: 0, aidReach: 1, bandaged: 0, back: 0, glance: 0, crouch: 0.95, sit: 0, moveX: 0, moveZ: 0, travel: 0, sinceShot: 9, shotGap: 1, shots: 0, reload: 0, throwing: null, dragging: false, stunned: 0 });
+    pose(m, 0, { down: false, rise: 1, aiming: true, sight: 0, sprinting: false, tuckUp: 0, tuckDown: 0, bag: 0, bagDone: 0, bagCount: 0, bagGrenade: false, aid: 0, aidDone: 0, aidReach: 1, bandaged: 0, back: 0, glance: 0, crouch: 0.95, sit: 0, moveX: 0, moveZ: 0, travel: 0, sinceShot: 9, shotGap: 1, shots: 0, reload: 0, throwing: null, dragging: false, stunned: 0 });
     m.root.updateMatrixWorld(true);
     const skip = (o: T.Object3D | null): boolean => o !== null && (bare.includes(o) || skip(o.parent));
     m.root.traverse((o) => {

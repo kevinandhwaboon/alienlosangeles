@@ -95,6 +95,8 @@ export interface Unit {
   state: 'active' | 'down' | 'dead';
   /** Seconds spent in the current state. */
   stateTime: number;
+  /** Seconds left of getting back up after a revive. Nothing else can be done meanwhile. */
+  rising: number;
   sinceDamage: number;
   frozen: boolean;
   aiming: boolean;
