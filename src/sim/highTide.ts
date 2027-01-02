@@ -592,7 +592,8 @@ export class HighTide extends Story {
     const left = w.squad.filter((u) => u.state === 'active' && !u.riding), down = w.squad.find((u) => u.state === 'down');
     const door = tr.doorway(tr.nearest(p));
     this.aim(left.length || down ? 'Bring your squad to the train' : 'Get on the train', door);
-    if (!p.riding && !this.near(door, t.squadWithin)) return;
+    w.muster = p.riding !== null || this.near(door, t.squadWithin);
+    if (!w.muster) return;
     // With nobody shooting, the wounded are helped aboard.
     if (!this.foes.length || this.time > 20) this.gather();
     const reach = t.boardWithin * Math.max(1, this.time / 3), next = tr.ready && left.sort((a, b) => dist(a, door) - dist(b, door)).find((u) => dist(u, tr.doorway(tr.nearest(u))) < reach);

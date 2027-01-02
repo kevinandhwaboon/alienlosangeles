@@ -2,7 +2,7 @@
   "bleedSeconds": 45, "corpsmanSeconds": 4, "marineSeconds": 8, "reviveRange": 1.5, "kneelAt": 0.78, "kneelSpeed": 2.2, "reviveHealth": 60, "riseSeconds": 1.3, "reviveDecay": 0.5,
   "damageScale": 0.45, "boltScale": 0.45, "walkSpeed": 4.3, "runSpeed": 6.4, "acceleration": 30, "turnDegPerSecond": 600,
   "holdRadius": 6, "focusSeconds": 6, "focusPick": 5,
-  "sight": 24, "watchSpread": 0.35, "watchSweep": 0.45, "watchPace": 0.55, "fireWithinDeg": 4, "reactSeconds": 0.35, "thinkSeconds": 0.4, "coverSearch": 4.5, "leash": 2.2, "runOver": 3, "laneWidth": 1, "fragMargin": 1.2, "stuckSeconds": 3, "barkGap": 2.5, "flankAfter": 6, "flankNear": 4, "flankFar": 7, "flankRange": 30, "flashCluster": 2, "flashSpread": 3.5, "flashNear": 7, "flashFar": 15, "flashCooldown": 9,
+  "sight": 24, "watchSpread": 0.35, "watchSweep": 0.45, "watchPace": 0.55, "fireWithinDeg": 4, "reactSeconds": 0.35, "thinkSeconds": 0.4, "coverSearch": 4.5, "coverWithin": 9, "spacing": 8, "apart": 3.5, "apartLeast": 2.2, "past": 2, "holdSpread": 4.5, "edge": 0.85, "inside": 0.7, "viewSeconds": 1.5, "lead": 1, "blindAfter": 4, "leash": 2.2, "runOver": 3, "laneWidth": 1, "fragMargin": 1.2, "stuckSeconds": 3, "barkGap": 2.5, "flankAfter": 6, "flankNear": 4, "flankFar": 7, "flankRange": 30, "flashCluster": 2, "flashSpread": 3.5, "flashNear": 7, "flashFar": 15, "flashCooldown": 9,
   "dragSpeed": 0.45, "dragFromStick": 0.4, "dragReach": 0.95, "catchUpOver": 25, "catchUpAfter": 1.5,
   "team": ["corpsman", "gunner", "rifleman"],
   "abilities": {
@@ -11,9 +11,10 @@
     "rifleman": { "name": "Rocket", "uses": 2, "cooldown": 3, "seconds": 0, "width": 0, "minRange": 7, "maxRange": 32, "aimSeconds": 0.6 },
     "corpsman": { "name": "Smoke", "uses": 3, "cooldown": 1, "seconds": 0, "width": 0, "minRange": 0, "maxRange": 60, "aimSeconds": 0 }
   },
-  "resupplyBelow": 0.2, "resupplyWithin": 45, "crateSafe": 9, "crateStand": 1.3, "crateRetry": 3, "shareWithin": 4, "shareAbove": 0.5,
+  "resupplyBelow": 0.2, "resupplyWithin": 45, "crateSafe": 9, "crateStand": 1.3, "crateRetry": 3, "shareWithin": 9, "shareAbove": 0.5,
   "abilityMove": 7, "abilityTimeout": 5, "dangerMargin": 0.8,
   "wedge": [{ "x": 0, "z": -3.4 }, { "x": 1.7, "z": -1.7 }, { "x": -1.7, "z": -1.7 }],
+  "spread": [{ "x": 0, "z": -10.2 }, { "x": 8.5, "z": -1.5 }, { "x": -8.5, "z": -1.5 }],
   "roles": {
     "breacher": { "name": "Breacher", "weapon": "shotgun", "burst": 1, "pause": 0.5 },
     "corpsman": { "name": "Corpsman", "weapon": "carbine", "burst": 4, "pause": 1.5 },

@@ -396,7 +396,7 @@ export class LastStop extends Story {
       const bird = this.nearest(p);
       if (!this.near(bird, h.squadWithin)) return this.aim('Bring your squad to the helicopters', bird.door);
       this.stage = 2; this.time = 0;
-      w.orders.type = 'follow';
+      w.orders.type = 'follow'; w.muster = true;
       this.split(w.squad.filter((u) => u.state !== 'dead'));
       this.say('Pilot', 'Civilians are in. Marines, get on!');
     }

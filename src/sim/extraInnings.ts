@@ -336,7 +336,7 @@ export class ExtraInnings extends Story {
       if (behind) return this.aim('Nobody stays behind. Bring your wounded to the helicopter', behind);
       if (!this.near(bird, h.squadWithin)) return this.aim('Get to the helicopter', bird.door);
       this.stage = 1; this.boarding = 0;
-      w.orders.type = 'follow'; w.orders.at = null;
+      w.orders.type = 'follow'; w.orders.at = null; w.muster = true;
       this.say(PILOT, 'Skids are down. Marines, get on!');
     }
     this.boarding += STEP;

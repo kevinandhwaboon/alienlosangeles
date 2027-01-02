@@ -1,6 +1,6 @@
 {
   "roster": ["breacher", "rifleman", "corpsman"],
-  "squadPower": 1.3, "patchTo": 80, "tempo": 0.9, "shooters": 2,
+  "squadPower": 1.6, "patchTo": 80, "tempo": 0.9, "shooters": 2,
   "look": { "within": 11, "inside": 0.6 },
   "lateBelow": 1, "lateAfter": 26, "hintSeconds": 9,
   "beacon": { "seconds": 4.5, "reach": 2.1, "stand": 1.14, "fuse": 9, "warnWithin": 9.5, "glanceSeconds": 4 },

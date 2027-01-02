@@ -7,6 +7,7 @@ import { arena } from '../../src/levels/arena';
 import { levelBoxes } from '../../src/levels/collide';
 import { Survival } from '../../src/sim/survival';
 import { idleCommand, type MateRole, type PlayerCommand, type SimEvent } from '../../src/sim/types';
+import { toEdge, viewCentre } from '../../src/sim/view';
 import { World } from '../../src/sim/world';
 
 const make = (level = false, seed = 1) => {
@@ -116,13 +117,54 @@ describe('orders', () => {
     w.spawnSquad(p, Math.PI);
     run(w, 5, { moveZ: -1 });
     run(w, 3);
-    expect(far()).toBeLessThan(7);
+    expect(far()).toBeLessThan(16);
     w.step({ ...idleCommand(), order: { type: 'hold', at: { x: 0, z: 12 } } });
     run(w, 6, { moveZ: -1 });
     expect(w.squad.every((u) => dist(u, { x: 0, z: 12 }) <= w.tuning.squad.holdRadius)).toBe(true);
     w.step({ ...idleCommand(), order: { type: 'follow' } });
     run(w, 8);
-    expect(far()).toBeLessThan(7);
+    expect(far()).toBeLessThan(16);
+  });
+  it('spreads out into cover, stays there, and moves up only when about to leave the screen', () => {
+    const { w } = make(true), p = w.spawnPlayer(0, 8, Math.PI, 'rifle'), c = w.tuning.camera;
+    w.spawnSquad(p, Math.PI);
+    const places = () => w.squad.map((u) => ({ x: u.x, z: u.z })), walk = { moveZ: -1, aim: { x: 0, z: -40 } }, look = { aim: { x: 0, z: -40 } };
+    run(w, 6, look);
+    for (const u of w.squad) for (const o of [p, ...w.squad]) if (o !== u) expect(dist(u, o)).toBeGreaterThan(2);
+    expect(w.squad.filter((u) => u.mate!.cover).length).toBeGreaterThanOrEqual(2);
+    // A small step moves nobody, and neither does a look around.
+    const before = places();
+    run(w, 0.15, walk);
+    run(w, 2, look);
+    run(w, 0.3, { aim: { x: 0, z: 40 } });
+    run(w, 1, look);
+    w.squad.forEach((u, i) => expect(dist(u, before[i]!)).toBeLessThan(0.5));
+    run(w, 3, walk);
+    run(w, 5, look);
+    for (const [i, u] of w.squad.entries()) { expect(dist(u, before[i]!)).toBeGreaterThan(2); expect(toEdge(c, viewCentre(c, p), u)).toBeLessThan(0.95); }
+  });
+  it('shifts to the other side of cover when an alien comes at it from behind', () => {
+    const w = new World({ boxes: [{ x: 7, z: 0, w: 2.4, d: 0.6, h: 0.9 }], tuning: createTuning(), seed: 1 }), ai = new WaderAI(w);
+    new SquadAI(w); ai.frozen = true;
+    w.spawnPlayer(0, 0, Math.PI, 'rifle');
+    const m = w.spawnMate('corpsman', 3, 1, Math.PI), look = { aim: { x: 0, z: -40 } };
+    const foe = (z: number) => { const e = w.spawn('wader', 7, z, 0); e.health = e.maxHealth = 1e6; return e; };
+    const a = foe(-11);
+    run(w, 4, look);
+    expect([m.z > 0.3, w.shieldedAt(m, m.radius, a.x, a.z) < Infinity]).toEqual([true, true]);
+    w.hurt(a, 1e7);
+    const b = foe(11);
+    run(w, 4, look);
+    expect([m.z < -0.3, w.shieldedAt(m, m.radius, b.x, b.z) < Infinity]).toEqual([true, true]);
+  });
+  it('closes up when it is time to climb aboard', () => {
+    const { w } = make(), p = w.spawnPlayer(0, 0, Math.PI, 'rifle'), far = () => Math.max(...w.squad.map((u) => dist(u, p)));
+    w.spawnSquad(p, Math.PI);
+    run(w, 5);
+    expect(far()).toBeGreaterThan(6);
+    w.muster = true;
+    run(w, 5);
+    expect(far()).toBeLessThan(5);
   });
   it('focus fire puts every gun with a view on one alien, then ends', () => {
     const { w, ai } = make(), p = w.spawnPlayer(0, 0, Math.PI, 'rifle');

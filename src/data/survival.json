@@ -1,4 +1,5 @@
 {
+  "squadPower": 1.25,
   "firstBreak": 6, "breakSeconds": 15,
   "count": 4, "countPerWave": 2, "countGrowth": 0.15,
   "alive": 4, "alivePerWave": 0.75, "aliveMax": 10,

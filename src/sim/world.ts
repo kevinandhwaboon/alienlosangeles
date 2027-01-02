@@ -35,6 +35,8 @@ export class World {
   readonly seen = new Set<string>();
   /** A door the squad is working on. */
   breach: Breach | null = null;
+  /** The squad closes up on the player, to climb aboard something. Otherwise it spreads out. */
+  muster = false;
   /** Told whenever a doorway shuts or opens, so nobody plans a way through a shut one. */
   readonly onGate: ((b: Box, shut: boolean) => void)[] = [];
   /** Told the moment a door gives way, before anything behind it is hurt or blinded. */
