@@ -1,23 +1,34 @@
 import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import url from '../assets/huey.glb?url';
 import { lerp, lerpAngle } from '../core/math';
 import type { Huey } from '../sim/huey';
 import { huey } from '../units/huey';
 import type { CameraRig } from './cameraRig';
 import type { Effects } from './effects';
 
-/** Draws one helicopter, its blades, its door gunners and the dust it kicks up. Built the first time it flies. */
+let model: Promise<T.Object3D> | null = null;
+/** Fetched once for both. Asking again after a failure tries again. */
+const fetched = () => (model ??= new GLTFLoader().loadAsync(url).then((g) => g.scene, (e) => { model = null; throw e; }));
+
+/** Draws one helicopter, its blades, its door gunners and the dust it kicks up. */
 export class HueyView {
   readonly root = new T.Group();
   private model: ReturnType<typeof huey> | null = null;
 
-  /** Builds it ahead of time, so nobody waits when it arrives. */
-  prepare(): void { if (!this.model) { this.root.add((this.model = huey()).root); this.root.rotation.order = 'YXZ'; } }
+  /** Has to be done before one arrives. Until then there is nothing to see, but the mission plays on. */
+  async load(): Promise<void> {
+    const made = huey(await fetched());
+    if (this.model) return;
+    this.model = made;
+    this.root.rotation.order = 'YXZ';
+    this.root.add(made.root);
+  }
 
   update(h: Huey | null, alpha: number, dt: number, fx: Effects, rig: CameraRig): void {
-    this.root.visible = h !== null && h.phase !== 'away';
-    if (!h || !this.root.visible) return;
-    this.prepare();
-    const { root } = this, { main, tail, gunners } = this.model!, x = lerp(h.px, h.x, alpha), z = lerp(h.pz, h.z, alpha), yaw = lerpAngle(h.pyaw, h.yaw, alpha);
+    this.root.visible = h !== null && h.phase !== 'away' && this.model !== null;
+    if (!h || !this.model || !this.root.visible) return;
+    const { root } = this, { main, tail, gunners } = this.model, x = lerp(h.px, h.x, alpha), z = lerp(h.pz, h.z, alpha), yaw = lerpAngle(h.pyaw, h.yaw, alpha);
     if (dt > 0) {
       // It leans the way it is going.
       const along = ((h.x - h.px) * Math.sin(h.yaw) + (h.z - h.pz) * Math.cos(h.yaw)) * 60, pitch = h.phase === 'down' ? 0 : Math.max(-0.22, Math.min(0.22, along * 0.016));

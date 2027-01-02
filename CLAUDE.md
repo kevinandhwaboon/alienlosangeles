@@ -9,6 +9,7 @@ A browser squad shooter. `DESIGN.md` is the source of truth: "must" is a require
 - `npm run e2e`: builds, then opens every page in Chromium (Playwright)
 - `npm run build`: type check and production build into `dist/`
 - `python art/humvee.py`: rebuilds the Humvee model (needs `pip install bpy pillow`, about a minute). Change the script, not the `.glb`
+- `python art/huey.py`: rebuilds the helicopter the same way
 - `python art/gunshots.py <library>`: rebuilds the gun sounds from public recordings. The script says how to fetch them. Change the script, not the `.ogg` files
 
 A push to `main` runs all of it and deploys to GitHub Pages.
