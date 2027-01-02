@@ -36,7 +36,10 @@ try {
     restart.hidden = !run.save;
   };
   // The drive in needs the vehicle. If it cannot be fetched, the mission starts on foot.
-  const humvee = session.view.humvee.load().then(() => { session.view.warm(true); return true; }, (e) => { console.warn('The Humvee could not be loaded', e); return false; });
+  const helicopters = session.view.loadHelicopters().catch((e) => console.warn('The helicopters could not be loaded', e));
+  const humvee = session.view.humvee.load().then(() => true, (e) => { console.warn('The Humvee could not be loaded', e); return false; });
+  // Once both are here, everything is made ready for the graphics card, while the briefing still covers the street.
+  void Promise.all([humvee, helicopters]).then(() => session.view.warm());
   const drive = async (l: Loadout) => {
     const ready = await Promise.race([humvee, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]);
     begin({ ...l, onFoot: !ready });
