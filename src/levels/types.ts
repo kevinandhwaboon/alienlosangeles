@@ -13,7 +13,8 @@ export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate
   // The base.
   | 'hesco' | 'tent' | 'lights'
   // The ballpark. A mass is solid wall between rooms, and a block is solid ground that something else draws.
-  | 'mass' | 'block' | 'facade' | 'turnstile' | 'kiosk' | 'case' | 'lockers' | 'pillar' | 'stands' | 'board' | 'pavilion' | 'outwall' | 'poster' | 'banner' | 'beacon' | 'desk' | 'settle' | 'railing' | 'table' | 'pitcher';
+  | 'mass' | 'block' | 'facade' | 'turnstile' | 'kiosk' | 'case' | 'lockers' | 'pillar' | 'stands' | 'board' | 'pavilion' | 'outwall' | 'poster' | 'banner' | 'beacon' | 'desk' | 'settle' | 'railing' | 'table' | 'pitcher'
+  | 'dugout' | 'seating' | 'netting' | 'shower' | 'tilewall';
 
 export interface Prop extends Box {
   kind: PropKind;

@@ -19,13 +19,14 @@ export interface Save extends SquadSave { at: Checkpoint }
 type Room = keyof typeof places.rooms;
 type Hall = 'concourse' | 'hall' | 'tunnel';
 const COMMAND = 'Command', PILOT = 'Pilot';
+const HALLS = { concourse: 1, hall: 1, tunnel: 1 };
 const ROOMS: Room[] = ['office', 'cage', 'locker'];
 /** Where a checkpoint picks the story up, which rooms have been seen by then and which doors stand open. */
 const RESUME: Record<Checkpoint, { beat: Beat; seen: string[]; doors: number }> = {
   concourse: { beat: 'concourse', seen: [], doors: 0 },
   hall: { beat: 'hall', seen: ['concourse', 'office'], doors: 1 },
   tunnel: { beat: 'tunnel', seen: ['concourse', 'office', 'hall', 'cage'], doors: 2 },
-  field: { beat: 'dugout', seen: ['concourse', 'office', 'hall', 'cage', 'tunnel', 'locker'], doors: 4 },
+  field: { beat: 'dugout', seen: ['concourse', 'office', 'hall', 'cage', 'tunnel', 'locker', 'shower'], doors: 4 },
 };
 
 /** Mission 3: in through the gates, three doors, the commander, and out over centre field. No idea of the screen. */
@@ -126,6 +127,7 @@ export class ExtraInnings extends Story {
       const seen = near.some((u) => (Math.abs(u.x - z.x) < z.w / 2 + t.inside && Math.abs(u.z - z.z) < z.d / 2 + t.inside) || (u === w.player && z.from.some((f) => dist(u, f) < t.within && w.clear(u, f))));
       if (!seen) continue;
       w.seen.add(z.id);
+      if (!(z.id in HALLS)) continue;
       const id = z.id as Hall;
       this.halls[id] = { units: this.place(places[id].first, false), time: 0, late: false };
     }
@@ -262,7 +264,10 @@ export class ExtraInnings extends Story {
       this.hint = null;
       this.aim(id === 'locker' ? 'Kill the commander' : 'Clear the room', d);
     }
-    if (id === 'locker') { if (this.commander?.state === 'active') this.target = this.commander; else this.aim('Clear the room', this.rooms.locker?.find((u) => u.state === 'active') ?? d); }
+    if (id === 'locker') { if (this.commander?.state === 'active') this.target = this.commander; else this.aim('Clear the room', d); }
+    // The last one may have gone to ground in a corner.
+    const left = this.rooms[id]!.filter((u) => u.state === 'active');
+    if (left.length === 1) this.target = left[0]!;
     if (!this.roomClear(id)) return;
     this.patch();
     if (id === 'office') { this.begin('hall'); this.checkpoint('hall'); }

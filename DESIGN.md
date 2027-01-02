@@ -311,7 +311,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 
 ### Extra Innings (after Last Stop)
 
-**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room that opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code. The team has its own mark, used wherever its name appears on a sign, a shirt or the grass: blue script with a baseball getting away to the left and its stripes behind it (`src/render/avoiders.ts`).
+**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room with its showers, which opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Both dugouts and the low seats run parallel to the foul lines, with on-deck circles between them and the plate and the team's mark on the grass behind it. Nets part the lanes of the batting cage. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code. The team has its own mark, used wherever its name appears on a sign, a shirt or the grass: blue script with a baseball getting away to the left and its stripes behind it (`src/render/avoiders.ts`).
 
 **Story:** the alien commander for this part of the city has shut itself in the visitors' locker room.
 
@@ -334,7 +334,7 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - **Kick:** nothing to set up, but the door may hold for one or two tries.
 - **Sledgehammer:** always opens on the second blow. The room hears the first.
 - The squad stacks up on both sides and waits. The player says go, and a count of three starts. The player throws the flashbang: let go as the door opens and it lands a few metres inside, let go early and it bounces off the door.
-- What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts.
+- What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts. The showers stay dark until someone looks in, and a guard may be waiting there. Once one alien is left in a room, the marker points to it.
 - Without the breacher, the others can only kick.
 
 **As built.** Its own page at `/extra-innings/`. The squad for a mission is the `roster` in its data file. The squad does 1.6 times its usual damage and the corpsman brings everyone back to 80 health between fights. Every group has one more alien than first built, at the owner's request: four or five behind each door, three or four to a wave during the hold. The commander has more health, is harder to stun and has its health shown at the top. Setting the C4 takes 4.5 s of holding Interact, and the squad runs for second base by itself once it is live.
