@@ -7,7 +7,7 @@ import type { MateRole, OrderRequest, PlayerCommand, ThrowKind, Unit } from '../
 import type { World } from '../sim/world';
 
 /** Specialists round the wheel, clockwise from the top. */
-export const WHEEL: MateRole[] = ['gunner', 'grenadier', 'marksman', 'rifleman', 'corpsman'];
+export const WHEEL: MateRole[] = ['gunner', 'rifleman', 'corpsman'];
 
 /** Turns device input into the player's intent. Mouse and stick end up as the same aimed point. */
 export class PlayerControl {
@@ -196,7 +196,7 @@ export class PlayerControl {
     return {
       moveX: still ? 0 : i.move.x, moveZ: still ? 0 : i.move.y, aim: { x: this.aim.x, z: this.aim.z },
       fire, focus: i.isHeld('focus'), sprint: i.isHeld('sprint'),
-      reload: i.take('reload'), hold, putAway, interact: i.take('interact'), crouch: this.crouch, tend: i.isHeld('interact'), order, ability,
+      reload: i.take('reload'), hold, putAway, interact: i.take('interact'), crouch: this.crouch, point: i.isHeld('focus') || (i.device === 'gamepad' && i.aim.mag > 0.3), tend: i.isHeld('interact'), order, ability,
     };
   }
 }

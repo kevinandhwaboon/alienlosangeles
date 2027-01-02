@@ -8,7 +8,7 @@
     "radius": 0.45, "height": 2.3, "health": 100, "removeBodyAfter": 20,
     "armor": { "rightEdgeDeg": 60, "leftEdgeDeg": 120, "rearEdgeDeg": 120, "front": 0.35, "flank": 1, "core": 2 },
     "walkSpeed": 2.2, "rushSpeed": 3.8, "acceleration": 14, "turnDegPerSecond": 120, "pinnedTurnDegPerSecond": 40,
-    "gun": { "damage": 35, "speed": 18, "interval": 1.05, "warning": 0.6, "spreadDeg": 3.5, "pinnedInterval": 1.7, "maxLead": 1, "range": 24, "fireArcDeg": 35, "boltRadius": 0.12, "suppression": 20 },
+    "gun": { "damage": 25, "speed": 18, "interval": 1.05, "warning": 0.6, "spreadDeg": 3.5, "pinnedInterval": 1.7, "maxLead": 1, "range": 24, "fireArcDeg": 35, "boltRadius": 0.12, "suppression": 20 },
     "ai": {
       "sight": 26, "reactSeconds": 0.5, "holdSeconds": 1.1, "burstMin": 3, "burstMax": 5, "duckAt": 7, "duckSeconds": 2.2, "commitAt": 0.5, "forgetSeconds": 3, "senseSeconds": 7,
       "nearest": 7, "preferred": 10, "farthest": 17, "maxMove": 11, "rushOver": 4, "maxShooters": 3, "extraShooters": 2, "flankAfter": 2, "flankNear": 5, "flankFar": 11, "cutOffSeconds": 6, "repathSeconds": 1.2,
@@ -26,7 +26,7 @@
   "flash": { "count": 2, "fuse": 0.5, "radius": 5, "alienSeconds": 3.5, "marineSeconds": 2, "playerSeconds": 1.6, "edge": 0.5, "stunnedSpeed": 1.6, "shake": 0.5 },
   "suppression": { "max": 100, "nearMiss": 1, "holdSeconds": 0.75, "drainPerSecond": 20, "pinAt": 70, "recoverBelow": 30, "pinnedSpread": 4, "playerSpread": 1.9 },
   "cover": { "minHeight": 0.6, "crouchWithin": 0.45, "shieldWithin": 0.8, "exposedAfterShot": 0.4, "crouchSpread": 0.8, "tuckSlack": 0.08, "weaponSide": 0.16,
-    "takeWithin": 1.1, "minWidth": 0.8, "edge": 0.15, "slideSpeed": 2.6, "leanWithin": 1, "leanOut": 0.15, "leanSpeed": 4.5, "engageSeconds": 0.7, "leaveSeconds": 0.1, "edgeSeconds": 0.5 },
+    "takeWithin": 1.1, "minWidth": 0.8, "edge": 0.15, "slideSpeed": 2.6, "leanWithin": 1, "leanOut": 0.15, "leanSpeed": 4.5, "leanGrace": 0.5, "peekBack": 0.35, "peekSeconds": 0.15, "engageSeconds": 0.7, "leaveSeconds": 0.1, "edgeSeconds": 0.5 },
   "hitMark": { "seconds": 0.28, "killSeconds": 0.5, "size": 0.046, "core": 1.2, "armor": 0.85, "kill": 1.4 },
   "litter": { "shells": 1000, "magazines": 64, "seconds": 180, "fadeSeconds": 4 },
   "loadout": { "extraFrags": 2, "extraAmmo": 1.5 },

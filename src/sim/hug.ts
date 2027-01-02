@@ -27,11 +27,11 @@ const isLow = (b: Box, t: Tuning) => b.h <= t.units.muzzleHeight;
 /** The cover a unit pushing in direction (mx, mz) would take, if there is any within reach. */
 export function takeCover(at: Vec2, mx: number, mz: number, boxes: readonly Box[], t: Tuning): Hug | null {
   const len = Math.hypot(mx, mz), f = faces(at, boxes, t).find((q) => -(mx * q.nx + mz * q.nz) / len > 0.7);
-  return f ? { box: f.box, nx: f.nx, nz: f.nz, low: isLow(f.box, t), lean: 0, out: 0, past: 0, engaged: 0 } : null;
+  return f ? { box: f.box, nx: f.nx, nz: f.nz, low: isLow(f.box, t), lean: 0, out: 0, past: 0, engaged: 0, leaned: 0, still: false } : null;
 }
 
 /** The velocity that keeps a unit against its cover, slides it along and leans it out. Null once it has stepped away. */
-export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, shootPast: boolean, boxes: readonly Box[], t: Tuning): Vec2 | null {
+export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, shoot: { past: boolean; peek: boolean; x: number; z: number }, boxes: readonly Box[], t: Tuning): Vec2 | null {
   const c = t.units.cover, away = mx * h.nx + mz * h.nz, push = h.nx ? mz : mx;
   h.out = away > 0.4 ? h.out + STEP : 0;
   if (h.out > c.leaveSeconds || (sprint && Math.hypot(mx, mz) > 0.3 && away > -0.5)) return null;
@@ -42,14 +42,17 @@ export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, 
     return faces(at, boxes, t).find((f) => f.box !== h.box && f.nx === h.nx && f.nz === h.nz && Math.abs(gapTo(f, u) - gapTo(h, u)) < 0.2);
   };
   // Round the nearer corner, if it is close, nothing carries the wall on, and there is room to stand there.
-  const side = h.lean || (hi - a < a - lo ? 1 : -1), spot = side > 0 ? hi + u.radius + c.leanOut : lo - u.radius - c.leanOut;
+  const aimed = h.nx ? shoot.z : shoot.x, both = Math.max(hi - a, a - lo) <= c.leanWithin;
+  const side = h.lean || (both && Math.abs(aimed) > 0.2 ? Math.sign(aimed) : hi - a < a - lo ? 1 : -1), spot = side > 0 ? hi + u.radius + c.leanOut : lo - u.radius - c.leanOut;
   const open = () => {
     const at = h.nx ? { x: u.x, z: spot } : { x: spot, z: u.z }, free = { ...at };
     resolveCircle(free, u.radius, boxes);
     return !next(side) && Math.hypot(free.x - at.x, free.z - at.z) < 0.05;
   };
   const near = Math.min(hi - a, a - lo) <= c.leanWithin;
-  h.lean = !h.low && shootPast && (h.lean !== 0 || (near && open())) ? side : 0;
+  // Pointing alone is enough to peek, if it points past this corner and not back along the wall.
+  const wanted = shoot.past || (shoot.peek && aimed * side > -c.peekBack);
+  h.lean = !h.low && wanted && (h.lean !== 0 || (near && open())) ? side : 0;
 
   let v = push * c.slideSpeed;
   if (h.lean) v = clamp((spot - a) * 12, -c.leanSpeed, c.leanSpeed);
@@ -62,6 +65,15 @@ export function slide(u: Unit, h: Hug, mx: number, mz: number, sprint: boolean, 
   } else h.past = 0;
   const hold = clamp((u.radius + 0.01 - gapTo(h, u)) * 12, -c.leanSpeed, c.leanSpeed);
   return h.nx ? { x: hold * h.nx, z: v } : { x: v, z: hold * h.nz };
+}
+
+/** Keeps track of a lean. True when the left stick calls it off: the unit is then out of cover for good. */
+export function calledOff(h: Hug, stick: number, t: Tuning): boolean {
+  if (!h.lean) { h.leaned = 0; h.still = false; return false; }
+  h.leaned += STEP;
+  if (stick < 0.15) h.still = true;
+  // Sliding up to the corner with the stick still pushed is not a change of mind yet.
+  return stick >= 0.3 && (h.still || h.leaned > t.units.cover.leanGrace);
 }
 
 /** True once a unit leaning out of tall cover stands clear of the corner. */

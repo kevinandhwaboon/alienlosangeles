@@ -105,7 +105,6 @@ export class Sound {
   wave(): void { if (this.ready('wave', 1)) for (const [d, f] of [[0, 62], [0.35, 58], [0.8, 49]] as const) this.tone(f, f * 0.8, 0.5, 1.1, 'sawtooth', d); }
   waveClear(): void { if (this.ready('clear', 1)) for (const [d, f] of [[0, 392], [0.16, 494], [0.32, 587]] as const) this.tone(f, f, 0.14, 0.3, 'triangle', d); }
   down(): void { if (this.ready('down', 0.3)) for (const d of [0, 0.22]) this.tone(740, 520, 0.2, 0.16, 'triangle', d); }
-  launch(): void { if (this.ready('launch', 0.1)) { this.tone(240, 70, 0.5, 0.16, 'triangle'); this.hiss(700, 1, 0.35, 0.14); } }
   rocket(): void { if (this.ready('rocket', 0.1)) { this.hiss(900, 0.5, 0.8, 0.7); this.tone(160, 40, 0.6, 0.4); this.hiss(3000, 0.7, 0.3, 0.5); } }
   /** The click before someone speaks. */
   radio(): void { if (this.ready('radio', 0.3)) { this.hiss(2400, 3, 0.14, 0.05); this.tone(1250, 1250, 0.05, 0.05, 'square', 0.05); } }

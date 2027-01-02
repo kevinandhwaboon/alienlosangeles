@@ -122,12 +122,12 @@ export class Effects {
     this.puff({ x, y, z, color: 0xcfc9bd, vy: 0.3, size: 0.28, grow: 1.4, life: 0.8, alpha: 0.5 });
   }
   /** The kick of a launcher. A rocket also throws fire and dust out of the back. */
-  backblast(x: number, y: number, z: number, yaw: number, rocket: boolean): void {
-    this.puff({ x, y, z, color: 0xffdca8, size: rocket ? 0.7 : 0.4, grow: 3, life: 0.08, glow: 1 });
+  backblast(x: number, y: number, z: number, yaw: number): void {
+    this.puff({ x, y, z, color: 0xffdca8, size: 0.7, grow: 3, life: 0.08, glow: 1 });
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    for (let i = 0; i < (rocket ? 12 : 4); i++) {
-      const k = rocket ? -(1.5 + Math.random() * 5) : 0.6 + Math.random();
-      this.puff({ x: x - (rocket ? s * 1.2 : 0), y: y - 0.1, z: z - (rocket ? c * 1.2 : 0), color: 0xcabfaa, vx: s * k + (Math.random() - 0.5), vz: c * k + (Math.random() - 0.5), vy: 0.3 + Math.random() * 0.4, size: 0.3, grow: 1.6, life: 0.9, alpha: 0.4, drag: 2.5 });
+    for (let i = 0; i < 12; i++) {
+      const k = -(1.5 + Math.random() * 5);
+      this.puff({ x: x - s * 1.2, y: y - 0.1, z: z - c * 1.2, color: 0xcabfaa, vx: s * k + (Math.random() - 0.5), vz: c * k + (Math.random() - 0.5), vy: 0.3 + Math.random() * 0.4, size: 0.3, grow: 1.6, life: 0.9, alpha: 0.4, drag: 2.5 });
     }
   }
   /** Dust driven out along the ground by the blades. */

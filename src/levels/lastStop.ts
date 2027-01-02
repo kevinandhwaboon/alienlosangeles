@@ -147,20 +147,20 @@ export const places = {
   cornerCentre: { x: 0, z: 51 },
   /** Beat 3: where the ambush is sprung, and where it comes from. */
   ambushAt: 33,
-  ambush: [{ x: 13, z: 20.4, yaw: -1.2 }, { x: 16, z: 27.4, yaw: -1.2 }, { x: -1.6, z: 9, yaw: 0 }, { x: 3, z: 8.4, yaw: 0 }] as Post[],
+  ambush: [{ x: 13, z: 20.4, yaw: -1.2 }, { x: 16, z: 27.4, yaw: -1.2 }, { x: -1.6, z: 9, yaw: 0 }] as Post[],
   yard: { x: 1, z: 24 },
   /** Beat 4: a team each side of the bus. */
-  bus: [{ x: -1.8, z: -3.9, yaw: 0 }, { x: 4.2, z: -4.5, yaw: 0 }, { x: -9.6, z: -7.2, yaw: 0.6 }, { x: 12, z: -10.6, yaw: -0.5 }, { x: 9.4, z: -5.4, yaw: -0.4 }, { x: -9.8, z: -11.8, yaw: 0.5 }] as Post[],
+  bus: [{ x: -1.8, z: -3.9, yaw: 0 }, { x: 4.2, z: -4.5, yaw: 0 }, { x: -9.6, z: -7.2, yaw: 0.6 }, { x: 12, z: -10.6, yaw: -0.5 }] as Post[],
   /** They turn up once most of the first two teams are gone. */
-  busLate: [{ x: 27.6, z: -6, yaw: -1.5 }, { x: 27.6, z: -9.4, yaw: -1.5 }, { x: -27.6, z: -7, yaw: 1.5 }] as Post[],
+  busLate: [{ x: 27.6, z: -6, yaw: -1.5 }, { x: 27.6, z: -9.4, yaw: -1.5 }] as Post[],
   busStop: { x: 0.6, z: -4.6 },
   busDoor: { x: 4.6, z: -5.9 },
   /** Beat 5: safe points in order, with who is in the way and who turns up once the group is moving. */
   walk: [
     { at: { x: -14, z: -27.1 }, ahead: [{ x: -21.6, z: -29, yaw: 1.4 }, { x: 1.6, z: -27.6, yaw: 0 }], late: [] },
-    { at: { x: -12.6, z: -42.4 }, ahead: [{ x: -16.5, z: -41.4, yaw: 0.3 }, { x: -22.5, z: -44, yaw: 0.3 }, { x: -19, z: -49, yaw: 0.2 }], late: [{ x: -21.6, z: -17.6, yaw: 0 }] },
-    { at: { x: 6.6, z: -53.4 }, ahead: [{ x: -3, z: -46, yaw: 0 }, { x: -1.6, z: -57, yaw: 0 }, { x: 3.4, z: -62.8, yaw: 0 }], late: [{ x: -27.6, z: -57, yaw: 1.5 }, { x: -27.6, z: -54, yaw: 1.5 }] },
-    { at: { x: -9.5, z: -80.8 }, ahead: [{ x: -3, z: -68, yaw: 0 }, { x: 2.6, z: -72.6, yaw: 0 }, { x: 3.4, z: -85.6, yaw: 0 }], late: [{ x: 27.6, z: -56, yaw: -1.5 }, { x: 27.6, z: -58.6, yaw: -1.5 }] },
+    { at: { x: -12.6, z: -42.4 }, ahead: [{ x: -16.5, z: -41.4, yaw: 0.3 }, { x: -22.5, z: -44, yaw: 0.3 }], late: [{ x: -21.6, z: -17.6, yaw: 0 }] },
+    { at: { x: 6.6, z: -53.4 }, ahead: [{ x: -3, z: -46, yaw: 0 }, { x: -1.6, z: -57, yaw: 0 }], late: [{ x: -27.6, z: -57, yaw: 1.5 }] },
+    { at: { x: -9.5, z: -80.8 }, ahead: [{ x: -3, z: -68, yaw: 0 }, { x: 2.6, z: -72.6, yaw: 0 }], late: [{ x: 27.6, z: -56, yaw: -1.5 }] },
   ] as { at: Vec2; ahead: Post[]; late: Post[] }[],
   /** Beat 6: where they walk onto the field, and where the helicopter sets down. */
   entries: [{ x: -30.4, z: -90.4 }, { x: 30.4, z: -90.4 }, { x: -10, z: -118.6 }, { x: 10, z: -118.6 }] as Vec2[],

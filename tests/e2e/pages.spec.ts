@@ -36,7 +36,7 @@ test('the sandbox loads the street, survives a refresh, and stays in the draw bu
   await page.reload();
   await ready(page);
   const s = await read(page, (x) => ({ kinds: x.session.world.units.map((u: { kind: string }) => u.kind), ...x.panel.stats() }));
-  expect(s.kinds).toEqual([...Array(6).fill('marine'), 'wader', 'wader', 'wader']);
+  expect(s.kinds).toEqual([...Array(4).fill('marine'), 'wader', 'wader', 'wader']);
   expect(s.calls).toBeLessThan(300);
   expect(s.triangles).toBeLessThan(500_000);
   expect(errors).toEqual([]);
@@ -228,7 +228,7 @@ test('gamepad: aiming at a crate lights it up, and the order there fills up the 
   await expect.poll(() => read(page, (s) => s.session.world.squad.every((u: any) => u.mate?.crate))).toBe(true);
   await page.evaluate('press(14, false)');
   await page.evaluate('for (let i = 0; i < 60 * 25; i++) sandbox.session.step()');
-  expect(await read(page, (s) => s.session.world.squad.map((u: any) => s.session.world.supplies(u).ammo))).toEqual([1, 1, 1, 1, 1]);
+  expect(await read(page, (s) => s.session.world.squad.map((u: any) => s.session.world.supplies(u).ammo))).toEqual([1, 1, 1]);
   expect(errors).toEqual([]);
 });
 
@@ -237,7 +237,7 @@ test('survival: the squad turns up, waves come, orders work, and a lost run can 
   await page.goto('survival/?seed=5');
   await page.waitForFunction(() => (window as any).survival?.session.frames > 2, undefined, { timeout: 60_000 });
   const see = <T>(fn: (s: any) => T) => page.evaluate(`(${fn.toString()})(window.survival)`) as Promise<T>;
-  expect(await see((s) => s.session.world.squad.length)).toBe(5);
+  expect(await see((s) => s.session.world.squad.length)).toBe(3);
   await page.keyboard.press('Space');
   await expect.poll(() => see((s) => s.session.world.orders.type)).toBe('hold');
   await page.keyboard.press('KeyF');
@@ -327,7 +327,7 @@ test('Last Stop: the field stays in the draw budget and the helicopter takes eve
   expect(unloading.calls).toBeLessThan(300);
   expect(unloading.triangles).toBeLessThan(500_000);
   await mission(page, (m) => {
-    const roles = ['corpsman', 'gunner', 'grenadier', 'marksman', 'rifleman'];
+    const roles = ['corpsman', 'gunner', 'rifleman'];
     m.begin({ at: 'field', extra: null, lost: [], seconds: 300, kills: 12, player: { health: 100, weapon: 'carbine', ammo: 30, reserve: 90, frag: 2, smoke: 2 }, squad: roles.map((role) => ({ role, health: 100, uses: 2 })), civilians: Array(10).fill(60) });
     m.session.held = true;
   });

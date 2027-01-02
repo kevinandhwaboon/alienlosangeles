@@ -6,12 +6,12 @@ import { fragModel } from './frag';
 import { M, Q, V, add, bake, ball, box, cyl, ik, rnd, sleeve, span } from './kit';
 
 export type{Role};
-export const ROLE_COLORS: Record<Role,number>={sergeant:0xff5a2b,corpsman:0x55c4b4,gunner:0xf0c33c,grenadier:0xb8d050,marksman:0x7fb0e8,rifleman:0xf4f0e4};
+export const ROLE_COLORS: Record<Role,number>={leader:0xff5a2b,corpsman:0x55c4b4,gunner:0xf0c33c,rifleman:0xf4f0e4};
 
 /* ---------- weapons: origin is the grip, barrel runs along +z ---------- */
-type Arm='carbine'|'rifle'|'launcher'|'shotgun'|'scoped'|'lmg';
+type Arm='carbine'|'rifle'|'shotgun'|'scoped'|'lmg';
 /** What a Marine is seen holding: the real length of the weapon they carry. */
-export const armFor=(id: WeaponId,role: Role): Arm|null=>id==='sidearm'?null:id==='rifle'&&role==='grenadier'?'launcher':id;
+export const armFor=(id: WeaponId): Arm|null=>id==='sidearm'?null:id;
 function weapon(kind: Arm){const g=new T.Group(),mag=new T.Group(),port=new T.Group();let muzzle=.5,fore=.25;
  const rifle=(long: boolean)=>{const e=long?.66:.5;box(g,M.metal,.048,.075,.23,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);cyl(g,M.metal,.02,.02,.1,0,.062,-.09,Q);
   if(long)box(g,M.rubber,.044,.1,.22,0,.032,-.2,.08);else{box(g,M.rubber,.042,.1,.12,0,.035,-.2)}
@@ -26,7 +26,7 @@ function weapon(kind: Arm){const g=new T.Group(),mag=new T.Group(),port=new T.Gr
  else if(kind==='shotgun'){box(g,M.metal,.046,.07,.24,0,.055,.05);box(g,M.rubber,.036,.115,.048,0,-.025,-.02,.28);box(g,M.rubber,.045,.1,.24,0,.025,-.19,.1);
   cyl(g,M.metal,.017,.017,.52,0,.075,.42,Q);cyl(g,M.metal,.016,.016,.42,0,.035,.37,Q);cyl(g,M.rubber,.032,.032,.17,0,.035,.33,Q);box(g,M.metal,.012,.03,.02,0,.1,.66);box(g,M.metal,.02,.02,.12,0,.1,.05);
   for(let i=0;i<4;i++)cyl(g,M.olive,.013,.013,.06,.036,.05,-.02+i*.035);muzzle=.7;fore=.33}
- else{rifle(kind!=='carbine');if(kind==='launcher'){cyl(g,M.metal,.031,.031,.31,0,-.005,.34,Q);cyl(g,M.rubber,.036,.036,.16,0,-.005,.31,Q);box(g,M.metal,.035,.05,.07,0,-.005,.17);box(g,M.metal,.01,.07,.04,0,.135,.3)}}
+ else{rifle(kind!=='carbine');}
  bake(g,true);bake(mag,true);port.position.set(-.04,.07,.06);g.add(mag,port);
  const flash=new T.Group();g.add(flash);flash.position.set(0,.06,muzzle);
  for(let i=0;i<4;i++){const f=new T.Mesh(new T.ConeGeometry(.045,.26,5),FLASH);f.rotation.x=Q;f.position.z=.13;if(i){f.scale.setScalar(.6);f.position.set(Math.cos(i*2.1)*.05,Math.sin(i*2.1)*.05,.06)}flash.add(f)}
@@ -37,7 +37,7 @@ export function equip(m: MarineModel,kind: Arm|null): boolean{if(!kind||m.w.kind
  m.up.remove(m.w.g);let w=m.rack.get(kind);if(!w)m.rack.set(kind,w=weapon(kind));m.up.add(w.g);m.w=w;return true}
 
 /* ---------- Marine ---------- */
-const OWN: Record<Role,Arm>={sergeant:'carbine',corpsman:'carbine',gunner:'lmg',grenadier:'launcher',marksman:'scoped',rifleman:'rifle'};
+const OWN: Record<Role,Arm>={leader:'carbine',corpsman:'carbine',gunner:'lmg',rifleman:'rifle'};
 export const TH=.45,SH=.45,UA=.31,FA=.31;
 export function marine(role: Role){const root=new T.Group(),body=new T.Group(),up=new T.Group(),head=new T.Group(),k=ROLE_COLORS[role],big=role==='gunner'?1.07:1,is=(...r: Role[])=>r.includes(role);
  root.add(body);body.add(up);up.position.y=.95;up.add(head);head.position.y=.6;
@@ -57,8 +57,6 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  // role load
  if(is('corpsman')){box(up,M.pouch,.4,.42,.2,0,.33,-.27);box(up,M.pale,.32,.17,.06,0,.25,-.385);box(up,M.pouch,.34,.1,.17,0,.55,-.26);cyl(up,M.pale,.05,.05,.38,0,.63,-.26,0,0,Q);box(up,M.pouch,.1,.24,.16,-.25,.02,-.02)}
  else if(is('gunner')){box(up,M.pouch,.34,.36,.17,0,.32,-.25);for(const s of[-1,1])box(up,M.olive,.12,.16,.14,s*.25,.1,.02);for(let i=0;i<14;i++){const t=i/13;cyl(up,M.brass,.009,.009,.065,.2-.38*t,.52-.36*t,.235,0,0,-.75)}}
- else if(is('grenadier')){box(up,M.pouch,.3,.3,.13,0,.3,-.23);for(let i=0;i<6;i++){const t=i/5,x=-.17+.34*t,y=.5-.3*t;box(up,M.olive,.066,.085,.05,x,y,.235,0,0,.7);cyl(up,M.brass,.02,.02,.04,x+.035,y+.042,.24,0,0,.7)}}
- else if(is('marksman')){box(up,M.pouch,.28,.38,.13,0,.32,-.23);cyl(up,M.olive,.055,.055,.38,0,.09,-.25,0,0,Q)}
  else if(is('rifleman')){box(up,M.pouch,.3,.32,.12,0,.32,-.22);cyl(up,M.olive,.05,.05,.86,0,.4,-.33,0,0,.95);for(const s of[-1,1])cyl(up,M.rubber,.062,.062,.07,s*-.35,.4+s*.247,-.33,0,0,.95);box(up,M.rubber,.12,.05,.04,.06,.4,-.385,0,0,-.62)}
  else{box(up,M.pouch,.3,.32,.13,0,.31,-.23);box(up,M.olive,.2,.25,.09,.0,.42,-.33);cyl(up,M.rubber,.006,.01,.6,-.08,.83,-.33,-.12,0,.05,6);box(up,M.rubber,.035,.07,.035,-.15,.51,.15)}
  // head: bare face, chin strap, cloth-covered helmet that sits low over the ears
@@ -67,14 +65,14 @@ export function marine(role: Role){const root=new T.Group(),body=new T.Group(),u
  box(head,M.skin,.05,.012,.012,0,.062,.096);box(head,M.olive,.12,.016,.03,0,.018,.075);
  const prof=[[0,.166],[.06,.158],[.105,.132],[.136,.09],[.15,.04],[.154,0],[.166,-.028],[.16,-.036],[.145,-.02]].reverse().map(p=>new T.Vector2(p[0],p[1])),hel=add(head,new T.LatheGeometry(prof,18),M.camo,0,.166,-.012,-.04);hel.scale.set(.9,1,1.06);
  cyl(head,M.strap,.1515,.1525,.022,0,.182,-.012,-.04,0,0,26).scale.set(.905,1,1.065);box(head,M.metal,.042,.036,.016,0,.235,.128,-.45);
- if(is('gunner','rifleman','sergeant')){box(head,M.rubber,.17,.062,.045,0,.225,.133,-.42);box(head,M.lens,.148,.044,.02,0,.231,.152,-.42);cyl(head,M.rubber,.139,.147,.024,0,.225,-.012,-.1,0,0,26).scale.set(.91,1,1.07)}
+ if(is('gunner','rifleman','leader')){box(head,M.rubber,.17,.062,.045,0,.225,.133,-.42);box(head,M.lens,.148,.044,.02,0,.231,.152,-.42);cyl(head,M.rubber,.139,.147,.024,0,.225,-.012,-.1,0,0,26).scale.set(.91,1,1.07)}
  // limbs: loose trousers bloused into boots, sleeves worn down
  const grp=(p: T.Object3D)=>{const g=new T.Group();p.add(g);return g};
  const legs=[-1,1].map(s=>{const a=grp(body),b=grp(body),f=grp(body);
   sleeve(a,M.camo,[.108,.112,.105,.092],TH*1.02,.007);ball(a,M.camo,.1,0,TH/2,0);box(a,M.camo,.045,.16,.15,s*.092,-.03,0);box(a,M.camo,.05,.04,.155,s*.094,.06,0);
   sleeve(b,M.camo,[.09,.094,.09,.092,.098,.06],SH*.9,.008).position.y=.03;ball(b,M.camo,.088,0,SH/2,0);cyl(b,M.boot,.058,.055,.16,0,-SH/2+.05,0);
-  if(!is('marksman')){const low=is('corpsman')||(is('rifleman')&&s>0)?.1:0;box(b,M.pad,.15,.17,.06,0,SH/2-.03-low,.072);box(b,M.olive,.1,.1,.03,0,SH/2-.03-low,.108);for(const y of[.03,-.08])cyl(b,M.strap,.097,.097,.022,0,SH/2-low+y,0)}
-  if(s<0&&is('sergeant','gunner','grenadier')){box(a,M.pouch,.07,.19,.13,-.13,.0,.01);cyl(a,M.strap,.117,.115,.02,0,.05,0);cyl(a,M.strap,.112,.11,.02,0,-.04,0)}
+  {const low=is('corpsman')||(is('rifleman')&&s>0)?.1:0;box(b,M.pad,.15,.17,.06,0,SH/2-.03-low,.072);box(b,M.olive,.1,.1,.03,0,SH/2-.03-low,.108);for(const y of[.03,-.08])cyl(b,M.strap,.097,.097,.022,0,SH/2-low+y,0)}
+  if(s<0&&is('leader','gunner')){box(a,M.pouch,.07,.19,.13,-.13,.0,.01);cyl(a,M.strap,.117,.115,.02,0,.05,0);cyl(a,M.strap,.112,.11,.02,0,-.04,0)}
   ball(f,M.boot,.06,0,.0,-.02,1,1.1,1.15);box(f,M.boot,.1,.085,.2,0,-.018,.05);ball(f,M.boot,.056,0,-.02,.135,1,.8,1.1);box(f,M.sole,.114,.026,.31,0,-.068,.05);for(let i=0;i<4;i++)box(f,M.sole,.05,.008,.01,0,.034-i*.006,.05+i*.024);
   [a,b,f].forEach(g=>bake(g));return{s,a,b,f}});
  const arms=[-1,1].map(s=>{const a=grp(up),b=grp(up),h=grp(up);sleeve(a,M.camo,[.084,.08,.074,.068],UA,.006);ball(a,M.camo,.084,0,UA/2,0);box(a,M.camo,.02,.1,.09,s*.076,.02,0);

@@ -159,7 +159,7 @@ export class GameView {
   private marineFor(u: Unit): MarineModel {
     let m = this.marines.get(u.id);
     if (!m) {
-      const role: Role = u.role ?? 'sergeant', old = this.spare.findIndex((o) => o.role === role);
+      const role: Role = u.role ?? 'leader', old = this.spare.findIndex((o) => o.role === role);
       m = old >= 0 ? this.spare.splice(old, 1)[0]! : marine(role);
       m.ring.visible = false;
       this.marines.set(u.id, m);
@@ -222,7 +222,7 @@ export class GameView {
   private drawRing(u: Unit, pos: Vec2): void {
     if (u.state === 'dead') return;
     if (u.state === 'down') this.rings.add(pos.x, pos.z, 1.05, 0xff5a2b, u.bleed / this.tuning.squad.bleedSeconds, u.revive);
-    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'sergeant'], u.health / u.maxHealth);
+    else this.rings.add(pos.x, pos.z, 0.58, ROLE_COLORS[u.role ?? 'leader'], u.health / u.maxHealth);
   }
 
   private drawAim(world: World, s: ViewState, pos: Vec2 | null | undefined, dt: number): void {
@@ -310,7 +310,7 @@ export class GameView {
 
   private drawMarine(world: World, u: Unit, pos: Vec2, yaw: number, dt: number, alpha: number): void {
     const m = this.marineFor(u), w = u.weapon, stats = w && this.tuning.weapons[w.id];
-    if ((w && equip(m, armFor(w.id, m.role))) || !this.casters.has(m)) this.sortCasters(m);
+    if ((w && equip(m, armFor(w.id))) || !this.casters.has(m)) this.sortCasters(m);
     const speed = Math.hypot(u.vx, u.vz), k = speed > 0.1 ? Math.min(1, speed / 2.2) / speed : 0;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     // To shoot from a crouch they rise just enough, weapon at the eye, for the muzzle to clear low cover.
@@ -383,7 +383,7 @@ export class GameView {
       case 'wall': return fx.wallHit(e.x, e.z, e.dirX, e.dirZ);
       case 'launch': {
         const u = world.byId(e.unit), m = this.marines.get(e.unit);
-        if (u && m) { m.w.flash.getWorldPosition(this.from); fx.backblast(this.from.x, this.from.y, this.from.z, u.yaw, e.blast === 'rocket'); }
+        if (u && m) { m.w.flash.getWorldPosition(this.from); fx.backblast(this.from.x, this.from.y, this.from.z, u.yaw); }
         return;
       }
       case 'throw': {

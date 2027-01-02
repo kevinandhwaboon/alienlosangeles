@@ -44,7 +44,7 @@ export class MissionHud {
     const saved = readSave();
     this.briefing = h('section.briefing', {},
       h('h1', {}, 'Last Stop'),
-      h('p', {}, 'Late afternoon, four blocks inside the evacuation line. A city bus is stranded with its driver and nine passengers. The things that walked out of the surf are in the streets around it. Take your squad in on foot, reach the bus, and get everyone to a helicopter.'),
+      h('p', {}, 'Late afternoon, four blocks inside the evacuation line. A city bus is stranded with its driver and nine passengers. The things that walked out of the surf are in the streets around it. You are the Team Leader. Take your fire team in on foot, reach the bus, and get everyone to a helicopter.'),
       pick<WeaponId>('Weapon', (['carbine', 'rifle', 'shotgun'] as const).map((id) => [id, tuning.weapons[id].name]), (v) => { loadout.weapon = v; }, 'carbine'),
       pick<'frags' | 'ammo'>('Extra', [['frags', 'Two more frags'], ['ammo', 'Spare ammo pouch']], (v) => { loadout.extra = v; }, 'frags'),
       h('div.go', {},

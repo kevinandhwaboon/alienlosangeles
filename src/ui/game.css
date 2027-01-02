@@ -104,8 +104,6 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .wheel > span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: calc(6 * var(--u)) calc(14 * var(--u)); background: var(--panel); white-space: nowrap; text-shadow: none; }
 [data-role='corpsman'] { --role: #55c4b4; }
 [data-role='gunner'] { --role: #f0c33c; }
-[data-role='grenadier'] { --role: #b8d050; }
-[data-role='marksman'] { --role: #7fb0e8; }
 [data-role='rifleman'] { --role: #f4f0e4; }
 
 .hud .objective { position: absolute; left: 50%; top: calc(36 * var(--u)); transform: translateX(-50%); display: grid; justify-items: center; max-width: calc(900 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); background: var(--panel); text-shadow: none; line-height: 1.25; text-align: center; font-variant-numeric: tabular-nums; }

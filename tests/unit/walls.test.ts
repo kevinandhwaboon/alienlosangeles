@@ -117,4 +117,36 @@ describe('taking cover', () => {
     expect(p.weapon!.shots).toBeGreaterThan(0);
     expect([p.crouched, w.ducked(p)]).toEqual([true, false]);
   });
+
+  // Wall from x -2.5 to 2.5, seen from the south. Its right-hand end is at 2.5.
+  const atCorner = (side: 1 | -1) => { const g = make([WALL], 'carbine', side * 2); g.cover(); g.go(0.6, { moveX: side }); g.go(0.2); return g; };
+  const past = (side: number) => ({ point: true, aim: { x: side * 8, z: -12 } });
+  it('peeks out of either corner when aiming past it, without a shot, and comes back when the aim is let go', () => {
+    for (const side of [1, -1] as const) {
+      const { p, go } = atCorner(side), home = p.x;
+      go(0.6, past(side));
+      expect([p.hug?.lean, p.aiming, Math.abs(p.x) > 2.7]).toEqual([side, true, true]);
+      go(1);
+      expect([p.hug?.lean, p.aiming]).toEqual([0, false]);
+      expect(Math.abs(p.x - home)).toBeLessThan(0.1);
+    }
+  });
+  it('does not peek when aiming back along the wall, or away from a corner', () => {
+    const { p, go } = atCorner(1);
+    go(0.5, { point: true, aim: { x: -12, z: -4 } });
+    expect(p.hug?.lean).toBe(0);
+    const mid = make([WALL]); mid.cover();
+    mid.go(0.5, past(1));
+    expect(mid.p.hug?.lean).toBe(0);
+  });
+  it('is out of cover for good once the left stick moves during a peek', () => {
+    const { p, go } = atCorner(1);
+    go(0.6, past(1));
+    go(0.1, { ...past(1), moveX: 1 });
+    expect(p.hug).toBeNull();
+    go(0.3, past(1));
+    const x = p.x;
+    go(1);
+    expect([p.hug, Math.abs(p.x - x) < 0.1]).toEqual([null, true]);
+  });
 });

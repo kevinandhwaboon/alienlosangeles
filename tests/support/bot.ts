@@ -44,7 +44,7 @@ export class Bot {
       if (d < 19 && this.seen > 0.6) c.fire = w.time % 1.1 < 0.65;
       if (this.ability <= 0) {
         this.ability = 6;
-        const roles = (['gunner', 'marksman', 'grenadier', 'rifleman'] as MateRole[]).filter((r) => w.squad.some((u) => u.role === r && u.state === 'active' && u.skill!.uses > 0 && u.skill!.wait <= 0));
+        const roles = (['gunner', 'rifleman'] as MateRole[]).filter((r) => w.squad.some((u) => u.role === r && u.state === 'active' && u.skill!.uses > 0 && u.skill!.wait <= 0));
         const role = roles[Math.floor(w.time / 3) % Math.max(1, roles.length)];
         if (role) c.ability = { role, at: { x: foe.x, z: foe.z } };
       }

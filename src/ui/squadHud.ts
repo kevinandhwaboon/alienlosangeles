@@ -28,7 +28,7 @@ export class SquadHud {
 
   event(e: SimEvent, w: World): void {
     if (e.type === 'bark') this.barks.set(e.unit, { text: e.text, left: 1.6 });
-    if (e.type === 'lost') { const r = w.byId(e.unit)?.role; if (r && r !== 'sergeant') this.gone.add(r); }
+    if (e.type === 'lost') { const r = w.byId(e.unit)?.role; if (r && r !== 'leader') this.gone.add(r); }
     if (e.type === 'down') {
       const near = w.squad.find((u) => u.state === 'active');
       if (near) this.barks.set(near.id, { text: 'Man down!', left: 1.6 });
@@ -38,7 +38,7 @@ export class SquadHud {
   /** What their ability is doing: a number of uses left, seconds to wait, or ready. */
   private job(w: World, u: Unit): string {
     const s = u.skill;
-    if (!s || !u.role || u.role === 'sergeant') return '';
+    if (!s || !u.role || u.role === 'leader') return '';
     if (s.task) return 'On it';
     if (u.mate?.crate) return 'Refilling';
     if (w.supplies(u).ammo <= 0) return 'No ammo';
@@ -77,7 +77,7 @@ export class SquadHud {
     const roles = w.tuning.squad.roles, squad = w.squad;
     this.list.hidden = squad.length === 0 && this.gone.size === 0;
     for (const u of squad) {
-      if (!u.role || u.role === 'sergeant') continue;
+      if (!u.role || u.role === 'leader') continue;
       const r = this.row(u.role, roles[u.role].name), dead = u.state === 'dead';
       r.fill.style.transform = `scaleX(${u.state === 'active' ? u.health / u.maxHealth : u.state === 'down' ? u.bleed / w.tuning.squad.bleedSeconds : 0})`;
       const ammo = w.supplies(u).ammo;

@@ -62,7 +62,7 @@ describe('casualties', () => {
   it('someone else steps in, more slowly, when the corpsman is out', () => {
     const { w } = make(), p = w.spawnPlayer(0, 0, 0, 'rifle');
     w.hurt(w.spawnMate('corpsman', 6, 6, 0), 1000);
-    w.spawnMate('marksman', 0, 1, 0);
+    w.spawnMate('rifleman', 0, 1, 0);
     w.hurt(p, 1000);
     w.step({ ...idleCommand(), interact: true });
     run(w, 7.5);
@@ -73,7 +73,7 @@ describe('casualties', () => {
   it('nobody goes to a casualty without an order, and the order can be called off', () => {
     const { w } = make(), help = { ...idleCommand(), order: { type: 'revive' as const, at: { x: 0, z: -9 } } };
     w.spawnPlayer(0, 0, Math.PI, 'rifle');
-    w.spawnMate('corpsman', 1, 2, 0); w.spawnMate('marksman', -1, 2, 0);
+    w.spawnMate('corpsman', 1, 2, 0); w.spawnMate('rifleman', -1, 2, 0);
     const m = w.spawnMate('gunner', 0, -9, 0);
     w.hurt(m, 1000);
     run(w, 10);
@@ -133,7 +133,7 @@ describe('orders', () => {
     e.health = e.maxHealth = 1e6;
     w.step({ ...idleCommand(), order: { type: 'focus', at: { x: 5, z: -14 } } });
     run(w, 1);
-    expect(w.squad.map((u) => u.mate!.target)).toEqual(Array(5).fill(e.id));
+    expect(w.squad.map((u) => u.mate!.target)).toEqual(Array(3).fill(e.id));
     run(w, 5.5);
     expect(w.orders.focus).toBeNull();
   });
@@ -188,7 +188,7 @@ describe('survival', () => {
     expect(s.phase).toBe('over');
   });
   it('a squadmate who bled out stays gone in later waves', () => {
-    const { w, s } = survive(), lost = w.squad[4]!;
+    const { w, s } = survive(), lost = w.squad[2]!;
     lost.state = 'dead'; lost.stateTime = 0;
     w.cheats.noDamage = true;
     for (let i = 0; i < 60 * 120 && s.wave < 3; i++) { w.step(idleCommand()); s.step(); if (i % 60 === 0) wipe(w); }

@@ -66,7 +66,7 @@ export class Hud {
 
     const casualty = p.state === 'active' ? world.casualtyNear(p) : null, helper = world.squad.some((u) => u.state === 'active');
     const msg = p.state !== 'active' ? (p.revive > 0 ? `Hold on. ${Math.round(p.revive * 100)}%` : p.state === 'down' && helper ? (world.orders.revive?.patient === p.id ? `Help is coming. ${Math.ceil(p.bleed)}` : `You're down. ${label('interact')}: call for help. ${Math.ceil(p.bleed)}`) : "You're down") + (standUp ? `. ${label('interact')} also gets you straight up here` : '')
-      : casualty ? (casualty.revive > 0 ? `Reviving. ${Math.round(casualty.revive * 100)}%` : p.dragging !== null ? `Let go of ${label('interact')} to stop dragging` : `Hold ${label('interact')}: revive ${casualty.role && casualty.role !== 'sergeant' ? this.tuning.squad.roles[casualty.role].name.toLowerCase() : 'Marine'}. Walk to drag`)
+      : casualty ? (casualty.revive > 0 ? `Reviving. ${Math.round(casualty.revive * 100)}%` : p.dragging !== null ? `Let go of ${label('interact')} to stop dragging` : `Hold ${label('interact')}: revive ${casualty.role && casualty.role !== 'leader' ? this.tuning.squad.roles[casualty.role].name.toLowerCase() : 'Marine'}. Walk to drag`)
       : p.stocking ? { magazine: 'Loading magazines', frag: 'Taking frags', smoke: 'Taking smoke', flash: 'Taking flashbangs', charge: 'Taking supplies' }[p.stocking.item]
       : world.nearCache(p) && world.missing(p) ? `Hold ${label('interact')}: refill ammo and grenades`
       : covered && !p.crouched && p.sinceSuppressed < 2 && w.sinceShot > 1 ? `${label('crouch')}: crouch behind cover`

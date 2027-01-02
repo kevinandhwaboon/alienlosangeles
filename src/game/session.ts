@@ -189,11 +189,11 @@ export class Session {
       case 'smoke': return s.smoke();
       case 'flash': return s.flash();
       case 'throw': return s.throwFrag();
-      // Only the player's own pouches. Five more would rustle without end.
+      // Only the player's own pouches. Three more would rustle without end.
       case 'stow': return this.place(e.unit).mine ? s.stow() : undefined;
       case 'resupply': return this.place(e.unit).mine ? s.resupply() : undefined;
       case 'revived': return s.resupply();
-      case 'launch': return e.blast === 'rocket' ? s.rocket() : s.launch();
+      case 'launch': return s.rocket();
       case 'say': return s.radio();
       case 'checkpoint': return s.waveClear();
       case 'wave': return s.wave();
