@@ -1,4 +1,4 @@
-import { WHEEL } from '../game/control';
+import { WHEEL, wheelFor } from '../game/control';
 import type { MateRole } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';
@@ -8,6 +8,9 @@ export class AbilityWheel {
   private readonly root = h('div.wheel', { hidden: true });
   private readonly slots = new Map<MateRole, { box: HTMLElement; name: HTMLElement; note: HTMLElement }>();
   private readonly middle = h('span');
+
+  /** Who is on it. */
+  private crew: MateRole[] = WHEEL;
 
   constructor(hud: HTMLElement) {
     WHEEL.forEach((role, i) => {
@@ -23,6 +26,9 @@ export class AbilityWheel {
   update(w: World, state: { open: boolean; pick: MateRole | null }): void {
     this.root.hidden = !state.open;
     if (!state.open) return;
+    const crew = wheelFor(w);
+    crew.forEach((role, i) => { const was = this.crew[i]!; if (was === role) return; const s = this.slots.get(was)!; this.slots.delete(was); this.slots.set(role, s); s.box.dataset.role = role; });
+    this.crew = crew;
     const set = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
     set(this.middle, state.pick ? 'Let go to order' : 'Left stick to pick');
     for (const [role, s] of this.slots) {

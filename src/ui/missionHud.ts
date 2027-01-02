@@ -14,7 +14,7 @@ export interface Telling<M> {
   /** What each checkpoint is called. */
   places: Record<string, string>;
   /** What stands under the objective. */
-  status(m: M): { clock: number | null; note: string | null };
+  status(m: M): { clock: number | null; note: string | null; /** What is left of something big, 0 to 1. */ boss?: number | null };
   /** The heading and first line of the sheet at the end, and what is counted besides the usual. */
   report(m: M): { heading: string; text: string; stats: [string, string][] };
 }
@@ -42,7 +42,9 @@ export class MissionHud<M extends Told, S extends Saved> {
   private readonly title = h('b');
   private readonly timer = h('span.clock');
   private readonly note = h('span');
-  private readonly top = h('div.objective', {}, this.title, this.timer, this.note);
+  private readonly life = h('i');
+  private readonly boss = h('div.boss', { hidden: true }, this.life);
+  private readonly top = h('div.objective', {}, this.title, this.timer, this.note, this.boss);
   private readonly who = h('b');
   private readonly words = h('span');
   private readonly radio = h('div.radio', { hidden: true }, this.who, this.words);
@@ -96,11 +98,13 @@ export class MissionHud<M extends Told, S extends Saved> {
     this.top.hidden = m.phase !== 'play' || !m.objective;
     this.top.classList.toggle('fresh', this.fresh > 0);
     set(this.title, m.objective);
-    const { clock: left, note } = this.telling.status(m);
+    const { clock: left, note, boss = null } = this.telling.status(m);
     this.timer.hidden = left === null;
     if (left !== null) set(this.timer, clock(Math.ceil(left)));
     this.note.hidden = !note;
     if (note) set(this.note, note);
+    this.boss.hidden = boss === null;
+    if (boss !== null) this.life.style.transform = `scaleX(${boss})`;
     this.radio.hidden = !m.radio || m.radio.left <= 0;
     if (m.radio) { set(this.who, m.radio.who); set(this.words, m.radio.text); }
   }

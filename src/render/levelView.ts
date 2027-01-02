@@ -5,6 +5,7 @@ import type { Tuning } from '../data';
 import type { Level, Prop } from '../levels/types';
 import { Batch, noise, shade } from './batch';
 import { paintMural, paintSign, wireMaterial } from './paint';
+import { stadium } from './stadium';
 import { westside, type Site } from './westside';
 
 interface Fader { mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>; bounds: T.Box3; opacity: number }
@@ -30,10 +31,11 @@ export class LevelView {
   constructor(private readonly level: Level, private readonly tuning: Tuning) {
     this.ground();
     const site: Site = { level, root: this.root, fade: (mesh, p, y0, y1) => this.fade(mesh, p, y0, y1), wire: this.wire };
-    for (const p of level.props) if (!westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
+    for (const p of level.props) if (!stadium.prop(p, this.chunk(p.z, p.x), site) && !westside.prop(p, this.chunk(p.z, p.x), site)) this.prop(p, this.chunk(p.z, p.x));
     for (const c of level.caches) this.cache(c, this.chunk(c.z, c.x));
     this.wires();
     if (!level.open) this.edges();
+    stadium.lie(site);
     westside.lie(site, (x, z) => this.chunk(z, x));
     for (const b of this.chunks.values()) if (!b.empty) this.root.add(b.mesh());
     if (this.wire.length) this.root.add(new T.Mesh(mergeGeometries(this.wire), wireMaterial()));
@@ -158,7 +160,7 @@ export class LevelView {
     const long = hz / 20;
     if (!L.apron) blotches(60 * long, 0, 0, 13, hz * 2, 'rgba(50,53,55,.2)', 2.4);
     if (!L.apron) blotches(40 * long, 0, 0, 13, hz * 2, 'rgba(170,166,154,.13)', 3);
-    const slabColor = { walk: '#b3aea3', floor: '#94816c', alley: '#827f77', lot: '#73777a', road: '#63696b', grass: '#838b5c', dirt: '#a5916f', sand: '#d6c096', wet: '#a8936e', path: '#a7a296', deck: '#bdb6a8' };
+    const slabColor = { walk: '#b3aea3', floor: '#94816c', alley: '#827f77', lot: '#73777a', road: '#63696b', grass: '#838b5c', dirt: '#a5916f', sand: '#d6c096', wet: '#a8936e', path: '#a7a296', deck: '#bdb6a8', carpet: '#3d5573' };
     const street = () => {
       if (L.apron) return;
       // Patched trenches and tar-sealed cracks.
@@ -222,6 +224,14 @@ export class LevelView {
     slabs.filter((s) => !under(s) && !shore(s)).forEach(slab);
     for (const p of L.paint ?? []) {
       g.fillStyle = p.color;
+      if (p.round || p.turn) {
+        g.save();
+        if (p.to !== undefined) { g.beginPath(); g.rect(0, 0, width, Math.max(0, Z(p.to))); g.clip(); }
+        g.translate(X(p.x), Z(p.z)); g.rotate(p.turn ?? 0);
+        if (p.round) { g.beginPath(); g.ellipse(0, 0, (p.w / 2) * px, (p.d / 2) * px, 0, 0, 7); g.fill(); } else g.fillRect((-p.w / 2) * px, (-p.d / 2) * px, p.w * px, p.d * px);
+        g.restore();
+        continue;
+      }
       if (p.text === undefined) { rect(p.x, p.z, p.w, p.d); continue; }
       if (Math.abs(p.z - z0 - td / 2) > (p.d + td) / 2 + 1) continue;
       const turned = p.w < p.d, tall = turned ? p.w : p.d, long = turned ? p.d : p.w;

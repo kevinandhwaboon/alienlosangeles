@@ -74,6 +74,9 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 | Machine gunner: suppress area | Hold Y, left stick up, let go | 1 |
 | Rifleman: rocket | Hold Y, left stick to the rifleman | 2 |
 | Corpsman: smoke | Hold Y, left stick to the corpsman | 3 |
+| At a shut door: charge, kick or hammer (Extra Innings) | Look at it, then D-pad left, up or right | Look at it, then 1, 2 or 3 |
+| At a shut door: go, once the squad is stacked | A | E |
+| Throw a flashbang (Extra Innings, in place of smoke) | Left bumper, let go to throw | T, let go to throw |
 | Throw frag, hold to throw further | Right bumper | G |
 | Throw smoke, hold to throw further | Left bumper | T |
 | Reload, or put a held grenade away | X | R |
@@ -167,6 +170,7 @@ Orders go to the whole squad. There is no individual selection.
 | Corpsman | Revives | Smoke | 3 | Largest pack, pale bedroll |
 | Machine gunner | Pins enemies | Suppress an area for 5 s | 12 s cooldown | Ammo belt, bipod, hip pouches |
 | Rifleman | Joins the player's flank | Rocket against heavy targets | 2 | Green tube across back |
+| Breacher | Opens doors. Takes the machine gunner's place in Extra Innings | Breaching charge, kick or sledgehammer | 3 charges | Sledgehammer across the back, charge roll |
 
 ### Squad AI rules
 
@@ -303,6 +307,36 @@ A Wader turns at 120° per second at most, and 40° per second while pinned. Tha
 - The guards at Expo Park fire only from their posts, and can hold the base without the squad.
 - A card with the line's stops covers the change of place. Interact brings the train in sooner.
 
+### Extra Innings (after Last Stop)
+
+**Place:** Avoiders Stadium, a ballpark laid out like the real one in Elysian Park: a car park behind the gates, a concourse, service rooms under the stands, a visitors' locker room that opens on the first base dugout, and a field with 330, 375 and 395 on the walls. Distances under the stands are shortened. The team, its lettering and every player on the posters are made up. No real club name, logo or portrait appears, and the posters are drawn in code.
+
+**Story:** the alien commander for this part of the city has shut itself in the visitors' locker room.
+
+| Beat | Where | What happens |
+|---|---|---|
+| 1. Drop-off | Car park | The Humvee leaves the squad among the parked cars. Fight to the gates. **Checkpoint** |
+| 2. Concourse | Food stands | A fight in the open, then a second group from the side |
+| 3. Breach 1 | Security office | The first shut door. **Checkpoint** |
+| 4. Trophy hall | Display cases and posters | A fight between the cases |
+| 5. Breach 2 | Batting cage | Nets and machines. **Checkpoint** |
+| 6. Service tunnel | Under the stands | A fight in a narrow space |
+| 7. Breach 3 | Visitors' locker room | The commander and its guards. **Checkpoint** |
+| 8. The beacon | Pitcher's mound | Out of the dugout, clear the guards, plant C4 and get clear |
+| 9. Center field | Purple smoke | Hold for a minute until a Huey lands, then board |
+
+**Doors**
+
+- Looking at a shut door from within 12 m lists the ways in. Nothing can be picked while aliens on this side are awake.
+- **Charge:** opens exactly on zero and stuns whoever is near it inside. Three carried. It also hurts anyone standing straight in front of the door on this side.
+- **Kick:** nothing to set up, but the door may hold for one or two tries.
+- **Sledgehammer:** always opens on the second blow. The room hears the first.
+- The squad stacks up on both sides and waits. The player says go, and a count of three starts. The player throws the flashbang: let go as the door opens and it lands a few metres inside, let go early and it bounces off the door.
+- What is behind a door must stay unknown until it opens: the room is dark, no marker points into it, and its aliens are only placed then, from one of three layouts.
+- Without the breacher, the others can only kick.
+
+**As built.** Its own page at `/extra-innings/`. The squad for a mission is the `roster` in its data file. The squad does 1.3 times its usual damage and the corpsman brings everyone back to 80 health between fights. The commander has more health, is harder to stun and has its health shown at the top. Setting the C4 takes 4.5 s of holding Interact, and the squad runs for second base by itself once it is live.
+
 ### Later missions (concepts)
 
 - **Mission 2: Hillside.** Reach a Coast Guard signals technician hiding in a hillside suburb. She has worked out how the light signals are ordered. Introduces the signaler.
@@ -435,6 +469,7 @@ Vite's `base` must be set to `/<repo>/`, and all asset paths must respect it. Mo
 ```
 index.html               game entry
 high-tide/index.html     High Tide entry
+extra-innings/index.html Extra Innings entry
 sandbox/index.html       sandbox entry
 src/
   core/                  loop, input, seeded random, events
@@ -510,6 +545,9 @@ It is a Windows handheld with a 7-inch 1080p, 120 Hz screen. Play in Edge or Chr
 
 **High Tide.** Built ahead of mission 2 at the owner's request, with the anchor gun and the Breakwater.
 *Done when:* a new player can hold the beach, find every anchor gun from its shells alone, and ride to Expo Park in 10 to 15 minutes.
+
+**Extra Innings.** Built at the owner's request, with the breacher and doors.
+*Done when:* a new player understands the three ways in at the first door, lands a flashbang through the second, and flies out in 10 to 15 minutes.
 
 **M6. Art and sound pass.** Blender units, animation, effects, audio, lighting, performance pass.
 

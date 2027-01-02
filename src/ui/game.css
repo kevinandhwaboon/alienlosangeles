@@ -154,3 +154,18 @@ input[type='range'] { width: 100%; accent-color: var(--hot); height: calc(34 * v
 .travel li.to i { background: var(--pale); }
 @keyframes travel-in { from { opacity: 0; } }
 @keyframes stop-lit { from { border-color: #6b7462; background: var(--ink); } }
+[data-role='breacher'] { --role: #6f9bff; }
+.breach { display: grid; gap: calc(4 * var(--u)); width: max-content; padding: calc(12 * var(--u)) calc(16 * var(--u)); background: var(--panel); line-height: 1.2; }
+.breach .state { font-weight: 600; font-size: calc(32 * var(--u)); text-align: center; }
+.breach.ready .state { background: var(--hot); color: #1b0d06; padding: calc(4 * var(--u)) calc(12 * var(--u)); }
+.breach .way { display: grid; grid-template-columns: calc(170 * var(--u)) 1fr; column-gap: calc(14 * var(--u)); align-items: center; padding: calc(4 * var(--u)) calc(8 * var(--u)); }
+.breach .way kbd { grid-row: span 2; padding: calc(6 * var(--u)) calc(8 * var(--u)); background: #3a4334; font: inherit; text-align: center; }
+.breach .way b { font-weight: 600; }
+.breach .way span { color: var(--dim); font-size: max(12px, calc(24 * var(--u))); }
+.breach .way.picked { background: var(--pale); color: var(--ink); }
+.breach .way.picked span { color: inherit; }
+.breach .way.picked kbd { color: var(--pale); }
+.breach .way.off { opacity: 0.55; }
+.overlay .count { font-weight: 650; font-size: calc(150 * var(--u)); line-height: 1; text-shadow: 0 2px 8px #000, 0 0 3px #000; }
+.hud .boss { width: calc(620 * var(--u)); height: calc(14 * var(--u)); margin-top: calc(6 * var(--u)); background: rgb(23 27 22 / 0.7); }
+.hud .boss i { display: block; height: 100%; background: #ffa03a; transform-origin: left; }

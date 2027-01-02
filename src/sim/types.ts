@@ -6,7 +6,7 @@ import type { ArmorZone } from './armor';
 export type Faction = 'marine' | 'alien' | 'civilian';
 export type UnitKind = 'marine' | 'wader' | 'civilian';
 
-export type Role = 'leader' | 'corpsman' | 'gunner' | 'rifleman';
+export type Role = 'leader' | 'corpsman' | 'gunner' | 'rifleman' | 'breacher';
 export type MateRole = Exclude<Role, 'leader'>;
 
 export interface WeaponState {
@@ -80,6 +80,50 @@ export interface Hug {
   leaned: number; still: boolean;
 }
 
+/** Something done with both hands that is worth watching: `k` runs from 0 to 1. */
+export interface Work { kind: 'plant' | 'trigger' | 'kick' | 'hammer' | 'c4'; k: number }
+
+/** The ways through a shut door. */
+export type Entry = 'charge' | 'kick' | 'hammer';
+
+/** A door in a wall. Shut, it is a wall like any other. */
+export interface Door extends Vec2 {
+  id: number;
+  box: Box;
+  /** Straight through it, from the side the squad comes from. */
+  nx: number; nz: number;
+  /** What lies behind it. */
+  zone: string | null;
+  /** Nobody gets through this one until the story says so. */
+  sealed: boolean;
+  open: boolean;
+  by: Entry | null;
+  /** How much of a charge is on it, 0 to 1. */
+  charge: number;
+  /** Blows it has taken, seconds since the last one, and seconds since it gave way. */
+  blows: number; rocked: number; since: number;
+}
+
+/** The squad at a door: stacking up, ready, counting down, then through it. */
+export interface Breach {
+  door: Door;
+  way: Entry;
+  phase: 'stack' | 'ready' | 'count' | 'open' | 'enter';
+  /** Seconds in this phase, and since it began. */
+  time: number; total: number;
+  /** Who opens it. */
+  by: number;
+  /** Blows it will take. Nobody knows in advance how many kicks that is. */
+  needs: number;
+  /** A flashbang has gone off since it opened. */
+  flashed: boolean;
+  /** Where everyone else waits, and later where they go in. */
+  posts: Map<number, Vec2>;
+}
+
+/** Something to fix explosives to. */
+export interface Site extends Vec2 { done: number; seconds: number; reach: number; stand: number; /** Blown to pieces. */ blown: boolean }
+
 export interface Unit {
   id: number;
   kind: UnitKind;
@@ -149,6 +193,10 @@ export interface Unit {
   outfit: number | null;
   /** Keeps their head down so well that the aliens never pick them out and nothing hurts them. */
   spared: boolean;
+  /** Busy with both hands this step. */
+  work: Work | null;
+  /** Tougher, faster on the trigger and harder to stun than the rest. */
+  boss: boolean;
   /** Being waved out of the way of a vehicle: they stop walking back into its path. */
   waved: boolean;
 }
@@ -243,13 +291,15 @@ export interface PlayerCommand {
   order: OrderRequest | null;
   /** A specialist asked to do their job at a spot. */
   ability: { role: MateRole; at: Vec2 } | null;
+  /** Get through this door, this way. */
+  breach: { door: number; way: Entry } | null;
 }
 export const idleCommand = (): PlayerCommand => ({
-  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, point: false, tend: false, order: null, ability: null,
+  moveX: 0, moveZ: 0, aim: { x: 0, z: 0 }, fire: false, focus: false, sprint: false, reload: false, hold: null, putAway: false, interact: false, crouch: false, point: false, tend: false, order: null, ability: null, breach: null,
 });
 
 /** What goes off. A launched grenade is an ordinary frag that got there faster. */
-export type Blast = 'frag' | 'rocket' | 'shell' | 'lance';
+export type Blast = 'frag' | 'rocket' | 'shell' | 'lance' | 'c4';
 
 export interface Frag {
   kind: ThrowKind;
@@ -280,6 +330,11 @@ export type SimEvent =
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number; blast: Blast }
   | { type: 'launch'; unit: number }
+  /** A kick or a hammer meets a door. `gave` is whether that opened it. */
+  | { type: 'doorHit'; door: number; way: Entry; x: number; z: number; nx: number; nz: number; gave: boolean }
+  | { type: 'doorBlast'; door: number; x: number; z: number; nx: number; nz: number }
+  /** One beat of the count before a door goes. */
+  | { type: 'count'; left: number }
   /** A mortar threw a shell from here. */
   | { type: 'lob'; x: number; z: number }
   /** The heavy vehicle begins to glow, then lets go along a line. */

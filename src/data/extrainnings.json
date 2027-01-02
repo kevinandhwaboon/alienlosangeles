@@ -1,0 +1,10 @@
+{
+  "roster": ["breacher", "rifleman", "corpsman"],
+  "squadPower": 1.3, "patchTo": 80, "tempo": 0.9, "shooters": 2,
+  "look": { "within": 11, "inside": 0.6 },
+  "lateBelow": 1, "lateAfter": 26, "hintSeconds": 9,
+  "beacon": { "seconds": 4.5, "reach": 2.1, "stand": 1.14, "fuse": 9, "warnWithin": 9.5, "glanceSeconds": 4 },
+  "hold": {
+    "seconds": 62, "firstWave": 3, "waveEvery": 13, "waveEveryLast": 10, "group": 2, "groupLast": 3, "alive": 4, "aliveLast": 6, "shootersLast": 3, "tempoLast": 1.15, "landedAlive": 3, "least": 14
+  }
+}
