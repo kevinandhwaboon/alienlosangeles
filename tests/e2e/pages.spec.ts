@@ -143,9 +143,10 @@ test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ pag
   await page.evaluate('pad.axes = [-1, 0, 0, -1]');
   await hold(7, true);
   await expect.poll(() => read(page, (s) => s.session.world.player.weapon.ammo)).toBeLessThan(28);
-  const p = await read(page, (s) => ({ x: s.session.world.player.x, yaw: s.session.world.player.yaw, device: s.session.input.device }));
+  // The third round can leave one step before the turn to face up is over.
+  await expect.poll(() => read(page, (s) => Math.abs(Math.abs(s.session.world.player.yaw) - Math.PI))).toBeLessThan(0.2);
+  const p = await read(page, (s) => ({ x: s.session.world.player.x, device: s.session.input.device }));
   expect(p.x).toBeLessThan(14);
-  expect(Math.abs(Math.abs(p.yaw) - Math.PI)).toBeLessThan(0.2);
   expect(p.device).toBe('gamepad');
   await hold(7, false);
   await page.evaluate('pad.axes = [0, 0, 0, 0]');
