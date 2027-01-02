@@ -18,7 +18,9 @@ export type PropKind = 'building' | 'wall' | 'roof' | 'car' | 'barrier' | 'crate
   | 'coast'
   // The ballpark. A mass is solid wall between rooms, and a block is solid ground that something else draws.
   | 'mass' | 'block' | 'facade' | 'turnstile' | 'kiosk' | 'case' | 'lockers' | 'pillar' | 'stands' | 'board' | 'pavilion' | 'outwall' | 'poster' | 'banner' | 'beacon' | 'desk' | 'settle' | 'railing' | 'table' | 'pitcher'
-  | 'dugout' | 'seating' | 'netting' | 'shower' | 'tilewall';
+  | 'dugout' | 'seating' | 'netting' | 'shower' | 'tilewall'
+  // The training range.
+  | 'hill' | 'scrub' | 'conex' | 'tires' | 'gantry' | 'signpost' | 'tank' | 'plywood';
 
 export interface Prop extends Box {
   kind: PropKind;
@@ -39,6 +41,16 @@ export interface Prop extends Box {
 
 /** A doorway in a wall, with its door shut. `into` is the way the squad goes through it. */
 export interface DoorPlan extends Vec2 { w: number; into: 'n' | 's' | 'e' | 'w'; zone?: string; sealed?: boolean }
+
+/** A board on a range that swings up when it is wanted. One hit puts it down. */
+export interface BoardPlan extends Post {
+  /** Which boards come up together. */
+  set: string;
+  /** Painted as somebody who must not be shot. */
+  friendly?: boolean;
+  /** The far end of a rail it slides along. */
+  to?: Vec2;
+}
 
 /** A room or a hall nobody can see into yet. `from` are the open ways in: looking through one shows it. */
 export interface Zone { id: string; x: number; z: number; w: number; d: number; from: Vec2[] }
@@ -61,6 +73,12 @@ export interface Level {
   /** A road that carries on past the south edge, for looks. Nobody can walk out there. */
   roadIn?: { x: number; w: number; length: number };
   playerSpawn: Vec2 & { yaw: number };
+  /** Boards on a range. */
+  boards?: BoardPlan[];
+  /** Wire or a roof too low to stand under. Level with nothing else: only crouched Marines get through. */
+  overheads?: Box[];
+  /** Colour of the ground past the painted part, when it is not a street. */
+  beyond?: number;
   /** Ground that has to stay free of paths, such as a landing pad. */
   keepClear?: Box[];
   /** Distance marks across the street, for the sandbox. */

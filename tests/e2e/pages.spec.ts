@@ -18,9 +18,14 @@ const fakePad = (page: Page) => page.addInitScript(() => {
   Object.assign(window, { pad, press: (i: number, on: boolean) => { pad.buttons[i] = { pressed: on, value: on ? 1 : 0, touched: on }; } });
 });
 
-test('the title page offers the mission first and opens the sandbox', async ({ page }) => {
+test('the title page offers the tutorial first, then the missions, and opens the sandbox', async ({ page }) => {
   const errors = watch(page);
   await page.goto('');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Tutorial: Camp Pendleton' })).toBeFocused();
+  // Once the course has been run, the first mission comes first.
+  await page.evaluate(`localStorage.setItem('saltline.camp-pendleton.best', '52')`);
+  await page.reload();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('link', { name: 'Play High Tide' })).toBeFocused();
   await expect(page.getByRole('link', { name: 'Last Stop' })).toBeVisible();
@@ -138,9 +143,10 @@ test('gamepad: move, aim, fire, and use the panel without a mouse', async ({ pag
   await page.evaluate('pad.axes = [-1, 0, 0, -1]');
   await hold(7, true);
   await expect.poll(() => read(page, (s) => s.session.world.player.weapon.ammo)).toBeLessThan(28);
-  const p = await read(page, (s) => ({ x: s.session.world.player.x, yaw: s.session.world.player.yaw, device: s.session.input.device }));
+  // The third round can leave one step before the turn to face up is over.
+  await expect.poll(() => read(page, (s) => Math.abs(Math.abs(s.session.world.player.yaw) - Math.PI))).toBeLessThan(0.2);
+  const p = await read(page, (s) => ({ x: s.session.world.player.x, device: s.session.input.device }));
   expect(p.x).toBeLessThan(14);
-  expect(Math.abs(Math.abs(p.yaw) - Math.PI)).toBeLessThan(0.2);
   expect(p.device).toBe('gamepad');
   await hold(7, false);
   await page.evaluate('pad.axes = [0, 0, 0, 0]');
@@ -551,5 +557,52 @@ test('Extra Innings: the beacon goes up and the helicopter takes everyone home',
   expect(await mission(page, (m) => m.run.phase)).toBe('won');
   await page.evaluate('mission.session.held = false');
   await expect(page.getByRole('heading', { name: 'Ball game' })).toBeVisible({ timeout: 40_000 });
+  expect(errors).toEqual([]);
+});
+
+test('Camp Pendleton: lessons with the gamepad, the course, the result, and another run', async ({ page }) => {
+  const errors = watch(page);
+  await fakePad(page);
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram, w = window as unknown as { built: number };
+    w.built = 0;
+    P.linkProgram = function (x) { w.built++; return link.call(this, x); };
+  });
+  await page.goto('camp-pendleton/?seed=5');
+  await missionReady(page);
+  await page.evaluate('window.before = built');
+  await page.getByRole('button', { name: 'Start training' }).click();
+  await expect(page.locator('.objective')).toContainText('Walk to mark 1');
+  await page.evaluate('pad.axes = [-1, -0.6, 0, 0]');
+  await expect(page.locator('.prompt')).toHaveText('Left stick: move');
+  await expect.poll(() => mission(page, (m) => m.session.world.player.x), { timeout: 30_000 }).toBeLessThan(-0.5);
+  await page.evaluate('pad.axes = [0, 0, 0, 0]');
+  // Put on the firing line, then aim and fire with the pad. Boards take one hit.
+  await page.evaluate(`{ const p = mission.session.world.player; p.x = p.px = 10; p.z = p.pz = 58; mission.run.enter('shoot'); pad.axes = [0, 0, 0, -1]; press(7, true); }`);
+  await expect.poll(() => mission(page, (m) => m.run.boards.filter((b: { hit: boolean }) => b.hit).length), { timeout: 40_000 }).toBeGreaterThan(0);
+  await page.evaluate('press(7, false); pad.axes = [0, 0, 0, 0];');
+  // The order button sends the squad.
+  await page.evaluate(`{ const p = mission.session.world.player; p.x = p.px = 5; p.z = p.pz = 30; mission.run.enter('hold'); pad.axes = [0, 0, 0, -1]; }`);
+  await expect(page.locator('.prompt')).toHaveText('Aim at mark 6. D-pad up: hold there');
+  await page.evaluate('press(12, true)');
+  await expect.poll(() => mission(page, (m) => m.session.world.orders.type), { timeout: 20_000 }).toBe('hold');
+  await page.evaluate('press(12, false); pad.axes = [0, 0, 0, 0];');
+
+  // On the course, with boards up, it stays in budget. Nothing had to be prepared on the way.
+  await page.evaluate(`{ const s = mission.session, w = s.world, p = w.player; s.held = true; mission.run.enter('ready'); s.step(); p.x = p.px = 0; p.z = p.pz = 4.02; p.vz = -4; s.held = false; pad.axes = [0, -1, 0, -1]; }`);
+  await expect.poll(() => mission(page, (m) => m.run.beat), { timeout: 20_000 }).toBe('course');
+  await page.evaluate('pad.axes = [0, 0, 0, 0]');
+  await page.evaluate(`{ const p = mission.session.world.player; p.x = p.px = -2; p.z = p.pz = -18; }`);
+  const f = await mission(page, (m) => m.session.frames);
+  await expect.poll(() => mission(page, (m) => m.session.frames), { timeout: 20_000 }).toBeGreaterThan(f + 3);
+  const seen = await mission(page, (m) => { const i = m.session.view.stage.renderer.info.render; return { calls: i.calls, triangles: i.triangles }; });
+  expect(seen.calls).toBeLessThan(300);
+  expect(seen.triangles).toBeLessThan(500_000);
+  expect(await page.evaluate('built - before')).toBe(0);
+  await page.evaluate(`{ const p = mission.session.world.player; p.x = p.px = 0; p.z = p.pz = -75; }`);
+  await expect(page.getByText('Final time')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByRole('link', { name: 'Next: High Tide' })).toBeVisible();
+  await page.getByRole('button', { name: 'Run the course again' }).click();
+  await expect.poll(() => mission(page, (m) => [m.run.beat, m.run.phase, m.run.clock])).toEqual(['ready', 'play', 0]);
   expect(errors).toEqual([]);
 });

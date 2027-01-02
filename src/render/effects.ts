@@ -192,6 +192,11 @@ export class Effects {
     this.puff({ x, y: 1.65, z, color: 0xffa03a, size: 0.9, grow: 5, life: 0.14, glow: 1 });
     this.spray(14, x, 1.65, z, dx, dz, 0xffa03a, { speed: 7, size: 0.13, life: 0.4, glow: 1 });
   }
+  /** Splinters off a board on the range. */
+  plate(x: number, z: number, friendly: boolean): void {
+    this.spray(12, x, 1.3, z, 0, -1, 0xd8b98a, { speed: 4.5, size: 0.11, life: 0.45, glow: 0 });
+    this.puff({ x, y: 1.3, z: z + 0.1, color: friendly ? 0x6fa8e0 : 0xefe3c4, size: 0.5, grow: 3, life: 0.16, alpha: 0.9, glow: 0.5 });
+  }
   wallHit(x: number, z: number, dx: number, dz: number): void {
     this.spray(4, x, 1.35, z, dx, dz, 0x9c9282, { speed: 3.5, size: 0.08, life: 0.3, glow: 0 });
     this.puff({ x: x - dx * 0.1, y: 1.35, z: z - dz * 0.1, color: 0xcabfa9, size: 0.25, grow: 2, life: 0.45, alpha: 0.5, vy: 0.4 });

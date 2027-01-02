@@ -1,0 +1,9 @@
+{
+  "near": 1.6, "sprintSeconds": 1.2, "lightMagazine": 6, "againAfter": 0.9,
+  "holdWithin": 5, "arriveWithin": 7, "arriveSeconds": 7,
+  "board": { "riseSeconds": 0.16, "fallSeconds": 0.22, "railSpeed": 2.2 },
+  "startReach": 3.5,
+  "missSeconds": 4, "friendlySeconds": 5,
+  "ranks": [{ "name": "Expert", "within": 45 }, { "name": "Sharpshooter", "within": 60 }, { "name": "Marksman", "within": 80 }],
+  "endSeconds": 2.2
+}

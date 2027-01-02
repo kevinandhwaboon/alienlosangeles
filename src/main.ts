@@ -8,10 +8,15 @@ import { levelBoxes } from './levels/collide';
 import { GameView } from './render/gameView';
 import { World } from './sim/world';
 import { h } from './ui/dom';
+import { bestRun } from './ui/trainingBest';
 
 const host = document.getElementById('app')!;
-const link = h('a', { href: `${import.meta.env.BASE_URL}high-tide/` }, 'Play High Tide'), third = h('a.second', { href: `${import.meta.env.BASE_URL}extra-innings/` }, 'Extra Innings'), second = h('a.second', { href: `${import.meta.env.BASE_URL}last-stop/` }, 'Last Stop'), survival = h('a.second', { href: `${import.meta.env.BASE_URL}survival/` }, 'Survival'), sandbox = h('a.second', { href: `${import.meta.env.BASE_URL}sandbox/` }, 'Sandbox');
-const choices = [link, second, third, survival, sandbox];
+const go = (path: string, text: string) => h('a.second', { href: `${import.meta.env.BASE_URL}${path}/` }, text);
+const tutorial = go('camp-pendleton', 'Tutorial: Camp Pendleton'), tide = go('high-tide', 'Play High Tide');
+// New players start in training. Anyone who has run the course starts at the beach.
+const link = bestRun() === null ? tutorial : tide;
+link.className = '';
+const choices = [tutorial, tide, go('last-stop', 'Last Stop'), go('extra-innings', 'Extra Innings'), go('survival', 'Survival'), go('sandbox', 'Sandbox')];
 const links = h('div.links', { hidden: true }, ...choices);
 const hint = h('p.hint', { hidden: true }, 'On a gamepad, use the D-pad to choose and A to open.');
 const prompt = h('div.prompt-start', {}, 'Press any button');

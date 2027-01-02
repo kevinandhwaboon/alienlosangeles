@@ -13,6 +13,8 @@ export interface WorldOptions {
   boxes: Box[]; caches?: Vec2[]; tuning: Tuning; seed: number;
   /** Ground nobody should path through, though nothing stands there yet. */
   keepClear?: Box[];
+  /** Low roofs and wire. Nobody gets under one standing up, or stands up under one. */
+  overheads?: Box[];
 }
 
 /** All game rules. No browser, no Three.js. */
@@ -20,6 +22,7 @@ export class World {
   readonly boxes: Box[];
   readonly caches: Vec2[];
   readonly keepClear: Box[];
+  readonly overheads: Box[];
   /** Who may be sent to a casualty. In missions only the corpsman is. */
   medics: 'anyone' | 'corpsman' = 'anyone';
   /** The player's one extra: more frags, or a spare ammunition pouch. */
@@ -70,6 +73,7 @@ export class World {
     this.boxes = o.boxes;
     this.caches = o.caches ?? [];
     this.keepClear = o.keepClear ?? [];
+    this.overheads = o.overheads ?? [];
     this.tuning = o.tuning;
     this.roster = [...o.tuning.squad.team] as MateRole[];
     this.rng = new Rng(o.seed);
@@ -92,7 +96,7 @@ export class World {
     const p = { x, z };
     resolveCircle(p, s.radius, this.boxes);
     const u: Unit = {
-      id: this.nextId++, kind, role, faction: kind === 'wader' ? 'alien' : kind,
+      id: this.nextId++, kind, role, faction: kind === 'wader' || kind === 'target' ? 'alien' : kind,
       x: p.x, z: p.z, yaw, px: p.x, pz: p.z, pyaw: yaw, vx: 0, vz: 0,
       radius: s.radius, health: s.health, maxHealth: s.health,
       state: 'active', stateTime: 0, rising: 0, sinceDamage: Infinity,
@@ -100,7 +104,7 @@ export class World {
       weapon: weapon ? this.freshWeapon(weapon) : null,
       pouch: { frag: 0, smoke: 0, flash: 0 }, stun: 0,
       suppression: 0, sinceSuppressed: Infinity, pinned: false, threat: null, crouched: false, brain: null, mate: null, throwing: null,
-      bleed: 0, revive: 0, tendedBy: null, tending: null, stocking: null, skill: null, dragging: null, slung: null, riding: null, waved: false, ally: false, serving: false, outfit: null, spared: false, work: null, boss: false,
+      bleed: 0, revive: 0, tendedBy: null, tending: null, stocking: null, skill: null, dragging: null, slung: null, riding: null, waved: false, ally: false, serving: false, outfit: null, spared: false, work: null, boss: false, friendly: false,
     };
     this.units.push(u);
     this.restock(u);
@@ -203,6 +207,7 @@ export class World {
     this.rested = false;
     // A passenger can only ask to get on with it.
     if (p.riding) { this.called = c.interact || c.fire; return; }
+    if (this.under(p)) c = { ...c, crouch: true, sprint: false };
     const t = this.tuning.units.marine;
     const load = this.dragLoad(p, c);
     if (p.dragging !== null && !load) this.letGo(p);
@@ -296,12 +301,16 @@ export class World {
     p.crouched = p.steady;
   }
 
+  /** Beneath something too low to stand up under. */
+  under(u: Vec2): boolean { return this.overheads.some((b) => Math.abs(u.x - b.x) < b.w / 2 && Math.abs(u.z - b.z) < b.d / 2); }
+
   /** Pushes a unit toward a velocity and slides it along whatever it touches. */
   move(u: Unit, vx: number, vz: number, acceleration: number): void {
     const dvx = vx - u.vx, dvz = vz - u.vz, dv = Math.hypot(dvx, dvz), most = acceleration * STEP, q = dv > most ? most / dv : 1;
     u.vx += dvx * q; u.vz += dvz * q;
     u.x += u.vx * STEP; u.z += u.vz * STEP;
     resolveCircle(u, u.radius, this.boxes);
+    if (this.overheads.length && !u.crouched && !this.under({ x: u.px, z: u.pz })) resolveCircle(u, u.radius, this.overheads);
     // What the walls allowed, so the legs stop when the unit does.
     const meant = Math.hypot(u.vx, u.vz);
     u.vx = (u.x - u.px) / STEP; u.vz = (u.z - u.pz) / STEP;
@@ -602,7 +611,7 @@ export class World {
   sees(a: Vec2, b: Vec2): boolean { return this.clear(a, b) && !this.smoked(a, b); }
 
   suppress(u: Unit, amount: number, from?: Vec2): void {
-    if (u.state !== 'active') return;
+    if (u.state !== 'active' || u.kind === 'target') return;
     const s = this.tuning.units.suppression;
     u.suppression = Math.min(s.max, u.suppression + amount * (u.boss ? this.tuning.units.commander.suppression : 1));
     u.sinceSuppressed = 0;
@@ -784,7 +793,7 @@ export class World {
       zone = armorZone(incomingAngleDeg(u.yaw, dirX, dirZ), armor);
       amount *= armor[zone];
     }
-    this.events.push({ type: 'hit', unit: u.id, zone, damage: amount, x, z, dirX, dirZ });
+    if (u.kind !== 'target') this.events.push({ type: 'hit', unit: u.id, zone, damage: amount, x, z, dirX, dirZ });
     this.hurt(u, amount);
     return zone;
   }
@@ -792,11 +801,17 @@ export class World {
   /** Does the harm, and tells the player when it was theirs and landed on an enemy. */
   private credit(by: Unit | undefined, u: Unit, x: number, z: number, harm: () => ArmorZone): void {
     const before = u.state, zone = harm();
-    if (by && by === this.player && before === 'active' && this.hostile(by, u)) this.events.push({ type: 'mark', unit: u.id, x, z, zone, kill: u.state === 'dead' });
+    if (by && by === this.player && before === 'active' && !u.friendly && this.hostile(by, u)) this.events.push({ type: 'mark', unit: u.id, x, z, zone, kill: u.state === 'dead' });
   }
 
   hurt(u: Unit, amount: number): void {
     if (u.state !== 'active' || u.riding || u.spared || (u === this.player && this.cheats.noDamage)) return;
+    if (u.kind === 'target') {
+      // One hit is enough, whatever it was.
+      u.health = 0; u.state = 'dead'; u.stateTime = 0;
+      this.events.push({ type: 'plate', x: u.x, z: u.z, friendly: u.friendly });
+      return;
+    }
     u.health -= amount;
     u.sinceDamage = 0;
     this.events.push({ type: 'damage', unit: u.id, amount });

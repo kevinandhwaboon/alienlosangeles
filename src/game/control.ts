@@ -145,7 +145,7 @@ export class PlayerControl {
     if (!this.placing) this.readThrow(world, p);
     if (this.input.device === 'gamepad') this.fromStick(dt, world, p);
     else this.fromMouse(world, p);
-    this.onTarget = p.weapon !== null && world.trace(p, this.heading, world.tuning.weapons[p.weapon.id].range).target !== null;
+    this.onTarget = p.weapon !== null && world.trace(p, this.heading, world.tuning.weapons[p.weapon.id].range).target?.friendly === false;
     this.crate = this.placing || this.wheel.open || this.onTarget || p.state !== 'active' || p.riding ? null : this.aimedCrate(world, p);
     this.door = this.placing || this.wheel.open || p.state !== 'active' || p.riding ? null : this.aimedDoor(world, p);
     if (!this.placing) { this.readEntry(); this.readOrders(); this.readWheel(world); }
@@ -181,7 +181,7 @@ export class PlayerControl {
 
   private fromStick(dt: number, world: World, p: Vec2): void {
     const t = world.tuning.input, { aim, move } = this.input;
-    const targets = world.units.filter((u) => u.state === 'active' && world.player && world.hostile(world.player, u) && this.visible(world, p, u));
+    const targets = world.units.filter((u) => u.state === 'active' && world.player && world.hostile(world.player, u) && !u.friendly && this.visible(world, p, u));
     const mag = clamp(aim.mag, 0, 1);
     const pre = assistAim(p, this.yaw, targets, t.assist);
     if (mag > 0) {

@@ -81,6 +81,10 @@ export class Sound {
   core(): void { if (this.ready('core', 0.04)) { this.tone(1900, 520, 0.24, 0.13, 'square'); this.hiss(5200, 1.5, 0.3, 0.09); this.tone(2850, 1900, 0.13, 0.3); } }
   /** The player's own hit: a small dry tick, lower and longer when it kills. */
   mark(kill: boolean): void { if (this.ready(kill ? 'markKill' : 'mark', 0.05)) { this.hiss(4200, 7, 0.3, 0.025); if (kill) this.tone(880, 440, 0.13, 0.12, 'triangle', 0.03); } }
+  /** A board swings up on its spring. */
+  popup(): void { if (this.ready('popup', 0.06)) { this.tone(240, 130, 0.22, 0.07, 'triangle'); this.hiss(1900, 3, 0.16, 0.05, 'bandpass', 0.05); } }
+  /** A round through the board rings the steel behind it. The wrong board gets a buzzer. */
+  plate(friendly: boolean): void { if (this.ready('plate', 0.03)) { this.hiss(2100, 1.4, 0.26, 0.05); if (friendly) this.tone(150, 140, 0.3, 0.45, 'sawtooth'); else { this.tone(1680, 1640, 0.2, 0.4, 'triangle'); this.tone(2630, 2590, 0.08, 0.25); } } }
   wall(): void { if (this.ready('wall', 0.05)) this.hiss(2300, 1.5, 0.07, 0.05); }
   death(): void { if (this.ready('death', 0.1)) { this.tone(240, 32, 0.4, 0.9, 'sawtooth'); this.hiss(500, 0.7, 0.2, 0.6); this.tone(900, 60, 0.12, 0.7); } }
   explosion(): void { if (this.ready('boom', 0.05)) { this.tone(110, 24, 1, 1); this.hiss(380, 0.4, 0.95, 1.1, 'lowpass'); this.hiss(2200, 0.5, 0.35, 0.25); } }

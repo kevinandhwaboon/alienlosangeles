@@ -4,7 +4,8 @@ import type { WeaponId } from '../data';
 import type { ArmorZone } from './armor';
 
 export type Faction = 'marine' | 'alien' | 'civilian';
-export type UnitKind = 'marine' | 'wader' | 'civilian';
+/** A target is a board on a training range. It counts as an enemy, so everything that aims at one aims at the other. */
+export type UnitKind = 'marine' | 'wader' | 'civilian' | 'target';
 
 export type Role = 'leader' | 'corpsman' | 'gunner' | 'rifleman' | 'breacher';
 export type MateRole = Exclude<Role, 'leader'>;
@@ -197,6 +198,8 @@ export interface Unit {
   work: Work | null;
   /** Tougher, faster on the trigger and harder to stun than the rest. */
   boss: boolean;
+  /** A board painted as somebody who must not be shot. */
+  friendly: boolean;
   /** Being waved out of the way of a vehicle: they stop walking back into its path. */
   waved: boolean;
 }
@@ -328,6 +331,9 @@ export type SimEvent =
   | { type: 'hit'; unit: number; zone: ArmorZone; damage: number; x: number; z: number; dirX: number; dirZ: number }
   /** The player's own shot or blast hurt an enemy, at this spot. */
   | { type: 'mark'; unit: number; zone: ArmorZone; kill: boolean; x: number; z: number }
+  /** A board on the range swings up, or takes a hit and goes down. */
+  | { type: 'popup'; x: number; z: number }
+  | { type: 'plate'; x: number; z: number; friendly: boolean }
   | { type: 'wall'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'damage'; unit: number; amount: number }
   | { type: 'explosion'; x: number; z: number; blast: Blast }
