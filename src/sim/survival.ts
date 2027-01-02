@@ -1,6 +1,7 @@
 import { STEP } from '../core/loop';
 import { dist, yawOf, type Vec2 } from '../core/math';
 import type { Unit } from './types';
+import { entryFor } from './view';
 import type { World } from './world';
 
 /** What survival needs from whoever runs the aliens. */
@@ -75,8 +76,7 @@ export class Survival {
     this.next = t.groupEvery;
     const marines = w.units.filter((u) => u.kind === 'marine' && u.state === 'active');
     const gap = (e: Vec2) => Math.min(...marines.map((m) => dist(m, e)));
-    const far = this.entries.filter((e) => gap(e) >= t.entryDistance);
-    const at = far.length ? w.rng.pick(far) : [...this.entries].sort((a, b) => gap(b) - gap(a))[0]!;
+    const at = entryFor(w.tuning.camera, p, this.entries, gap, t.entryDistance, (from) => w.rng.pick(from));
     for (let i = 0; i < count; i++) {
       const inward = yawOf(-at.x, -at.z), side = (i - (count - 1) / 2) * 1.2;
       const u = w.spawn('wader', at.x + Math.cos(inward) * side, at.z - Math.sin(inward) * side, yawOf(p.x - at.x, p.z - at.z));

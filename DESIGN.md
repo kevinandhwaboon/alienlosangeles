@@ -52,7 +52,8 @@ A typical minute: the squad stacks behind a parked car. Three aliens hold a bus 
 ### Camera
 
 - Real 3D scene, perspective camera, 30° field of view, pitched about 57° down. It does not rotate.
-- Start about 27 m from the focus point. A Marine should be roughly 150 to 200 pixels tall at 1080p.
+- Sit about 32 m from the focus point, which shows 20% more ground in every direction than the first build did. A Marine should be roughly 125 to 165 pixels tall at 1080p.
+- Reinforcements must come in from off screen whenever one of their entrances is out of sight.
 - The focus point must shift toward the aim direction, up to 4 m, so aliens ahead are not cut off at the top of the screen. Smooth it over about 0.25 s.
 - Holding focus aim extends that shift to 7 m.
 - Fade or cut away roofs, trees and walls that hide the player, a squadmate or an active enemy.

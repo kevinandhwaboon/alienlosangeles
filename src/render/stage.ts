@@ -9,6 +9,8 @@ export class Stage {
   readonly camera: T.PerspectiveCamera;
   readonly sun = new T.DirectionalLight(0xffe2bd, 3.3);
   autoResolution = true;
+  /** Half the width of the ground that gets shadows, in metres. */
+  private readonly reach: number;
   readonly pacing: Pacing;
   /** Share of full resolution being drawn. */
   resolution = 1;
@@ -25,12 +27,13 @@ export class Stage {
 
     const haze = new T.Color(0xd3c0a0);
     this.scene.background = haze;
-    this.scene.fog = new T.Fog(haze, 30, 78);
+    this.scene.fog = new T.Fog(haze, tuning.camera.hazeFrom, tuning.camera.hazeTo);
     this.scene.add(new T.HemisphereLight(0xdfe6ea, 0x6d675c, 1.7));
     // Low western sun, a little behind the camera, so shadows run long toward the top right.
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 70 });
+    this.reach = tuning.camera.shadowReach;
+    Object.assign(this.sun.shadow.camera, { left: -this.reach, right: this.reach, top: this.reach, bottom: -this.reach, near: 1, far: 70 });
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
@@ -56,7 +59,7 @@ export class Stage {
 
   /** Keeps the shadow box on the action, moved in whole texels so edges do not crawl. */
   aimSun(x: number, z: number): void {
-    const texel = 38 / 2048, sx = Math.round(x / texel) * texel, sz = Math.round(z / texel) * texel;
+    const texel = (this.reach * 2) / 2048, sx = Math.round(x / texel) * texel, sz = Math.round(z / texel) * texel;
     this.sun.target.position.set(sx, 0, sz);
     this.sun.position.set(sx - 22, 24, sz + 11);
   }
